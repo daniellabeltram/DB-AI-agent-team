@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Book a session · Daniella Beltram Photography</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+  <div id="app"></div>
+  <!-- Netlify Forms blueprint: lets Netlify detect the JS-rendered booking form at deploy time.
+       It must list EVERY field the wizard sends; unknown fields are dropped. -->
+  <form name="booking" data-netlify="true" netlify-honeypot="bot-field" hidden>
+    <input name="bot-field">
+    <input name="subject">
+    <input name="booking_ref"><input name="package"><input name="event_hours">
+    <input name="total_cents"><input name="deposit_cents"><input name="balance_cents"><input name="terms_accepted">
+    <input name="preferred_date"><input name="backup_date"><input name="time_of_day"><input name="location">
+    <input name="adults"><input name="children"><input name="pets">
+    <input name="name"><input name="name_pronunciation"><input name="email"><input name="phone"><input name="contact_method">
+    <input name="purpose"><textarea name="notes"></textarea><input name="consent"><input name="forecast_score_shown">
+  </form>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

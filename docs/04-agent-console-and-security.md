@@ -189,10 +189,11 @@ The **Reject** button sets `status: "rejected"`, and the console can send the re
 Normalize first: reject any path that is absolute, contains `..`, `\`, `%2e`, NUL or control characters, or a leading `.git/`. Use POSIX `path.normalize` and compare the result to the input. **Deny wins over allow.**
 
 ```
-ALLOW (write):  src/**  public/**  docs/**  tests/**  index.html  .claude/agents/**  .claude/skills/**
+ALLOW (write):  src/**  public/**  docs/**  tests/**  index.html  .claude/agents/**  .claude/skills/**  knowledge/**
 DENY  (always): netlify/functions/**  netlify.toml  _headers  _redirects  public/_headers  public/_redirects
-                package.json  package-lock.json  pnpm-lock.yaml  .npmrc  vite.config.*  tsconfig*.json
+                **/package.json  **/package-lock.json  pnpm-lock.yaml  .npmrc  vite.config.*  tsconfig*.json
                 .github/**  .env*  .claude/settings*.json  CLAUDE.md  **/*.pem  **/*.key
+                src/content/payment-links.ts (Stripe Payment Link URLs: changing it could redirect client payments)
                 src/sw.ts (service worker: can hijack every request; human edits only)
 READ:           everything in ALLOW plus netlify/functions/** (read only, minus _lib/auth*), README.md, CLAUDE.md
 LIMITS:         ≤ 20 files per proposal, ≤ 200 KB per file, UTF-8 text only, no binary, no symlinks (mode 120000)

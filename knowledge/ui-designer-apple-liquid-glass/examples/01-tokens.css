@@ -1,0 +1,70 @@
+/* Worked example 1: PhotobookingTeam design tokens (Sable).
+   Liquid Glass feel with standard CSS: glass only on the floating control layer (tab bar, toolbars,
+   sheets, the score badge over photos), never in the content layer, never glass on glass.
+   Every text/background pair below is verified by 02-contrast-check.mjs. */
+
+:root {
+  /* Type: system stack, iOS text-style sizes (HIG Dynamic Type "Large" defaults), in rem so they scale */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  --text-large-title: 2.125rem; /* 34 pt */
+  --text-title1: 1.75rem;       /* 28 pt */
+  --text-title2: 1.375rem;      /* 22 pt */
+  --text-headline: 1.0625rem;   /* 17 pt semibold */
+  --text-body: 1.0625rem;       /* 17 pt (HIG default; minimum 11 pt) */
+  --text-subhead: 0.9375rem;    /* 15 pt */
+  --text-footnote: 0.8125rem;   /* 13 pt */
+
+  /* Color: light */
+  --bg: #faf7f2;               /* warm paper */
+  --surface: #ffffff;
+  --text-primary: #1d1d1f;
+  --text-secondary: #4a4a4f;
+  --accent: #8a4b08;           /* golden-hour amber, dark enough for white text */
+  --on-accent: #ffffff;
+  --twilight: #1f2a37;         /* blue hour */
+  --focus: #0a64d6;
+  --score-great: #1e6b3a;      /* always with a text label */
+  --score-good: #2f5d8a;
+  --score-fair: #7a4f00;
+  --score-poor: #a12a2a;
+
+  /* Glass (regular variant): fill + blur; legible text guaranteed by the fill alone */
+  --glass-fill: rgb(255 255 255 / 0.72);
+  --glass-stroke: rgb(255 255 255 / 0.6);
+  --glass-dim-over-bright: rgb(0 0 0 / 0.35); /* HIG: clear glass over bright media → 35% dark dimming layer */
+  --surface-solid: #ffffff;    /* fallback when blur is unsupported or transparency is reduced */
+
+  /* Shape, space, depth, motion */
+  --radius-control: 12px; --radius-card: 20px; --radius-sheet: 28px; --radius-pill: 999px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.12);
+  --target-min: 44px;          /* HIG default hit target 44×44 pt */
+  --motion-fast: 150ms; --motion-base: 250ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113; --surface: #1c1c1e;
+    --text-primary: #f5f5f7; --text-secondary: #c7c7cc;
+    --accent: #f0a640; --on-accent: #1d1d1f;
+    --glass-fill: rgb(30 30 32 / 0.72); --glass-stroke: rgb(255 255 255 / 0.12);
+    --surface-solid: #1c1c1e;
+  }
+}
+
+.glass {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--glass-stroke);
+  box-shadow: var(--shadow-float);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--surface-solid); }
+}
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--surface-solid); backdrop-filter: none; -webkit-backdrop-filter: none; } }
+@media (prefers-contrast: more) { .glass { background: var(--surface-solid); border-color: var(--text-primary); } }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: 0ms !important; animation: none !important; } }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+button, [role="button"], input, select { min-height: var(--target-min); }

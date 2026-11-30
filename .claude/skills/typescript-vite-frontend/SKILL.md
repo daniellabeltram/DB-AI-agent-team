@@ -34,7 +34,8 @@ if (!parsed.success) return showErrors(parsed.error);     // summary + aria-desc
 const body = new URLSearchParams({ "form-name": "booking", "bot-field": "", ...toStrings(parsed.data) });
 const res = await fetch("/", { method: "POST",
   headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() });
-if (res.ok) showConfirmation("Request received"); // never "Booked" (D-003)
+if (!res.ok) return showSubmitError();             // never send people to pay for an unsaved request
+location.assign(paymentLinkUrl(pkg, { bookingRef, email })); // Stripe-hosted deposit (D-007)
 ```
 
 - Every field you send **must** exist in the hidden blueprint form in `index.html`. Netlify drops unknown fields.

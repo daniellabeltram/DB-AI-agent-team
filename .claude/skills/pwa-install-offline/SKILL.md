@@ -26,7 +26,8 @@ Required: `name`/`short_name`, `icons` with **192px and 512px** (plus a 512 mask
 |---|---|
 | App shell (HTML, JS, CSS, icons, fonts) | Precache on install, cache-first, versioned cache name |
 | `GET /api/forecast` | Network-first, cache fallback ≤ 3 h, show "updated X ago" |
-| `POST /` (Netlify Forms) | **Never cached.** Offline → save the draft in IndexedDB and show "Saved, not sent yet" |
+| `POST /` (Netlify Forms) | **Never cached.** Offline → save the draft in IndexedDB and show "Saved, not sent yet". **Paying the deposit needs a connection**: disable the Pay button offline and show a separate **"Save my request and send it later"** button (with the only submit button disabled, browsers block Enter-to-submit, so the draft needs its own action; found by `knowledge/qa-engineer/examples/03-offline-draft.spec.mjs`) |
+| `buy.stripe.com` (Stripe Payment Link) | Cross-origin navigation; the SW never touches it |
 | `/console*`, `/api/console/*` | **Bypass the SW entirely** (no `respondWith`) |
 
 - Retry queued bookings: Chromium Background Sync (`registration.sync.register('send-booking')`). On iOS, ask on next open: "Send your saved request now?"

@@ -24,7 +24,8 @@ Detail: `docs/05-testing-and-accessibility.md`.
 | Golden hour | Reference table ±2 min; SunCalc vs Open-Meteo sunset ±2 min; DST days; > 16 days |
 | Score | Table-driven: Great/Good/Fair/Poor bounds; storm cap; beach wind; reasons order |
 | Forecast function | Bad location/date → 400; upstream 500 → 502 with sun times; cache header |
-| Booking (Netlify Forms) | Zod rejects bad input; **every wizard field exists in the hidden blueprint form**; body has `form-name` and an empty `bot-field`; "Request received" copy; offline draft "Saved, not sent yet" |
+| Booking (Netlify Forms) | Zod rejects bad input; **every wizard field exists in the hidden blueprint form**; body has `form-name` and an empty `bot-field`; "Deposit received" copy only after Stripe (never "Booked"); offline draft "Saved, not sent yet" |
+| Deposit (D-007) | Deposit and balance match the price table in cents (Event: $60 × hours, minimum 2); the redirect goes to the package's Payment Link only after a successful submit; `client_reference_id` matches `^[A-Za-z0-9_-]{1,200}$`; `prefilled_email` is URL-encoded; the Pay button is disabled offline; the terms checkbox is required |
 | PWA | Manifest fields; SW registers; offline shell; console never cached; iOS instructions only when not standalone |
 | Console auth | 401 without, expired or tampered cookie on **every** `/api/console/*`; login lockout; CSRF 403 |
 | Path policy | Traversal, encoded, absolute, backslash, NUL, deny-listed files, > 20 files, > 200 KB, binary → all rejected |

@@ -6,10 +6,11 @@ Owner decisions that override earlier proposals in these docs. If another file d
 |---|---|---|---|
 | D-001 | 2026-11-30 | PhotobookingTeam is a PWA on Netlify: a static front end and Netlify Functions for the Claude and GitHub calls. No other servers | Accepted |
 | D-002 | 2026-11-30 | Store booking requests with **Netlify Forms**. No separate database for now | Accepted (supersedes the Blobs-for-bookings proposal in 03 §3) |
-| D-003 | 2026-11-30 | Send the photographer an **email notification for each new booking**. No payment system and no calendar system | Accepted |
+| D-003 | 2026-11-30 | Send the photographer an **email notification for each new booking**. No payment system and no calendar system | Accepted; **payment part superseded by D-007** (the email notification and "no calendar" still stand) |
 | D-004 | 2026-11-30 | Agent Console **Approve commits straight to `main`**. No PR / Deploy Preview step | Accepted (closes 04 §5.4 option) |
 | D-005 | 2026-11-30 | Stay on the **Netlify Free plan** for now | Accepted |
 | D-006 | 2026-11-30 | GitHub access from Functions uses a **fine-grained personal access token** limited to this repository | Accepted |
+| D-007 | 2026-11-30 | **30% non-refundable deposit at booking through Stripe Payment Links** (no card data ever touches our app); balance due on the shoot day; fixed price list; one deposit move with 48 h notice, free move when bad weather cancels an outdoor shoot | Accepted (supersedes the "no payment system" part of D-003) |
 
 ---
 
@@ -65,3 +66,46 @@ Watch the monthly **credit** usage (builds, function calls and bandwidth). Each 
 - Repository access: **Only select repositories** → `daniellabeltram/DB-AI-agent-team`.
 - Permissions: **Contents: Read and write**, and **Metadata: Read** (mandatory). Nothing else: no Workflows, no Pull requests, no Administration.
 - Set an expiration (e.g. 90 days) with a rotation reminder. Store it only in Netlify as `GITHUB_TOKEN` (Functions scope, marked secret).
+
+## D-007 · Deposits with Stripe Payment Links, prices and the reschedule policy
+
+### Price list
+
+| Session | Price | Length | Delivered | 30% deposit (paid at booking) | Balance (due on shoot day) |
+|---|---|---|---|---|---|
+| Mini | $175 | 30 min | 10 edited photos | **$52.50** | $122.50 |
+| Portrait | $300 | 1 hr | 25 edited photos | **$90.00** | $210.00 |
+| Couples | $325 | 1 hr | 30 edited photos | **$97.50** | $227.50 |
+| Family | $375 | 1 hr, up to 6 people | 35 edited photos | **$112.50** | $262.50 |
+| Event | $200 per hour, **2-hour minimum** | 2 h + | — | **$60.00 per hour** (2 h = $120.00) | $140.00 per hour (2 h = $280.00) |
+
+The deposit is 30% of the session total, computed in **whole cents** (`round(total_cents × 30 / 100)`). Every amount above is exact, so there is no rounding today. The table is the source of truth; code must reproduce it in a test.
+
+### How payment works (no card data in our app)
+
+1. The client completes the booking wizard. The request is submitted to **Netlify Forms** (D-002) with a booking reference (e.g. `PB-20261221-K7Q3`), the package, the total, the deposit and the balance, and a checkbox accepting the deposit and reschedule terms.
+2. Only after the form submission succeeds, the browser navigates to the **Stripe Payment Link** for that package, adding:
+   - `client_reference_id=<booking reference>` (letters, digits, `-` and `_` only, ≤ 200 characters; it is attached to the Checkout Session for reconciliation)
+   - `prefilled_email=<client email, URL-encoded>` (the client can still change it on Stripe's page)
+3. Stripe's **hosted** page takes the payment. Card details go straight to Stripe; our site, our functions and our logs never see them. **The app holds no Stripe API key at all.**
+4. After payment, the Payment Link **redirects** to our `/booking/deposit-received` page. It shows "Deposit received", the balance due on the shoot day, and that Daniella will confirm the date.
+5. Daniella gets the Netlify Forms booking email and the Stripe payment notification (turn on emails for all successful payments under Stripe Dashboard → Personal details → notification preferences). She matches them by booking reference and email.
+
+There are **five Payment Links**, one per session. The Event link uses **adjustable quantity** (hours) with a minimum of 2 at $60 per hour. Payment Link URLs live in one config file (`src/content/payment-links.ts`), which is **deny-listed for Agent Console proposals**, because changing it could redirect client payments.
+
+No webhook in v1 (that would need a Stripe secret key and a function). A `checkout.session.completed` webhook in a Netlify Function is the documented upgrade path if automatic reconciliation is needed later.
+
+### Policy (shown before payment and in the confirmation)
+
+- The deposit is **non-refundable** and is credited toward the session total.
+- **One move:** the deposit can be moved to a new date **once**, if the client asks **at least 48 hours** before the session start time.
+- **Weather move:** if **bad weather cancels an outdoor shoot**, the deposit moves to a new date **free**. This doesn't use up the one move and has no notice requirement. Daniella makes the weather call; the app's forecast score and reasons are the shared evidence (see the `shoot-day-scoring` skill).
+- Less than 48 hours' notice (not weather-related), a second move, or a no-show: the deposit is **forfeited**.
+- The **balance is due on the shoot day**.
+
+### Open questions for the owner (proposals, not yet decided)
+
+1. **When Daniella can't take the requested date** (there's no calendar, D-003), we propose she offers other dates and, if none suits, **refunds the deposit in full** through the Stripe Dashboard. Stripe's fees on the original payment aren't returned, and refunds take about 5–10 business days to reach the customer.
+2. **How the balance is paid on the shoot day:** in person, by a separate Stripe Payment Link or invoice, or other. The app only shows the amount.
+3. **Weather call guideline:** we propose Daniella offers a weather move when the forecast for the session window shows a thunderstorm code (95/96/97/99), or a rain chance of 60% or more, or a score below 40. She still has the final say.
+4. Is a weather move limited to **outdoor** sessions only (indoor events excluded)? We assume yes.

@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "PhotobookingTeam · Daniella Beltram Photography",
+  "short_name": "DB Photo",
+  "description": "Book a Mini, Portrait, Couples, Family or Event session and see the golden-hour forecast.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf7f2",
+  "theme_color": "#1f2a37",
+  "orientation": "portrait",
+  "categories": ["photography", "lifestyle"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/booking-narrow.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow" }
+  ],
+  "shortcuts": [
+    { "name": "Book a session", "url": "/book" },
+    { "name": "Golden-hour planner", "url": "/planner" }
+  ]
+}

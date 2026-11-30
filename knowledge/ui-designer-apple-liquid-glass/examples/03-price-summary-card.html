@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- Worked example 3: the price & deposit summary card (Sable's visual spec, Wren's content rules).
+     Content layer = solid card (no glass). The only glass is the floating bottom bar holding the Pay button,
+     over the scrolling page. Uses 01-tokens.css. Open in a browser to view. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price summary card · design spec</title>
+<link rel="stylesheet" href="01-tokens.css">
+<style>
+  body { margin: 0; font: var(--text-body)/1.45 var(--font); background: var(--bg); color: var(--text-primary); }
+  main { max-width: 34rem; margin: 0 auto; padding: var(--space-4) var(--space-4) 120px; }
+  .card { background: var(--surface); border-radius: var(--radius-card); padding: var(--space-4); }
+  .card h2 { font-size: var(--text-headline); margin: 0 0 var(--space-3); }
+  .line { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; }
+  .line .amount { font-variant-numeric: tabular-nums; }
+  .line.deposit { font-weight: 600; }
+  .line.total { border-top: 1px solid #d2d2d7; margin-top: var(--space-2); padding-top: var(--space-2); }
+  .policy { color: var(--text-secondary); font-size: var(--text-subhead); margin: var(--space-3) 0 0; }
+  .bar { position: fixed; inset: auto 0 0 0; padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom)); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; }
+  .pay { width: 100%; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent);
+         font: 600 var(--text-body)/1 var(--font); padding: var(--space-3) var(--space-4); }
+  .pay small { display: block; font-weight: 400; font-size: var(--text-footnote); margin-top: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card" aria-labelledby="sum">
+    <h2 id="sum">Family session · Mon, Dec 21 · Key Biscayne</h2>
+    <div class="line"><span>Session total (1 hr, up to 6 people, 35 photos)</span><span class="amount">$375.00</span></div>
+    <div class="line deposit"><span>Deposit today (30%, non-refundable)</span><span class="amount">$112.50</span></div>
+    <div class="line"><span>Balance on shoot day</span><span class="amount">$262.50</span></div>
+    <p class="policy">Your deposit holds your date and counts toward your total. Move it once with 48 hours' notice, or free if bad weather cancels your outdoor shoot.</p>
+  </section>
+</main>
+<div class="bar glass">
+  <button class="pay" type="button">Pay $112.50 deposit<small>Secure checkout by Stripe · Daniella Beltram Photography</small></button>
+</div>
+</body>
+</html>

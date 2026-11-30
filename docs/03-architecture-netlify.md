@@ -115,14 +115,16 @@ const res = await fetch("/", {
   headers: { "Content-Type": "application/x-www-form-urlencoded" },
   body: body.toString(),
 });
-// On success show "Request received", never "Booked" (D-003)
+// On success: navigate to the package's Stripe Payment Link with client_reference_id + prefilled_email (D-007).
+// Never say "Booked" or "Confirmed" until Daniella confirms the date.
 ```
 
 - **Notification:** Netlify UI → Forms → *Submission notifications* → *Add notification* → **Email notification** to the photographer.
 - **Stage 2 questionnaire:** a second form, `name="questionnaire"`, with its own blueprint.
 - **Retention:** delete old submissions in the Netlify UI or through the API (the `listFormSubmissions` endpoint lists them). Protect the Netlify account with 2FA, because it is now the booking inbox.
 - **Don't log or copy** submissions into the repo, Blobs or agent prompts.
-- Out of scope (D-003): payments, deposits, calendar and availability.
+- **Deposit (D-007):** after the form submit succeeds, the browser goes to the package's **Stripe Payment Link** (Stripe-hosted checkout; our app has no Stripe key and never sees card data), with `client_reference_id=<booking ref>` and `prefilled_email=<email>`. Stripe then redirects back to `/booking/deposit-received`. Links live in `src/content/payment-links.ts` (human-edited only).
+- Out of scope (D-003): calendar and availability.
 
 ### Blobs (Agent Console state only)
 

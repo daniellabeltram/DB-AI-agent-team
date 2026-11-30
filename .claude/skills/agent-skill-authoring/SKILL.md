@@ -21,7 +21,7 @@ Markdown with YAML frontmatter. Fields we use:
 | `tools` | — | Least privilege. **Only `orchestrator` gets `Agent(...)`**, so every handoff goes through it |
 | `model` | — | `opus`, `sonnet`, `haiku`, `fable`, a full ID, or `inherit` |
 | `effort` | — | `low`…`max`; use `high` for opus planners and reviewers |
-| `color` | — | One of `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan`. There are 13 agents and 8 colors, so related roles share one; the console shows it |
+| `color` | — | One of `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan`. There are 14 agents and 8 colors, so related roles share one; the console shows it |
 | `skills` | — | List skill **directory names**. Their full content is preloaded at startup (max 32). Missing skills are skipped with a debug warning, so check spelling. Skills with `disable-model-invocation: true` can't be preloaded, so never set it on team skills |
 
 Body conventions (the deployed Agent Console relies on them, see `docs/04-agent-console-and-security.md` §1):

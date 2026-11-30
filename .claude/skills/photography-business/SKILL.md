@@ -14,10 +14,11 @@ Sources: `docs/01-use-case-golden-hour-and-intake.md` §4–5; oto.photo client 
 
 | Type | Length | Light | Notes |
 |---|---|---|---|
-| Portrait | 45–60 min | Evening golden | Headshots and branding: open shade any time |
-| Couples | 60 min | Golden; **sunrise for ocean** | Engagement or anniversary |
-| Family | 45–60 min | Earlier part of the golden window | Kids' bedtimes, heat, short attention spans |
-| Event | Per event | Fixed by the event | Score is info only; mostly indoor or fixed time |
+| Mini ($175) | 30 min | Golden window (fits inside it) | 10 edited photos; one location, no outfit change |
+| Portrait ($300) | 1 h | Evening golden | 25 edited photos. Headshots and branding: open shade any time |
+| Couples ($325) | 1 h | Golden; **sunrise for ocean** | 30 edited photos. Engagement or anniversary |
+| Family ($375) | 1 h, up to 6 people | Earlier part of the golden window | 35 edited photos. Kids' bedtimes, heat, short attention spans |
+| Event ($200/h) | 2 h minimum | Fixed by the event | Score is info only; mostly indoor or fixed time |
 
 ## South Florida facts to build in
 
@@ -33,12 +34,16 @@ Miami Beach South Pointe (25.768, -80.134) · Key Biscayne (25.691, -80.163) · 
 
 ## Intake: two stages
 
-**Stage 1: booking request** (Netlify form `booking`, about 10 fields, one screen per step): session type, preferred + backup date, time of day, location, adults, children, pets, name (+ pronunciation), email, optional phone and contact method, purpose, notes, consent.
+**Stage 1: booking request** (Netlify form `booking`, about 10 fields, one screen per step): session type, preferred + backup date, time of day, location, adults, children, pets, name (+ pronunciation), email, optional phone and contact method, purpose, notes, consent, **package, booking reference, deposit and balance, and acceptance of the deposit terms** (D-007).
 
 **Stage 2: pre-session questionnaire** (Netlify form `questionnaire`, link sent after the booking is confirmed; about 2 weeks before for portrait, family and couples; 6–8 weeks before for events): everyone in the photos (names, how to say them, children's ages, pets), the 3–5 must-have shots, anything to avoid, wardrobe and outfit changes, accessibility and comfort needs, worries, anything special to know, and for events the timeline, venue contact, indoor or outdoor and VIPs, plus deadlines.
 
 Rule of thumb: **ask only what changes the shoot plan**; prefill what's known; mark optional fields.
 
+## Prices and deposits (D-007)
+
+Mini $175 (30 min, 10 photos) · Portrait $300 (1 h, 25) · Couples $325 (1 h, 30) · Family $375 (1 h, up to 6 people, 35) · Event $200/h (2 h minimum). A 30% non-refundable deposit is paid at booking through Stripe Payment Links, and the balance on the shoot day. Full policy: the `pricing-deposit-policy` skill.
+
 ## Out of scope (D-003)
 
-Payments, deposits, contracts, calendars and availability. Daniella confirms by email or phone after reading the notification.
+Calendars and availability. Daniella confirms the date by email or phone after reading the notifications.

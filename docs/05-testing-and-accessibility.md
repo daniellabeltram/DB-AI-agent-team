@@ -32,7 +32,9 @@ Sources: [W3C: What's new in WCAG 2.2](https://www.w3.org/WAI/standards-guidelin
 - The Zod schema rejects a missing email, a date in the past, an unknown session type, and oversized free text (e.g. > 2,000 chars).
 - **Blueprint check:** a test parses `dist/index.html` and asserts the hidden `booking` form contains **every** field name the wizard sends (missing fields are silently dropped by Netlify).
 - The AJAX body includes `form-name=booking` and an empty `bot-field`. Mock `POST /` in E2E; check once on a Deploy or branch deploy that the submission arrives and the **email notification** is sent.
-- The confirmation text says "Request received", never "Booked" (D-003).
+- After a successful submit, the browser navigates to the right **Stripe Payment Link** for the package, with `client_reference_id=<booking ref>` and an encoded `prefilled_email` (D-007). If the submit fails, nothing redirects.
+- Deposit and balance shown on the review step match the D-007 price table (deposit = 30% of the total in whole cents; Event = $60 × hours, minimum 2).
+- Copy never says "Booked" or "Confirmed" before Daniella confirms the date.
 - Offline: Playwright `context.setOffline(true)`, submit → UI says **"Saved, not sent yet"**.
 
 ### PWA

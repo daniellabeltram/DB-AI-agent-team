@@ -10,14 +10,14 @@ Owner: `security-expert`. Shared by `software-architect`, `agent-console-enginee
 
 ## Where client data lives
 
-**Only in Netlify Forms** (`booking` and `questionnaire` forms, D-002), plus the photographer's email inbox (notifications, D-003). Nowhere else: not Blobs, not function logs, not the repo, not test fixtures, not agent prompts or chats.
+**Only in Netlify Forms** (`booking` and `questionnaire` forms, D-002), plus the photographer's email inbox (notifications, D-003), plus **Stripe** (the email the client confirms on Stripe's page, and the payment, D-007). The only things we pass to Stripe are the booking reference (`client_reference_id`, no personal data in it) and the email (`prefilled_email`). Nowhere else: not Blobs, not function logs, not the repo, not test fixtures, not agent prompts or chats.
 
 ## Collect only what's needed
 
 | Collect | Don't collect |
 |---|---|
 | Name (+ optional pronunciation), email, optional phone and preferred contact method | Date of birth, government ID, home address (unless it's the shoot location) |
-| Session type, dates, time of day, location, group size, pets | Payment card or bank data (no payments, D-003) |
+| Session type, dates, time of day, location, group size, pets | Payment card or bank data: Stripe's hosted Payment Link collects it, never our app (D-007) |
 | Purpose, notes (optional, free text) | Photos or file uploads in v1 |
 | Consent checkbox + privacy notice link | Children's names in Stage 1 (Stage 2 questionnaire only) |
 

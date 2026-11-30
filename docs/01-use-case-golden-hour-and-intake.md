@@ -1,6 +1,8 @@
 # 01 · Use case: golden hour, shoot-day scoring and the intake form
 
 **Product:** PhotobookingTeam, a booking and intake app for Daniella Beltram Photography (South Florida).
+
+> **Updated by [decisions.md](decisions.md) D-007:** sessions and prices are Mini $175 (30 min, 10 photos), Portrait $300 (1 h, 25), Couples $325 (1 h, 30), Family $375 (1 h, up to 6 people, 35) and Event $200/h (2 h minimum). A 30% non-refundable deposit is paid at booking through Stripe Payment Links. The intake form adds the package, a booking reference and acceptance of the deposit terms. A live API call confirmed the Open-Meteo variable names: `visibility` is in **meters** and wind in `mp/h`.
 **Who uses it:** clients book portrait, couples, family or event sessions. The photographer reviews requests and uses the Agent Console (see [04](04-agent-console-and-security.md)).
 **Core promise:** when a client picks a date and location, the app shows the golden-hour window and a forecast-based "shoot-day score", so outdoor sessions land in the best light.
 
@@ -98,7 +100,7 @@ Average or take the maximum of the hourly values for the hours that overlap the 
 | Factor | API fields | Why it matters |
 |---|---|---|
 | Rain | `precipitation_probability` (max in window), `weather_code` | Cancels outdoor sessions; wet hair and gear |
-| Thunderstorms | `weather_code` 95, 96, 99 | Safety, which overrides everything |
+| Thunderstorms | `weather_code` 95, 96, 97, 99 | Safety, which overrides everything |
 | Light quality | `cloud_cover_low`, `cloud_cover_mid`, `cloud_cover_high`, `cloud_cover` | Low cloud on the horizon blocks golden light. Some mid or high cloud often gives colorful skies. Full overcast gives flat but even light |
 | Wind | `wind_speed_10m`, `wind_gusts_10m` | Hair, dresses, veils, sand, reflectors |
 | Heat and comfort | `apparent_temperature`, `relative_humidity_2m` | Families with kids and long sessions in South Florida humidity |
@@ -114,8 +116,8 @@ light     (25 pts): start 25; minus 0.25 × max(0, low_cloud − 40)   // horizo
                     clamp to 0..25
 wind      (20 pts): 20 if gusts ≤ 12 mph; linear to 0 at 30 mph (beach locations: 0 at 25 mph)
 heat      (10 pts): 10 if apparent temp ≤ 88°F; linear to 0 at 100°F
-haze      (10 pts): 10 if visibility ≥ 10 km; linear to 0 at 2 km
-thunderstorm code in window → cap total at 30 and show a warning
+haze      (10 pts): 10 if visibility ≥ 10 km; linear to 0 at 2 km   // API returns meters: divide by 1000
+thunderstorm code (95/96/97/99) in window → cap total at 30 and show a warning
 ```
 
 | Label | Score | UI wording |

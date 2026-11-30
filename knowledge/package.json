@@ -1,0 +1,14 @@
+{
+  "name": "photobookingteam-knowledge-examples",
+  "private": true,
+  "type": "module",
+  "description": "Runs the worked examples in knowledge/<agent>/examples to prove they work.",
+  "scripts": {
+    "examples": "node run-examples.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.11.1",
+    "@playwright/test": "1.63.0",
+    "suncalc": "1.9.0"
+  }
+}

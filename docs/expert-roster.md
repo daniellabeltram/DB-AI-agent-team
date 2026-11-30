@@ -24,12 +24,13 @@ This roster lists the experts (agents) needed to **design, build, test and deplo
 | 10 | `qa-engineer` | — | sonnet | Proves it works: test strategy, unit, function and E2E tests, accessibility scans, device checks, and the release go/no-go report. |
 | 11 | `netlify-engineer` | — | sonnet | Owns the platform: `netlify.toml`, Functions configuration and limits, Blobs stores, environment variables and secrets, headers, deploys, previews and rollbacks. |
 
-### Added because this app really needs them (2)
+### Added because this app really needs them (3)
 
 | # | Agent name | Suggested model | One-line job | Why it's needed |
 |---|---|---|---|---|
 | 12 | `frontend-engineer` | sonnet | Builds the static front end in Vite + TypeScript: booking wizard (Netlify Forms), planner, questionnaire and console screens, implementing Sable's and Wren's designs. | The designers design and the PWA expert covers the platform layer, but no required role writes the bulk of the UI code. Without this agent, that work gets spread across specialists. |
 | 13 | `photography-domain-expert` | sonnet | Represents Daniella's business: session types, the intake questions, what "good light" means for each shoot, location presets and permits, and client-facing wording. | The score weightings, intake form and location tips are product decisions about photography, not engineering. Someone has to own them and sign off on them ([01](01-use-case-golden-hour-and-intake.md)). |
+| 14 | `payments-stripe-expert` | opus | Owns the 30% booking deposit: Stripe Payment Links per package, the pay URL, exact amounts in cents, the post-payment page, refunds and reschedule eligibility. | Added with decision D-007: money flows need one owner who gets every cent and every policy rule right. |
 
 ### Considered and not added
 
@@ -48,7 +49,7 @@ This roster lists the experts (agents) needed to **design, build, test and deplo
 
 **Legend:** ★ = owns the skill (keeps the shared skill file current and is the final reviewer) · ● = uses it regularly · ○ = needs working knowledge.
 
-Agent short names: ORC orchestrator · META meta-agent · ARCH software-architect · API api-integration-open-meteo · PWA mobile-pwa-expert · SEC security-expert · CON agent-console-engineer · SABLE ui-designer-apple-liquid-glass · WREN ux-designer-apple-hig · QA qa-engineer · NET netlify-engineer · FE frontend-engineer · DOM photography-domain-expert
+Agent short names: ORC orchestrator · META meta-agent · ARCH software-architect · API api-integration-open-meteo · PWA mobile-pwa-expert · SEC security-expert · CON agent-console-engineer · SABLE ui-designer-apple-liquid-glass · WREN ux-designer-apple-hig · QA qa-engineer · NET netlify-engineer · FE frontend-engineer · DOM photography-domain-expert · PAY payments-stripe-expert
 
 
 ### 2.0 Skill IDs → project skill folders
@@ -65,37 +66,40 @@ Each skill is a project skill at `.claude/skills/<folder>/SKILL.md`, and agents 
 | S6 | `netlify-blobs` | S15 | `web-app-security` | S24 | `llm-cost-control` |
 | S7 | `netlify-config-deploy` | S16 | `llm-agent-security` | S25 | `client-copywriting` |
 | S8 | `open-meteo-api` | S17 | `privacy-pii` | | |
-| S9 | `golden-hour-math` | S18 | `apple-hig-ux` | | |
+| S9 | `golden-hour-math` | S18 | `apple-hig-ux` | S26 | `stripe-payment-links` |
+| | | | | S27 | `pricing-deposit-policy` |
 
 ### 2.1 Skill matrix
 
-| # | Skill | ORC | META | ARCH | API | PWA | SEC | CON | SABLE | WREN | QA | NET | FE | DOM |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| S1 | Team orchestration and handoffs | ★ | ● | ● | | | | ○ | | | ○ | | | |
-| S2 | Agent and skill authoring (`.claude/agents`, `.claude/skills`) | ● | ★ | | | | ○ | ● | | | | | | |
-| S3 | System architecture and decision records | ● | ○ | ★ | ○ | ○ | ● | ● | | | | ● | ○ | |
-| S4 | TypeScript and Vite front end | | | ● | ○ | ● | | ● | | | ● | | ★ | |
-| S5 | Netlify Functions (sync, streaming, background, scheduled) | | | ● | ● | | ● | ● | | | ○ | ★ | ○ | |
-| S6 | Netlify Blobs data design | | | ● | ● | | ● | ● | | | ○ | ★ | | |
-| S7 | Netlify config, environment variables, secrets and deploys | ○ | | ● | | ○ | ● | ● | | | ○ | ★ | ○ | |
-| S8 | Open-Meteo API and weather data | | | ○ | ★ | | | | | | ○ | | ○ | ● |
-| S9 | Golden-hour math (SunCalc, sun angles) | | | | ★ | | | | | ○ | ● | | ● | ● |
-| S10 | Shoot-day scoring rules | | | | ● | | | | | ○ | ● | | ○ | ★ |
-| S11 | PWA install, manifest and service worker | | | ○ | | ★ | ● | | ○ | ● | ● | ● | ● | |
-| S12 | Claude API (Messages, streaming, tool use, models, refusals, caching) | ○ | ● | ○ | | | ● | ★ | | | ● | | | |
-| S13 | GitHub REST / Git Data API and fine-grained tokens | | ○ | ○ | | | ● | ★ | | | ● | ● | | |
-| S14 | Long-running jobs (background, checkpoint, idempotency) | ○ | | ● | | | ○ | ★ | | | ● | ● | | |
-| S15 | Web app security (sessions, CSRF, CSP, rate limits) | | | ● | ○ | ○ | ★ | ● | | | ● | ● | ○ | |
-| S16 | LLM and agent security (prompt injection, allow-lists, least agency) | ● | ● | ○ | | | ★ | ● | | | ● | | | |
-| S17 | Privacy and client PII handling | ○ | | ● | | ○ | ★ | ● | | ● | ○ | ● | ○ | ● |
-| S18 | Apple HIG UX (flows, forms, navigation) | | | | | ● | | ○ | ● | ★ | ○ | | ● | ● |
-| S19 | Liquid Glass visual design and design tokens | | | | | ○ | | | ★ | ● | ○ | | ● | |
-| S20 | Accessibility (WCAG 2.2 AA) | | | ○ | | ● | | ○ | ● | ★ | ● | | ● | |
-| S21 | Testing (Vitest, Playwright, axe, mocks) | ○ | ○ | | ● | ● | ● | ● | | | ★ | ○ | ● | |
-| S22 | Performance budgets on phones | | | ○ | ○ | ● | | | ● | | ● | ○ | ★ | |
-| S23 | Photography business knowledge (sessions, intake, locations, permits) | ○ | | | ○ | | | | ○ | ● | | | | ★ |
-| S24 | LLM cost and token-budget control | ● | ○ | | | | ● | ★ | | | ○ | | | |
-| S25 | Client-facing copywriting and tone | | | | | | | | ● | ● | | | ○ | ★ |
+| # | Skill | ORC | META | ARCH | API | PWA | SEC | CON | SABLE | WREN | QA | NET | FE | DOM | PAY |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | Team orchestration and handoffs | ★ | ● | ● | | | | ○ | | | ○ | | | |  |
+| S2 | Agent and skill authoring (`.claude/agents`, `.claude/skills`) | ● | ★ | | | | ○ | ● | | | | | | |  |
+| S3 | System architecture and decision records | ● | ○ | ★ | ○ | ○ | ● | ● | | | | ● | ○ | | ○ |
+| S4 | TypeScript and Vite front end | | | ● | ○ | ● | | ● | | | ● | | ★ | |  |
+| S5 | Netlify Functions (sync, streaming, background, scheduled) | | | ● | ● | | ● | ● | | | ○ | ★ | ○ | |  |
+| S6 | Netlify Blobs data design | | | ● | ● | | ● | ● | | | ○ | ★ | | |  |
+| S7 | Netlify config, environment variables, secrets and deploys | ○ | | ● | | ○ | ● | ● | | | ○ | ★ | ○ | | ○ |
+| S8 | Open-Meteo API and weather data | | | ○ | ★ | | | | | | ○ | | ○ | ● |  |
+| S9 | Golden-hour math (SunCalc, sun angles) | | | | ★ | | | | | ○ | ● | | ● | ● |  |
+| S10 | Shoot-day scoring rules | | | | ● | | | | | ○ | ● | | ○ | ★ |  |
+| S11 | PWA install, manifest and service worker | | | ○ | | ★ | ● | | ○ | ● | ● | ● | ● | |  |
+| S12 | Claude API (Messages, streaming, tool use, models, refusals, caching) | ○ | ● | ○ | | | ● | ★ | | | ● | | | |  |
+| S13 | GitHub REST / Git Data API and fine-grained tokens | | ○ | ○ | | | ● | ★ | | | ● | ● | | |  |
+| S14 | Long-running jobs (background, checkpoint, idempotency) | ○ | | ● | | | ○ | ★ | | | ● | ● | | |  |
+| S15 | Web app security (sessions, CSRF, CSP, rate limits) | | | ● | ○ | ○ | ★ | ● | | | ● | ● | ○ | | ● |
+| S16 | LLM and agent security (prompt injection, allow-lists, least agency) | ● | ● | ○ | | | ★ | ● | | | ● | | | |  |
+| S17 | Privacy and client PII handling | ○ | | ● | | ○ | ★ | ● | | ● | ○ | ● | ○ | ● | ● |
+| S18 | Apple HIG UX (flows, forms, navigation) | | | | | ● | | ○ | ● | ★ | ○ | | ● | ● |  |
+| S19 | Liquid Glass visual design and design tokens | | | | | ○ | | | ★ | ● | ○ | | ● | |  |
+| S20 | Accessibility (WCAG 2.2 AA) | | | ○ | | ● | | ○ | ● | ★ | ● | | ● | |  |
+| S21 | Testing (Vitest, Playwright, axe, mocks) | ○ | ○ | | ● | ● | ● | ● | | | ★ | ○ | ● | | ● |
+| S22 | Performance budgets on phones | | | ○ | ○ | ● | | | ● | | ● | ○ | ★ | |  |
+| S23 | Photography business knowledge (sessions, intake, locations, permits) | ○ | | | ○ | | | | ○ | ● | | | | ★ |  |
+| S24 | LLM cost and token-budget control | ● | ○ | | | | ● | ★ | | | ○ | | | |  |
+| S25 | Client-facing copywriting and tone | | | | | | | | ● | ● | | | ○ | ★ |  |
+| S26 | Stripe Payment Links (deposit links, URL params, redirect, refunds) |  |  | ○ |  |  | ● |  |  | ○ | ● | ○ | ● | ○ | ★ |
+| S27 | Pricing and deposit policy (prices, 30% in cents, reschedule rules) | ○ |  |  | ○ |  |  |  | ○ | ● | ● |  | ● | ★ | ● |
 
 ### 2.2 Skill definitions
 
@@ -105,7 +109,7 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 **S2 · Agent and skill authoring.** Use the Claude Code subagent format (`name`, `description`, `model`, `tools`, `effort`, `skills`, `color`, plus a body starting with `## Personality`). Write focused system prompts and shared `SKILL.md` files. Measure how agents perform and refine them. Owner: META · Shared: ORC, CON (● the console parses these files) · SEC (○ reviews tool grants).
 
-**S3 · System architecture and decision records.** Work within the fixed decision (static + Functions, no servers). Define module boundaries (`src/lib` shared by browser and functions), API contracts for `/api/*`, the data model in Blobs, and short decision records in `docs/adr/`. Owner: ARCH · Shared: ORC, SEC, CON, NET (●) · META, API, PWA, FE (○).
+**S3 · System architecture and decision records.** Work within the fixed decision (static + Functions, no servers). Define module boundaries (`src/lib` shared by browser and functions), API contracts for `/api/*`, the data model in Blobs, and short decision records in `docs/adr/`. Owner: ARCH · Shared: ORC, SEC, CON, NET (●) · META, API, PWA, FE, PAY (○).
 
 **S4 · TypeScript and Vite front end.** Strict TypeScript, Vite builds, small vanilla components, shared Zod schemas, no secrets in `VITE_*` variables. Owner: FE · Shared: ARCH, PWA, CON, QA (●) · API (○).
 
@@ -113,7 +117,7 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 **S6 · Netlify Blobs data design.** `getStore` with `consistency: "strong"` where it matters, key-prefix layouts for Agent Console state only (`jobs/<id>`, `jobs/<id>/events/<seq>`, `proposals/<id>`, `audit/<ts>`); bookings are in Netlify Forms (D-002), site-wide stores rather than deploy-specific ones, retention cleanup, and conditional writes for leases. Owner: NET · Shared: ARCH, API, SEC, CON (●) · QA (○).
 
-**S7 · Netlify config, environment variables, secrets and deploys.** `netlify.toml` (build, functions, `included_files`, headers). Environment variables with Functions scope, marked secret, and a redeploy to apply them. Continuous deployment from `main`, Deploy Previews, rollback. Owner: NET · Shared: ARCH, SEC, CON (●) · ORC, PWA, QA, FE (○).
+**S7 · Netlify config, environment variables, secrets and deploys.** `netlify.toml` (build, functions, `included_files`, headers). Environment variables with Functions scope, marked secret, and a redeploy to apply them. Continuous deployment from `main`, Deploy Previews, rollback. Owner: NET · Shared: ARCH, SEC, CON (●) · ORC, PWA, QA, FE, PAY (○).
 
 **S8 · Open-Meteo API and weather data.** `/v1/forecast` variables, `timezone=America/New_York`, US units, the 16-day horizon, free-tier limits and the commercial-use question, CC BY 4.0 attribution, caching, and the switch to an API key. Owner: API · Shared: DOM (● what the numbers mean for a shoot) · ARCH, QA, FE (○).
 
@@ -129,11 +133,11 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 **S14 · Long-running jobs.** The pattern of a sync function that starts the job, a background function that runs it, and the browser polling status. Leases and idempotency under Netlify retries, checkpoints and continuations, cancellation, and a scheduled reaper for stuck jobs. Owner: CON · Shared: ARCH, QA, NET (●) · ORC, SEC (○).
 
-**S15 · Web app security.** Hashed console password (scrypt), signed HttpOnly SameSite=Strict cookies, CSRF tokens and `Origin` checks, CSP and security headers, rate limits and lockout, and safe error messages. Owner: SEC · Shared: ARCH, CON, QA, NET (●) · API, PWA, FE (○).
+**S15 · Web app security.** Hashed console password (scrypt), signed HttpOnly SameSite=Strict cookies, CSRF tokens and `Origin` checks, CSP and security headers, rate limits and lockout, and safe error messages. Owner: SEC · Shared: ARCH, CON, QA, NET, PAY (●) · API, PWA, FE (○).
 
 **S16 · LLM and agent security.** The OWASP LLM Top 10 (prompt injection, excessive agency, improper output handling, unbounded consumption). The server-side path allow-list and deny-list, a human approval gate on every change, sanitized Markdown, and never sending booking data to agents. Owner: SEC · Shared: ORC, META, CON, QA (●) · ARCH (○).
 
-**S17 · Privacy and client PII handling.** Collect only what's needed. Bookings stay in Netlify Forms (D-002) and never reach agents, logs or the repo. Retention and deletion of submissions, 2FA on the Netlify account, and a privacy notice for review. Owner: SEC · Shared: ARCH, CON, WREN, NET, DOM (●) · ORC, PWA, QA, FE (○).
+**S17 · Privacy and client PII handling.** Collect only what's needed. Bookings stay in Netlify Forms (D-002) and never reach agents, logs or the repo. Retention and deletion of submissions, 2FA on the Netlify account, and a privacy notice for review. Owner: SEC · Shared: ARCH, CON, WREN, NET, DOM, PAY (●) · ORC, PWA, QA, FE (○).
 
 **S18 · Apple HIG UX.** Clear navigation, progressive disclosure in the booking wizard, sensible defaults and prefill (no redundant entry), native-feeling controls (native date input, sheets, segmented controls), error recovery, the two-stage intake, and install education. Owner: WREN · Shared: PWA, SABLE, FE, DOM (●) · CON, QA (○).
 
@@ -141,7 +145,7 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 **S20 · Accessibility (WCAG 2.2 AA).** Labels, fieldsets and errors. Focus not obscured, 24×24 minimum targets (44×44 preferred), dragging alternatives, consistent help, accessible authentication. Live regions for the forecast and chat. VoiceOver and TalkBack testing. Owner: WREN · Shared: PWA, SABLE, QA, FE (●) · ARCH, CON (○).
 
-**S21 · Testing.** Vitest unit and function tests, MSW mocks for Open-Meteo, Claude and GitHub, Playwright E2E on iPhone and Pixel emulation, `@axe-core/playwright`, offline tests, the security test matrix, and the secret grep on `dist/`. Owner: QA · Shared: API, PWA, SEC, CON, FE (●) · ORC, META, NET (○).
+**S21 · Testing.** Vitest unit and function tests, MSW mocks for Open-Meteo, Claude and GitHub, Playwright E2E on iPhone and Pixel emulation, `@axe-core/playwright`, offline tests, the security test matrix, and the secret grep on `dist/`. Owner: QA · Shared: API, PWA, SEC, CON, FE, PAY (●) · ORC, META, NET (○).
 
 **S22 · Performance budgets on phones.** A small JavaScript bundle, image optimization, fast first paint on 4G, the cost of blur effects on mid-range Android, and Lighthouse budgets in CI. Owner: FE · Shared: PWA, SABLE, QA (●) · ARCH, API, NET (○).
 
@@ -153,6 +157,10 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 ---
 
+**S26 · Stripe Payment Links.** One Stripe-hosted Payment Link per package (the Event link with adjustable quantity, min 2). Build the pay URL with `client_reference_id` (booking ref, `^[A-Za-z0-9_-]{1,200}$`) and an encoded `prefilled_email`, only after the Netlify Forms submit succeeds. Redirect to `/booking/deposit-received`. Reconcile in the Dashboard by booking ref and email. Refunds in the Dashboard (fees not returned, 5–10 business days). No Stripe key and no card data in the app. Owner: PAY · Shared: SEC, QA, FE (●) · ARCH, WREN, NET, DOM (○).
+
+**S27 · Pricing and deposit policy.** The D-007 price list, 30% deposit and balance in whole cents (Event $200/h, 2 h minimum → $60/h deposit), the non-refundable rule, one move with ≥ 48 h notice, the free weather move for outdoor shoots, and the client wording. Owner: DOM · Shared: PAY, WREN, QA, FE (●) · ORC, API, SABLE (○).
+
 ## 3. Skills per agent (quick view)
 
 | Agent | Owns | Also uses (●) |
@@ -162,14 +170,15 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 | `software-architect` | S3 | S1, S4, S5, S6, S7, S14, S15, S17 |
 | `api-integration-open-meteo` | S8, S9 | S5, S6, S10, S21 |
 | `mobile-pwa-expert` | S11 | S4, S18, S20, S21, S22 |
-| `security-expert` | S15, S16, S17 | S3, S5, S6, S7, S11, S12, S13, S21, S24 |
+| `security-expert` | S15, S16, S17 | S3, S5, S6, S7, S11, S12, S13, S21, S24, S26 |
 | `agent-console-engineer` | S12, S13, S14, S24 | S2, S3, S4, S5, S6, S7, S15, S16, S17, S21 |
 | `ui-designer-apple-liquid-glass` (Sable) | S19 | S18, S20, S22, S25 |
-| `ux-designer-apple-hig` (Wren) | S18, S20 | S11, S17, S19, S23, S25 |
-| `qa-engineer` | S21 | S4, S9, S10, S11, S12, S13, S14, S15, S16, S20, S22 |
+| `ux-designer-apple-hig` (Wren) | S18, S20 | S11, S17, S19, S23, S25, S27 |
+| `qa-engineer` | S21 | S4, S9, S10, S11, S12, S13, S14, S15, S16, S20, S22, S26, S27 |
 | `netlify-engineer` | S5, S6, S7 | S3, S11, S13, S14, S15, S17 |
-| `frontend-engineer` | S4, S22 | S9, S11, S18, S19, S20, S21 |
-| `photography-domain-expert` | S10, S23, S25 | S8, S9, S17, S18 |
+| `frontend-engineer` | S4, S22 | S9, S11, S18, S19, S20, S21, S26, S27 |
+| `photography-domain-expert` | S10, S23, S25, S27 | S8, S9, S17, S18 |
+| `payments-stripe-expert` | S26 | S15, S17, S21, S27 |
 
 ---
 
@@ -185,4 +194,4 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 ## 5. Status
 
-**Built (2026-11-30):** all 13 agents are in `.claude/agents/` and all 25 skills are in `.claude/skills/`. Each agent's `skills:` list equals its ★ and ● skills in §2.1 (checked by a script). Only `orchestrator` has the `Agent` tool (an allow-list of the 12 specialists), so every handoff goes through it. Team rules and the Handoff Report format are in `/CLAUDE.md`.
+**Built (2026-11-30):** all 14 agents (payments-stripe-expert added with D-007) are in `.claude/agents/` and all 27 skills are in `.claude/skills/`. Each agent's `skills:` list equals its ★ and ● skills in §2.1 (checked by a script). Only `orchestrator` has the `Agent` tool (an allow-list of the 13 specialists), so every handoff goes through it. Team rules and the Handoff Report format are in `/CLAUDE.md`. Each agent also has `knowledge/<agent>/` (sourced `docs/` and worked `examples/`), which it reads first (`## Before you answer`).

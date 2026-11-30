@@ -27,10 +27,11 @@ Sources: https://genai.owasp.org/llm-top-10/ · `docs/04-agent-console-and-secur
 Normalize first, then reject: absolute paths, `..`, `\`, URL-encoded dots (`%2e`), NUL or control characters, anything starting `.git/`, and any path where `posix.normalize(p) !== p`. **Deny wins.**
 
 ```
-WRITE ALLOW: src/**  public/**  docs/**  tests/**  index.html  .claude/agents/**  .claude/skills/**
+WRITE ALLOW: src/**  public/**  docs/**  tests/**  index.html  .claude/agents/**  .claude/skills/**  knowledge/**
 DENY:        netlify/functions/**  netlify.toml  _headers  _redirects  public/_headers  public/_redirects
-             package.json  package-lock.json  pnpm-lock.yaml  .npmrc  vite.config.*  tsconfig*.json
+             **/package.json  **/package-lock.json  pnpm-lock.yaml  .npmrc  vite.config.*  tsconfig*.json
              .github/**  .env*  .claude/settings*.json  CLAUDE.md  src/sw.ts  **/*.pem  **/*.key
+             src/content/payment-links.ts  (Stripe Payment Link URLs: a changed link could send client money elsewhere)
 READ ALLOW:  WRITE ALLOW + netlify/functions/** (except _lib/auth*) + README.md + CLAUDE.md
 LIMITS:      ≤ 20 files, ≤ 200 KB each, UTF-8 text only, mode 100644 only (no symlinks or executables)
 ```

@@ -13,7 +13,8 @@ Full detail: `docs/03-architecture-netlify.md`, `docs/04-agent-console-and-secur
 ## Fixed decisions (don't reopen without the owner)
 
 - D-001: PWA on Netlify, static front end + Netlify Functions, **no other servers**
-- D-002: bookings in **Netlify Forms**; D-003: email notification only, no payments or calendar
+- D-002: bookings in **Netlify Forms**; D-003: email notification, no calendar
+- D-007: 30% deposit through **Stripe Payment Links** (Stripe-hosted; no Stripe key and no card data in our app)
 - D-004: Approve commits **straight to `main`**; D-005: **Netlify Free plan**; D-006: fine-grained token
 
 ## System map
@@ -21,6 +22,7 @@ Full detail: `docs/03-architecture-netlify.md`, `docs/04-agent-console-and-secur
 ```
 Browser/PWA ─ static pages (dist/) ─ sw.js
    ├─ POST /  (Netlify Forms: booking, questionnaire) → email notification
+   ├─ → buy.stripe.com Payment Link (?client_reference_id&prefilled_email) → redirect /booking/deposit-received
    ├─ GET  /api/forecast            → Open-Meteo proxy + golden hour + score
    └─ /console → /api/console/*     → login, agents, chat (stream ≤60 s),
                                       jobs (background ≤15 min), proposals, approve

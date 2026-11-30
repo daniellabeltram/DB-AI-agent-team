@@ -41,6 +41,7 @@ Owner: `orchestrator`. Shared by `meta-agent` and `software-architect`.
 | Module boundaries, contracts, decision records | `software-architect` |
 | Threats, auth, secrets, PII, allow-list review | `security-expert` |
 | Tests, a11y scans, release go/no-go | `qa-engineer` |
+| Prices, deposits, Stripe Payment Links, refunds, reschedule eligibility | `payments-stripe-expert` (policy wording with `photography-domain-expert`) |
 | Agent or skill files are wrong or missing | `meta-agent` |
 
 ## Definition of done

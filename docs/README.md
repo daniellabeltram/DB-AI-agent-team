@@ -15,12 +15,13 @@ Researched on **2026-11-30** from the official docs listed in each file.
 | 03 | [Architecture on Netlify](03-architecture-netlify.md) | Function limits, system diagram, booking storage (Blobs vs Forms), forecast proxy, env vars, `netlify.toml`, deploy flow | Backend, DevOps agent |
 | 04 | [Agent Console and security](04-agent-console-and-security.md) | Reading `.claude/agents`, chat streaming, propose → approve → commit, password gate, fine-grained token, path allow-list, rate limits, PII protection, long jobs in background functions | Security, backend, console agent |
 | 05 | [Testing and accessibility](05-testing-and-accessibility.md) | Test pyramid, must-have tests, WCAG 2.2 AA checklist, manual device script, CI outline | QA, accessibility agent |
+| — | [Agent knowledge](../knowledge/README.md) | Per-agent sourced notes and runnable worked examples (25/25 passing) | Every agent |
 | — | [Decision log](decisions.md) | **Owner decisions (D-001…). Wins over any other file** | Everyone |
-| — | [Expert roster](expert-roster.md) | The 13 agents (11 required + frontend engineer + photography domain expert), one-line jobs, 25 skills and which agents share each | Everyone, meta-agent |
+| — | [Expert roster](expert-roster.md) | The 14 agents (11 required + frontend engineer, photography domain expert and payments expert), one-line jobs, 27 skills and which agents share each | Everyone, meta-agent |
 
 ## Key decisions
 
-Owner decisions D-001 to D-006 are recorded in [decisions.md](decisions.md): PWA on Netlify with no other servers; **bookings in Netlify Forms**; **an email notification per booking** (no payments, no calendar); **Approve commits straight to `main`**; the **Netlify Free plan**; and a **fine-grained token**. The design points below follow them.
+Owner decisions D-001 to D-007 are recorded in [decisions.md](decisions.md): PWA on Netlify with no other servers; **bookings in Netlify Forms**; **an email notification per booking** (no calendar); **a 30% non-refundable deposit through Stripe Payment Links** with fixed prices and a reschedule policy (D-007); **Approve commits straight to `main`**; the **Netlify Free plan**; and a **fine-grained token**. The design points below follow them.
 
 
 1. **PWA first, no native wrapper in v1.** Capacitor only if we need App Store presence or iOS push without Home Screen install (02 §6).
@@ -41,7 +42,7 @@ Owner decisions D-001 to D-006 are recorded in [decisions.md](decisions.md): PWA
 - [ ] Daily Claude token budget and default model per agent. Sonnet 5.5 is a good default for most agents; Opus 5.5 for the hardest work (04 §1).
 - [ ] Spanish-language version?
 
-Resolved 2026-11-30 (see [decisions.md](decisions.md)): booking storage (D-002), notification channel (D-003), direct-to-main vs PRs (D-004), Netlify plan (D-005), GitHub token type (D-006).
+Resolved 2026-11-30 (see [decisions.md](decisions.md)): booking storage (D-002), notification channel (D-003), direct-to-main vs PRs (D-004), Netlify plan (D-005), GitHub token type (D-006), deposits and prices (D-007). D-007 adds four open questions: what happens when Daniella can't take the requested date, how the balance is paid, the weather-call guideline, and whether weather moves cover outdoor sessions only.
 
 ## Facts verified against official docs (quick reference)
 

@@ -23,8 +23,8 @@ light (25): start 25; minus 0.25 × max(0, cloud_cover_low − 40)
             +5 bonus (cap 25) if 20 ≤ (cloud_cover_mid + cloud_cover_high)/2 ≤ 70 and cloud_cover_low ≤ 40
 wind  (20): g = max wind_gusts_10m (mph); 20 if g ≤ 12; linear to 0 at 30 (beach presets: 0 at 25)
 heat  (10): a = mean apparent_temperature (°F); 10 if a ≤ 88; linear to 0 at 100
-haze  (10): v = mean visibility (km); 10 if v ≥ 10; linear to 0 at 2
-storm cap: any weather_code in {95, 96, 99} in the window → value = min(value, 30) + a warning reason
+haze  (10): v = mean visibility / 1000 (Open-Meteo returns METERS); 10 if v ≥ 10 km; linear to 0 at 2 km
+storm cap: any weather_code in {95, 96, 97, 99} in the window (97 = heavy thunderstorm per Open-Meteo docs) → value = min(value, 30) + a warning reason
 round to an integer, clamp 0..100
 ```
 
@@ -48,6 +48,14 @@ Days 0–3 **High** · 4–7 **Medium** ("check again closer to the date") · 8�
 - Family: heat matters most. Suggest the earlier part of the window.
 - Event: the score is informational only (the time is fixed by the event).
 - Beach presets use the stricter wind curve.
+
+## Weather reschedules (D-007)
+
+If bad weather cancels an outdoor shoot, the deposit moves free. Daniella decides; the app shows the evidence. **Proposed guideline (owner to confirm):** offer a weather move when the session window has a thunderstorm code (95, 96, 97 or 99), **or** a max rain chance of 60% or more, **or** a score below 40. Show it as "Weather move available" with the reasons, and never refund automatically.
+
+## Open tuning item (2026-11-30)
+
+Real data (Miami Beach, Dec 1, 2026) scored **85 "Great"** with **100% low cloud** across the window. Proposal for the domain expert: if mean `cloud_cover_low` ≥ 90%, cap the label at "Good", with the reason "Overcast: soft, even light, no golden glow". See `knowledge/photography-domain-expert/examples/01-weather-reschedule-decisions.md`.
 
 ## Changing the rules
 

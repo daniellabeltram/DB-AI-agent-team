@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review and pay deposit · Daniella Beltram Photography</title>
+<style>
+  :root { --text: #1d1d1f; --muted: #4a4a4f; --bg: #faf7f2; --accent: #8a4b08; --danger: #b3261e; }
+  body { font: 17px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: var(--text); background: var(--bg); margin: 0; padding: 16px; }
+  main { max-width: 34rem; margin: 0 auto; }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+  label, legend { font-weight: 600; display: block; margin-bottom: 4px; }
+  input, select { font: inherit; padding: 10px 12px; border: 1px solid #6e6e73; border-radius: 12px; width: 100%; box-sizing: border-box; min-height: 44px; }
+  input[type="checkbox"] { width: 24px; height: 24px; min-height: 24px; vertical-align: middle; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
+  .summary { background: #fff; border-radius: 20px; padding: 16px; margin: 16px 0; }
+  .row { display: flex; justify-content: space-between; gap: 12px; }
+  .row.total { font-weight: 700; border-top: 1px solid #d2d2d7; padding-top: 8px; margin-top: 8px; }
+  .policy { color: var(--muted); font-size: 15px; }
+  button { font: inherit; font-weight: 600; min-height: 44px; width: 100%; border: 0; border-radius: 22px; background: var(--accent); color: #fff; padding: 10px 16px; }
+  button:disabled { background: #6e6e73; }
+  :focus-visible { outline: 3px solid #0a64d6; outline-offset: 2px; }
+  .error { color: var(--danger); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Review and pay your deposit</h1>
+  <form id="book" novalidate>
+    <fieldset>
+      <legend>Session</legend>
+      <label for="package">Package</label>
+      <select id="package" name="package">
+        <option value="mini">Mini · 30 min · 10 photos · $175</option>
+        <option value="portrait">Portrait · 1 hr · 25 photos · $300</option>
+        <option value="couples">Couples · 1 hr · 30 photos · $325</option>
+        <option value="family" selected>Family · 1 hr · up to 6 people · 35 photos · $375</option>
+      </select>
+    </fieldset>
+    <label for="date">Session date</label>
+    <input id="date" name="preferred_date" type="date" required min="2026-12-01" max="2027-11-30" value="2026-12-21">
+    <label for="email">Email (required)</label>
+    <input id="email" name="email" type="email" autocomplete="email" required aria-describedby="email-error">
+    <p id="email-error" class="error" hidden>Please add an email so Daniella can reply.</p>
+
+    <section class="summary" aria-labelledby="sum-h">
+      <h2 id="sum-h">Price summary</h2>
+      <div class="row"><span>Session total</span><span id="total">$375.00</span></div>
+      <div class="row"><span>Deposit today (30%, non-refundable)</span><span id="deposit">$112.50</span></div>
+      <div class="row"><span>Balance on shoot day</span><span id="balance">$262.50</span></div>
+      <div class="row total"><span>Pay now</span><span id="paynow">$112.50</span></div>
+      <p class="policy">Your deposit holds your date and counts toward your total. You can move it to a new date once with 48 hours' notice, and for free if bad weather cancels an outdoor shoot.</p>
+    </section>
+
+    <label class="check"><input type="checkbox" id="terms" name="terms_accepted" required> I agree to the deposit terms</label>
+    <p id="status" role="status" aria-live="polite"></p>
+    <button id="pay" type="submit">Pay $112.50 deposit with Stripe</button>
+    <button id="save" type="button" hidden>Save my request and send it later</button>
+  </form>
+</main>
+<script>
+  const PRICES = { mini: 17500, portrait: 30000, couples: 32500, family: 37500 };
+  const LINKS = { mini: "https://buy.stripe.com/test_mini", portrait: "https://buy.stripe.com/test_eVa5nPg1j1wmfXq5kr",
+    couples: "https://buy.stripe.com/test_couples", family: "https://buy.stripe.com/test_family" };
+  const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  const $ = (id) => document.getElementById(id);
+  const quote = () => { const t = PRICES[$("package").value]; const d = Math.round(t * 30 / 100); return { t, d, b: t - d }; };
+  function render() {
+    const q = quote();
+    $("total").textContent = usd.format(q.t / 100); $("deposit").textContent = usd.format(q.d / 100);
+    $("balance").textContent = usd.format(q.b / 100); $("paynow").textContent = usd.format(q.d / 100);
+    $("pay").textContent = `Pay ${usd.format(q.d / 100)} deposit with Stripe`;
+    $("pay").disabled = !navigator.onLine;
+    $("save").hidden = navigator.onLine;                 // offline: offer an explicit save instead
+  }
+  $("package").addEventListener("change", render);
+  addEventListener("online", render); addEventListener("offline", render);
+  render();
+  function validated() {
+    const email = $("email").value.trim();
+    $("email-error").hidden = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+    if (!$("email-error").hidden) { $("email").focus(); return null; }
+    if (!$("terms").checked) { $("status").textContent = "Please agree to the deposit terms."; $("terms").focus(); return null; }
+    const q = quote();
+    const ref = "PB-" + $("date").value.replaceAll("-", "") + "-K7Q3";
+    return { email, ref, body: new URLSearchParams({ "form-name": "booking", "bot-field": "", booking_ref: ref, package: $("package").value,
+      preferred_date: $("date").value, email, total_cents: q.t, deposit_cents: q.d, balance_cents: q.b, terms_accepted: "yes" }) };
+  }
+  const saveDraft = (body) => {
+    sessionStorage.setItem("draft", body.toString());
+    $("status").textContent = "Saved, not sent yet. You're offline: we'll send your request when you're back online.";
+  };
+  $("save").addEventListener("click", () => { const v = validated(); if (v) saveDraft(v.body); });
+  $("book").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = validated(); if (!v) return;
+    const { email, ref, body } = v;
+    try {
+      if (!navigator.onLine) throw new Error("offline");
+      const res = await fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() });
+      if (!res.ok) { $("status").textContent = "We couldn't send your request. Nothing was charged. Please try again."; return; }
+      const url = new URL(LINKS[$("package").value]);
+      url.searchParams.set("client_reference_id", ref); url.searchParams.set("prefilled_email", email);
+      location.assign(url.toString());
+    } catch {
+      saveDraft(body); // the connection dropped mid-submit
+    }
+  });
+</script>
+</body>
+</html>

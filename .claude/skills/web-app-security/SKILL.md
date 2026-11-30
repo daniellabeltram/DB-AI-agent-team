@@ -29,6 +29,7 @@ CSP `default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' d
 ## Secrets
 
 - They live only in Netlify env (Functions scope, marked secret): `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `JOB_INVOKE_SECRET`, optional `OPEN_METEO_API_KEY`.
+- **Stripe:** the app holds **no Stripe key** (Payment Links are public URLs, D-007). If a webhook is ever added, use a **restricted key** plus webhook signature verification, both in env only.
 - Never `VITE_*`. CI: `! grep -rE "sk-ant-|github_pat_|ghp_" dist/`.
 - Never echo upstream error bodies or headers. Log error codes and request ids only.
 
