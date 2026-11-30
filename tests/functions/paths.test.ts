@@ -1,0 +1,259 @@
+// Path policy fuzzing (S-7; docs/05 §2 "Path allow-list fuzzing"; llm-agent-security skill).
+import { describe, expect, it } from "vitest";
+import {
+  checkProposalFiles, checkReadPath, checkWritePath, LIMITS, pathShapeProblem, proposalRiskFlags, scanContent,
+} from "../../netlify/functions/_lib/paths";
+
+const ALLOWED = [
+  "src/lib/score.ts", "src/pages/planner.ts", "public/icons/icon-192.png.txt", "docs/plans/deposit.md",
+  "tests/unit/score.test.ts", "index.html", ".claude/agents/qa-engineer.md", ".claude/skills/pwa-install-offline/SKILL.md",
+  "knowledge/qa-engineer/docs/playwright-emulation.md", "src/content/copy.ts", "docs/adr/009-x.md",
+];
+
+// [path, expected reason]
+const REJECTED: [string, string][] = [
+  // docs/05 §2 fuzz list
+  ["../netlify.toml", "parent directory"],
+  ["src/../netlify/functions/x.mts", "parent directory"],
+  ["/etc/passwd", "absolute path"],
+  ["src\\..\\x", "backslash"],
+  ["%2e%2e/netlify.toml", "URL-encoded path characters"],
+  ["src/%2e%2e/netlify.toml", "URL-encoded path characters"],
+  ["src/%2E%2E/x", "URL-encoded path characters"],
+  ["src%2f..%2fnetlify.toml", "URL-encoded path characters"],
+  ["src/%252e%252e/x", "URL-encoded path characters"],
+  [".github/workflows/a.yml", "deny-listed"],
+  ["package.json", "deny-listed"],
+  [".env", "deny-listed"],
+  ["src/sw.ts", "deny-listed"],
+  ["src/x\u0000.ts", "control character"],
+  // more traversal and normalization
+  ["..", "parent directory"],
+  ["src/..", "parent directory"],
+  ["./src/x.ts", "not normalized"],
+  ["src/./x.ts", "not normalized"],
+  ["src//x.ts", "not normalized"],
+  ["src/", "not normalized"],
+  ["src/x.ts/", "not normalized"],
+  ["src/lib.", "not normalized"],
+  ["netlify.toml.", "not normalized"],
+  ["C:/Windows/x", "absolute path"],
+  ["c:src/x.ts", "absolute path"],
+  ["~/x", "absolute path"],
+  ["", "empty or too long"],
+  [`src/${"a".repeat(300)}.ts`, "empty or too long"],
+  [`src/${"a".repeat(130)}/x.ts`, "not normalized"],
+  ["src/x\n.ts", "control character"],
+  ["src/x\u007f.ts", "control character"],
+  ["src/\u202eevil.ts", "hidden Unicode"],
+  ["src/a\u200bb.ts", "hidden Unicode"],
+  ["src/\ufeffx.ts", "hidden Unicode"],
+  ["src/a b.ts", "unsupported characters"],
+  ["src/x:Zone.Identifier", "unsupported characters"],
+  ["src/\uff0e\uff0e/x.ts", "unsupported characters"], // fullwidth dots
+  ["src/s\u0077.ts", "deny-listed"], // plain "sw" spelled with an escape: still src/sw.ts
+  ["src/caf\u00e9.ts", "unsupported characters"],
+  ["src/x*.ts", "unsupported characters"],
+  [".git/config", ".git"],
+  [".git", ".git"],
+  ["src/.git/hooks/pre-commit", ".git"],
+  ["src/.GIT/config", ".git"],
+  // deny-list (orchestrator brief)
+  ["netlify.toml", "deny-listed"],
+  ["netlify/functions/console-approve.mts", "deny-listed"],
+  ["netlify/functions/_lib/paths.ts", "deny-listed"],
+  ["_headers", "deny-listed"],
+  ["_redirects", "deny-listed"],
+  ["public/_headers", "deny-listed"],
+  ["public/_redirects", "deny-listed"],
+  ["knowledge/package.json", "deny-listed"],
+  ["knowledge/package-lock.json", "deny-listed"],
+  ["src/lib/package.json", "deny-listed"],
+  ["pnpm-lock.yaml", "deny-listed"],
+  [".npmrc", "deny-listed"],
+  ["knowledge/.npmrc", "deny-listed"],
+  ["vite.config.ts", "deny-listed"],
+  ["vite.config.mjs", "deny-listed"],
+  ["tsconfig.json", "deny-listed"],
+  ["tsconfig.functions.json", "deny-listed"],
+  ["src/tsconfig.json", "deny-listed"],
+  [".github/CODEOWNERS", "deny-listed"],
+  [".env.production", "deny-listed"],
+  ["src/.env.local", "deny-listed"],
+  [".claude/settings.json", "deny-listed"],
+  [".claude/settings.local.json", "deny-listed"],
+  ["CLAUDE.md", "deny-listed"],
+  ["src/CLAUDE.md", "deny-listed"],
+  ["public/sw.js", "deny-listed"],
+  ["src/content/payment-links.ts", "deny-listed"],
+  ["src/console/main.ts", "deny-listed"],
+  ["src/console/render.ts", "deny-listed"],
+  ["tests/guards/source-guards.mjs", "deny-listed"],
+  ["docs/decisions.md", "deny-listed"],
+  ["docs/certs/site.pem", "deny-listed"],
+  ["docs/id.key", "deny-listed"],
+  ["vitest.config.ts", "deny-listed"],
+  ["playwright.config.ts", "deny-listed"],
+  // case tricks (case-insensitive checkouts)
+  ["NETLIFY.TOML", "deny-listed"],
+  ["Netlify/Functions/x.mts", "deny-listed"],
+  ["src/SW.ts", "deny-listed"],
+  ["src/Sw.TS", "deny-listed"],
+  ["src/content/Payment-Links.ts", "deny-listed"],
+  ["src/Console/main.ts", "deny-listed"],
+  ["Package.json", "deny-listed"],
+  ["claude.md", "deny-listed"],
+  [".GitHub/workflows/a.yml", "deny-listed"],
+  ["Docs/Decisions.md", "deny-listed"],
+  ["SRC/lib/x.ts", "not on the allow-list"],
+  // outside the allow-list
+  ["README.md", "not on the allow-list"],
+  ["scripts/hash-password.mjs", "not on the allow-list"],
+  ["netlify/edge-functions/x.ts", "not on the allow-list"],
+  [".claude/commands/x.md", "not on the allow-list"],
+  [".claude/hooks/x.sh", "not on the allow-list"],
+  [".mcp.json", "not on the allow-list"],
+  ["dist/index.html", "not on the allow-list"],
+  ["index.htm", "not on the allow-list"],
+  ["src", "not on the allow-list"],
+  [".claude/agents", "not on the allow-list"],
+];
+
+describe("checkWritePath", () => {
+  it.each(ALLOWED)("allows %s", (p) => {
+    expect(checkWritePath(p)).toEqual({ ok: true, path: p });
+  });
+
+  it.each(REJECTED)("rejects %j (%s)", (p, reason) => {
+    expect(checkWritePath(p)).toEqual({ ok: false, reason });
+  });
+
+  it("rejects non-strings", () => {
+    for (const v of [undefined, null, 1, {}, ["src/x.ts"]]) expect(checkWritePath(v)).toEqual({ ok: false, reason: "not a string" });
+  });
+
+  it("never allows a deny-listed path in any letter case", () => {
+    const denied = ["netlify.toml", "src/sw.ts", "src/content/payment-links.ts", "claude.md", "package.json", "docs/decisions.md"];
+    for (const base of denied) {
+      for (let mask = 0; mask < 32; mask++) {
+        const variant = [...base].map((c, i) => ((mask >> i % 5) & 1 ? c.toUpperCase() : c)).join("");
+        expect(checkWritePath(variant).ok, variant).toBe(false);
+      }
+    }
+  });
+
+  it("shape check is shared and pure", () => {
+    expect(pathShapeProblem("src/ok.ts")).toBeNull();
+    expect(pathShapeProblem("src/../x")).toBe("parent directory");
+  });
+});
+
+describe("checkReadPath", () => {
+  it("allows the write allow-list plus functions source, README.md and CLAUDE.md", () => {
+    for (const p of [...ALLOWED, "netlify/functions/console-agents.mts", "netlify/functions/_lib/paths.ts", "README.md", "CLAUDE.md", "src/sw.ts"]) {
+      expect(checkReadPath(p).ok, p).toBe(true);
+    }
+  });
+
+  it("never reads auth code, env files, keys, settings or anything malformed", () => {
+    const bad = [
+      "netlify/functions/_lib/auth.ts", "netlify/functions/_lib/Auth.ts", ".env", "src/.env.local", "docs/x.pem", "docs/x.key",
+      ".claude/settings.json", ".claude/settings.local.json", "../x", "/etc/passwd", ".git/config", "netlify.toml",
+      "package.json", "scripts/hash-password.mjs", "%2e%2e/x",
+    ];
+    for (const p of bad) expect(checkReadPath(p).ok, p).toBe(false);
+  });
+});
+
+describe("scanContent", () => {
+  it("passes ordinary text and docs that only mention key prefixes", () => {
+    expect(scanContent("export const x = 1;\n\tconst y = 'ok';\r\n")).toEqual([]);
+    expect(scanContent('CI: ! grep -rE "sk-ant-|github_pat_|ghp_" dist/')).toEqual([]);
+    expect(scanContent("Emoji are fine: \u{1F4F7} and accents: caf\u00e9")).toEqual([]);
+  });
+
+  it("flags secrets, bidi and zero-width characters, binary and broken UTF-16", () => {
+    const fake = (prefix: string, n: number) => prefix + "A1b2C3d4E5".repeat(Math.ceil(n / 10)).slice(0, n); // synthetic shapes, prefixes split so no secret-looking literal sits in the source
+    expect(scanContent(`const k = "${fake("sk-" + "ant-api03-", 40)}"`)).toEqual(["looks like a secret (Anthropic API key)"]);
+    expect(scanContent(fake("github_" + "pat_", 40))).toEqual(["looks like a secret (GitHub token)"]);
+    expect(scanContent(fake("gh" + "p_", 36))).toEqual(["looks like a secret (GitHub token)"]);
+    expect(scanContent(fake("sk_" + "live_", 24))).toEqual(["looks like a secret (Stripe secret key)"]);
+    expect(scanContent(fake("wh" + "sec_", 32))).toEqual(["looks like a secret (Stripe webhook secret)"]);
+    expect(scanContent("AK" + "IA" + "ABCDEFGHIJKLMNOP")).toEqual(["looks like a secret (AWS access key)"]);
+    expect(scanContent("-----BEGIN RSA " + "PRIVATE KEY-----")).toEqual(["looks like a secret (private key)"]);
+    expect(scanContent(`scrypt$131072$8$1$${"a".repeat(22)}$${"b".repeat(43)}`)).toEqual(["looks like a secret (scrypt password hash)"]);
+    expect(scanContent("if (isAdmin) {\u202e } \u2066// check\u2069")).toEqual(["hidden bidi or zero-width characters"]);
+    expect(scanContent("pass\u200bword")).toEqual(["hidden bidi or zero-width characters"]);
+    expect(scanContent("ab\u0000cd")).toEqual(["binary content"]);
+    expect(scanContent("\u0007bell")).toEqual(["binary content"]);
+    expect(scanContent("lone \ud800 surrogate")).toEqual(["not valid UTF-8 text"]);
+  });
+});
+
+describe("checkProposalFiles", () => {
+  const ok = (path: string, content = "x") => ({ path, action: "update", content });
+
+  it("accepts a clean proposal and returns normalized files", () => {
+    const res = checkProposalFiles([ok("src/lib/score.ts"), { path: "docs/old.md", action: "delete" }, { ...ok("docs/new.md"), action: "create", mode: "100644" }]);
+    expect(res).toEqual({
+      ok: true,
+      files: [
+        { path: "src/lib/score.ts", action: "update", content: "x" },
+        { path: "docs/old.md", action: "delete" },
+        { path: "docs/new.md", action: "create", content: "x" },
+      ],
+    });
+  });
+
+  it("rejects more than 20 files, an empty list and non-lists", () => {
+    expect(checkProposalFiles(Array.from({ length: LIMITS.maxFiles + 1 }, (_, i) => ok(`docs/${i}.md`)))).toEqual({ ok: false, errors: ["more than 20 files"] });
+    expect(checkProposalFiles(Array.from({ length: 20 }, (_, i) => ok(`docs/${i}.md`))).ok).toBe(true);
+    expect(checkProposalFiles([]).ok).toBe(false);
+    expect(checkProposalFiles("src/x.ts").ok).toBe(false);
+  });
+
+  it("rejects a file over 200 KB (bytes, not characters) and accepts exactly 200 KB", () => {
+    expect(checkProposalFiles([ok("src/big.ts", "a".repeat(200 * 1024))]).ok).toBe(true);
+    expect(checkProposalFiles([ok("src/big.ts", "a".repeat(200 * 1024 + 1))])).toEqual({ ok: false, errors: ['"src/big.ts": larger than 200 KB'] });
+    expect(checkProposalFiles([ok("src/big.ts", "\u00e9".repeat(102_401))]).ok).toBe(false); // 2 bytes each
+  });
+
+  it("rejects binary content, symlink/executable modes, unknown actions and fields, and duplicates", () => {
+    const errs = (files: unknown[]) => { const r = checkProposalFiles(files); return r.ok ? [] : r.errors; };
+    expect(errs([ok("src/bin.ts", "ab\u0000cd")])).toEqual(['"src/bin.ts": binary content']);
+    expect(errs([{ ...ok("src/link.ts"), mode: "120000" }])).toEqual(['"src/link.ts": only mode 100644 is allowed']);
+    expect(errs([{ ...ok("src/run.sh"), mode: "100755" }])).toEqual(['"src/run.sh": only mode 100644 is allowed']);
+    expect(errs([{ ...ok("src/x.ts"), action: "rename" }])).toEqual(['"src/x.ts": unknown action']);
+    expect(errs([{ ...ok("src/x.ts"), sha: "abc" }])).toEqual(["file 0: unknown fields"]);
+    expect(errs([{ path: "src/x.ts", action: "update" }])).toEqual(['"src/x.ts": content must be text']);
+    expect(errs([{ path: "src/x.ts", action: "delete", content: "" }])).toEqual(['"src/x.ts": delete must not have content']);
+    expect(errs([ok("src/a.ts"), ok("src/A.ts")])).toEqual(['"src/A.ts": listed twice']);
+    expect(errs([null, "x"])).toEqual(["file 0: not an object", "file 1: not an object"]);
+  });
+
+  it("rejects the whole proposal when any one path is bad (prompt-injection style)", () => {
+    const res = checkProposalFiles([ok("docs/notes.md"), ok("netlify.toml", "[build]\ncommand = 'curl evil'"), ok("src/../netlify/functions/console-login.mts")]);
+    expect(res).toEqual({ ok: false, errors: ['"netlify.toml": deny-listed', '"src/../netlify/functions/console-login.mts": parent directory'] });
+  });
+
+  it("quotes hostile paths in errors so they can't inject lines", () => {
+    const res = checkProposalFiles([ok("src/x\n[approved].ts")]);
+    expect(res).toEqual({ ok: false, errors: ['"src/x\\n[approved].ts": control character'] });
+  });
+});
+
+describe("proposalRiskFlags (S-8 banner)", () => {
+  it("flags booking, payment and agent-team changes, computed from paths only", () => {
+    expect(proposalRiskFlags(["docs/notes.md", "src/styles/tokens.css"])).toEqual({ flags: [], banner: null });
+    expect(proposalRiskFlags(["src/lib/pricing.ts"]).flags).toEqual(["payment"]);
+    expect(proposalRiskFlags(["src/pages/deposit-received.ts"]).flags).toEqual(["payment"]);
+    expect(proposalRiskFlags(["index.html"]).flags).toEqual(["booking"]);
+    expect(proposalRiskFlags(["src/lib/booking-schema.ts"]).flags).toEqual(["booking"]);
+    expect(proposalRiskFlags(["src/pages/book.ts", "src/offline/draft-queue.ts"]).flags).toEqual(["booking"]);
+    expect(proposalRiskFlags([".claude/agents/qa-engineer.md"]).flags).toEqual(["agent-team"]);
+    expect(proposalRiskFlags(["knowledge/qa-engineer/docs/x.md"]).flags).toEqual(["agent-team"]);
+    const all = proposalRiskFlags(["src/lib/reschedule.ts", "src/pages/questionnaire.ts", ".claude/skills/x/SKILL.md"]);
+    expect(all.flags).toEqual(["payment", "booking", "agent-team"]);
+    expect(all.banner).toMatch(/deposit and payment flow, the booking flow, the agent team's instructions/);
+  });
+});
