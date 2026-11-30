@@ -15,6 +15,7 @@ Researched on **2026-11-30** from the official docs listed in each file.
 | 03 | [Architecture on Netlify](03-architecture-netlify.md) | Function limits, system diagram, booking storage (Blobs vs Forms), forecast proxy, env vars, `netlify.toml`, deploy flow | Backend, DevOps agent |
 | 04 | [Agent Console and security](04-agent-console-and-security.md) | Reading `.claude/agents`, chat streaming, propose → approve → commit, password gate, fine-grained token, path allow-list, rate limits, PII protection, long jobs in background functions | Security, backend, console agent |
 | 05 | [Testing and accessibility](05-testing-and-accessibility.md) | Test pyramid, must-have tests, WCAG 2.2 AA checklist, manual device script, CI outline | QA, accessibility agent |
+| — | [Expert roster](expert-roster.md) | The 13 agents (11 required + frontend engineer + photography domain expert), one-line jobs, 25 skills and which agents share each | Everyone, meta-agent |
 
 ## Key decisions (proposed)
 
