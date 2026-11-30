@@ -11,6 +11,35 @@
   </head>
   <body>
     <!-- BLUEPRINTS: netlify-engineer -->
+    <!-- Netlify Forms blueprint for the booking wizard (D-002, D-003). Netlify detects the form from this static HTML.
+         It lists every field the wizard sends, in the C-1 order; a field missing here is dropped silently. -->
+    <form name="booking" data-netlify="true" netlify-honeypot="bot-field" hidden>
+      <input name="bot-field" tabindex="-1" autocomplete="off" />
+      <input name="subject" />
+      <input name="booking_ref" />
+      <input name="package" />
+      <input name="event_hours" />
+      <input name="total_cents" />
+      <input name="deposit_cents" />
+      <input name="balance_cents" />
+      <input name="terms_accepted" />
+      <input name="preferred_date" />
+      <input name="backup_date" />
+      <input name="time_of_day" />
+      <input name="location" />
+      <input name="adults" />
+      <input name="children" />
+      <input name="pets" />
+      <input name="name" />
+      <input name="name_pronunciation" />
+      <input name="email" />
+      <input name="phone" />
+      <input name="contact_method" />
+      <input name="purpose" />
+      <textarea name="notes"></textarea>
+      <input name="consent" />
+      <input name="forecast_score_shown" />
+    </form>
     <div id="app"></div>
     <noscript>This app needs JavaScript. You can also email Daniella to book.</noscript>
     <script type="module" src="/src/main.ts"></script>
