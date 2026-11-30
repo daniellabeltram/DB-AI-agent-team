@@ -40,6 +40,26 @@
       <input name="consent" />
       <input name="forecast_score_shown" />
     </form>
+    <!-- Netlify Forms blueprint for the Stage 2 questionnaire (D-002, D-003). It lists every field in the
+         QUESTIONNAIRE_FIELDS order (src/lib/contracts.ts); a field missing here is dropped silently. -->
+    <form name="questionnaire" data-netlify="true" netlify-honeypot="bot-field" hidden>
+      <input name="bot-field" tabindex="-1" autocomplete="off" />
+      <input name="subject" />
+      <input name="booking_ref" />
+      <input name="package" />
+      <input name="preferred_date" />
+      <input name="location" />
+      <textarea name="people"></textarea>
+      <textarea name="must_have_shots"></textarea>
+      <textarea name="avoid"></textarea>
+      <textarea name="wardrobe"></textarea>
+      <textarea name="comfort_needs"></textarea>
+      <input name="indoor_outdoor" />
+      <textarea name="event_timeline"></textarea>
+      <input name="deadline" />
+      <textarea name="notes"></textarea>
+      <input name="consent" />
+    </form>
     <div id="app"></div>
     <noscript>This app needs JavaScript. You can also email Daniella to book.</noscript>
     <script type="module" src="/src/main.ts"></script>
