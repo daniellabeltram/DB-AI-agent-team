@@ -8,29 +8,31 @@ This roster lists the experts (agents) needed to **design, build, test and deplo
 
 ## 1. Roster
 
+Names, models and the reasons for each model: [agent-brains.md](agent-brains.md).
+
 ### Required (11)
 
-| # | Agent name | Persona | Suggested model | One-line job |
+| # | Agent name | Name | Model | One-line job |
 |---|---|---|---|---|
-| 1 | `orchestrator` | — | opus | Runs the team: turns goals into a plan, assigns work to the right expert, tracks handoffs, and decides when a change is done and ready for approval. |
-| 2 | `meta-agent` | — | opus | Builds and improves the agents themselves: writes and tunes `.claude/agents/*.md` and shared skills, and fixes gaps the team runs into. |
-| 3 | `software-architect` | — | opus | Owns the system design within the "static + Netlify Functions" decision: module boundaries, data model, API contracts, and decision records. |
-| 4 | `api-integration-open-meteo` | — | sonnet | Owns the Open-Meteo integration: the forecast proxy function, variables, caching, terms and attribution, and turning raw data into golden-hour windows and scores. |
-| 5 | `mobile-pwa-expert` | — | sonnet | Makes the app install and behave like a native app on iPhone and Android: manifest, icons, service worker, offline booking, and update flow. |
-| 6 | `security-expert` | — | opus | Guards the app and the Agent Console: auth, secrets, path allow-list, prompt injection, rate limits, client PII, and security review of every proposal. |
-| 7 | `agent-console-engineer` | — | opus | Builds the Agent Console: agent listing, streaming chat and background jobs with the Claude API, and the propose → approve → commit flow to GitHub, all from Netlify Functions. |
+| 1 | `orchestrator` | Conrad | opus | Runs the team: turns goals into a plan, assigns work to the right expert, tracks handoffs, and decides when a change is done and ready for approval. |
+| 2 | `meta-agent` | Mira | sonnet | Builds and improves the agents themselves: writes and tunes `.claude/agents/*.md` and shared skills, and fixes gaps the team runs into. |
+| 3 | `software-architect` | Eero | opus | Owns the system design within the "static + Netlify Functions" decision: module boundaries, data model, API contracts, and decision records. |
+| 4 | `api-integration-open-meteo` | Sol | sonnet | Owns the Open-Meteo integration: the forecast proxy function, variables, caching, terms and attribution, and turning raw data into golden-hour windows and scores. |
+| 5 | `mobile-pwa-expert` | Kit | sonnet | Makes the app install and behave like a native app on iPhone and Android: manifest, icons, service worker, offline booking, and update flow. |
+| 6 | `security-expert` | Bastian | opus | Guards the app and the Agent Console: auth, secrets, path allow-list, prompt injection, rate limits, client PII, and security review of every proposal. |
+| 7 | `agent-console-engineer` | Quinn | opus | Builds the Agent Console: agent listing, streaming chat and background jobs with the Claude API, and the propose → approve → commit flow to GitHub, all from Netlify Functions. |
 | 8 | `ui-designer-apple-liquid-glass` | **Sable** | sonnet | Designs the visual layer in an Apple Liquid Glass style: design tokens, translucent materials, type, color, iconography and motion, all within accessibility limits. |
 | 9 | `ux-designer-apple-hig` | **Wren** | sonnet | Designs flows and interactions following Apple's Human Interface Guidelines: booking wizard, planner, intake questionnaire, install prompts and console usability. |
-| 10 | `qa-engineer` | — | sonnet | Proves it works: test strategy, unit, function and E2E tests, accessibility scans, device checks, and the release go/no-go report. |
-| 11 | `netlify-engineer` | — | sonnet | Owns the platform: `netlify.toml`, Functions configuration and limits, Blobs stores, environment variables and secrets, headers, deploys, previews and rollbacks. |
+| 10 | `qa-engineer` | Tess | sonnet | Proves it works: test strategy, unit, function and E2E tests, accessibility scans, device checks, and the release go/no-go report. |
+| 11 | `netlify-engineer` | Nell | haiku | Owns the platform: `netlify.toml`, Functions configuration and limits, Blobs stores, environment variables and secrets, headers, deploys, previews and rollbacks. |
 
 ### Added because this app really needs them (3)
 
-| # | Agent name | Suggested model | One-line job | Why it's needed |
+| # | Agent name | Model | One-line job | Why it's needed |
 |---|---|---|---|---|
-| 12 | `frontend-engineer` | sonnet | Builds the static front end in Vite + TypeScript: booking wizard (Netlify Forms), planner, questionnaire and console screens, implementing Sable's and Wren's designs. | The designers design and the PWA expert covers the platform layer, but no required role writes the bulk of the UI code. Without this agent, that work gets spread across specialists. |
-| 13 | `photography-domain-expert` | sonnet | Represents Daniella's business: session types, the intake questions, what "good light" means for each shoot, location presets and permits, and client-facing wording. | The score weightings, intake form and location tips are product decisions about photography, not engineering. Someone has to own them and sign off on them ([01](01-use-case-golden-hour-and-intake.md)). |
-| 14 | `payments-stripe-expert` | opus | Owns the 30% booking deposit: Stripe Payment Links per package, the pay URL, exact amounts in cents, the post-payment page, refunds and reschedule eligibility. | Added with decision D-007: money flows need one owner who gets every cent and every policy rule right. |
+| 12 | `frontend-engineer` (Piper) | sonnet | Builds the static front end in Vite + TypeScript: booking wizard (Netlify Forms), planner, questionnaire and console screens, implementing Sable's and Wren's designs. | The designers design and the PWA expert covers the platform layer, but no required role writes the bulk of the UI code. Without this agent, that work gets spread across specialists. |
+| 13 | `photography-domain-expert` (Dawn) | sonnet | Represents Daniella's business: session types, the intake questions, what "good light" means for each shoot, location presets and permits, and client-facing wording. | The score weightings, intake form and location tips are product decisions about photography, not engineering. Someone has to own them and sign off on them ([01](01-use-case-golden-hour-and-intake.md)). |
+| 14 | `payments-stripe-expert` (Penny) | opus | Owns the 30% booking deposit: Stripe Payment Links per package, the pay URL, exact amounts in cents, the post-payment page, refunds and reschedule eligibility. | Added with decision D-007: money flows need one owner who gets every cent and every policy rule right. |
 
 ### Considered and not added
 

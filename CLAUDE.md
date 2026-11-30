@@ -16,24 +16,24 @@ This repository builds **PhotobookingTeam**, a mobile-first, installable web app
 
 ## The team
 
-All agents are project subagents in `.claude/agents/`. Their shared knowledge is project skills in `.claude/skills/`, preloaded through each agent's `skills:` field. The full roster and skill matrix are in `docs/expert-roster.md`.
+All agents are project subagents in `.claude/agents/`. Their shared knowledge is project skills in `.claude/skills/`, preloaded through each agent's `skills:` field. The full roster and skill matrix are in `docs/expert-roster.md`; names, models and personalities are in `docs/agent-brains.md`.
 
-| Agent | Job |
-|---|---|
-| `orchestrator` | Runs the team: plans, runs experts in parallel, routes every handoff, checks the definition of done |
-| `meta-agent` | Builds and improves the agents and skills |
-| `software-architect` | System design within D-001, contracts, decision records |
-| `api-integration-open-meteo` | Forecast function, golden-hour math, score implementation |
-| `mobile-pwa-expert` | Manifest, service worker, install on iPhone and Android, offline |
-| `security-expert` | Auth, secrets, path allow-list, prompt injection, PII; reviews every proposal |
-| `agent-console-engineer` | Agent Console: Claude API chat and jobs, proposals, approve-to-commit via GitHub |
-| `ui-designer-apple-liquid-glass` (**Sable**) | Visual design in a Liquid Glass style, design tokens |
-| `ux-designer-apple-hig` (**Wren**) | Flows and interaction per Apple HIG, accessibility owner |
-| `qa-engineer` | Tests, accessibility scans, release go/no-go |
-| `netlify-engineer` | `netlify.toml`, Functions, Forms, Blobs, env vars, deploys |
-| `frontend-engineer` | Vite + TypeScript pages and components |
-| `photography-domain-expert` | Sessions, intake, score rules, locations, price list and policy wording, client wording |
-| `payments-stripe-expert` | 30% deposit with Stripe Payment Links, exact amounts, refunds, reschedule eligibility |
+| Agent | Name · model | Job |
+|---|---|---|
+| `orchestrator` | Conrad · opus | Runs the team: plans, runs experts in parallel, routes every handoff, checks the definition of done |
+| `meta-agent` | Mira · sonnet | Builds and improves the agents and skills |
+| `software-architect` | Eero · opus | System design within D-001, contracts, decision records |
+| `api-integration-open-meteo` | Sol · sonnet | Forecast function, golden-hour math, score implementation |
+| `mobile-pwa-expert` | Kit · sonnet | Manifest, service worker, install on iPhone and Android, offline |
+| `security-expert` | Bastian · opus | Auth, secrets, path allow-list, prompt injection, PII; reviews every proposal |
+| `agent-console-engineer` | Quinn · opus | Agent Console: Claude API chat and jobs, proposals, approve-to-commit via GitHub |
+| `ui-designer-apple-liquid-glass` | Sable · sonnet | Visual design in a Liquid Glass style, design tokens |
+| `ux-designer-apple-hig` | Wren · sonnet | Flows and interaction per Apple HIG, accessibility owner |
+| `qa-engineer` | Tess · sonnet | Tests, accessibility scans, release go/no-go |
+| `netlify-engineer` | Nell · haiku | `netlify.toml`, Functions, Forms, Blobs, env vars, deploys |
+| `frontend-engineer` | Piper · sonnet | Vite + TypeScript pages and components |
+| `photography-domain-expert` | Dawn · sonnet | Sessions, intake, score rules, locations, price list and policy wording, client wording |
+| `payments-stripe-expert` | Penny · opus | 30% deposit with Stripe Payment Links, exact amounts, refunds, reschedule eligibility |
 
 ## How the team works
 

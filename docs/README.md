@@ -15,6 +15,7 @@ Researched on **2026-11-30** from the official docs listed in each file.
 | 03 | [Architecture on Netlify](03-architecture-netlify.md) | Function limits, system diagram, booking storage (Blobs vs Forms), forecast proxy, env vars, `netlify.toml`, deploy flow | Backend, DevOps agent |
 | 04 | [Agent Console and security](04-agent-console-and-security.md) | Reading `.claude/agents`, chat streaming, propose → approve → commit, password gate, fine-grained token, path allow-list, rate limits, PII protection, long jobs in background functions | Security, backend, console agent |
 | 05 | [Testing and accessibility](05-testing-and-accessibility.md) | Test pyramid, must-have tests, WCAG 2.2 AA checklist, manual device script, CI outline | QA, accessibility agent |
+| — | [Agent brains](agent-brains.md) | Each agent's name, model (opus/sonnet/haiku) and why, personality, and knowledge folder | Everyone |
 | — | [Agent knowledge](../knowledge/README.md) | Per-agent sourced notes and runnable worked examples (25/25 passing) | Every agent |
 | — | [Decision log](decisions.md) | **Owner decisions (D-001…). Wins over any other file** | Everyone |
 | — | [Expert roster](expert-roster.md) | The 14 agents (11 required + frontend engineer, photography domain expert and payments expert), one-line jobs, 27 skills and which agents share each | Everyone, meta-agent |

@@ -21,9 +21,10 @@ Owner: `agent-console-engineer`. Shared by `orchestrator` and `security-expert`.
 
 ## Choosing model and effort per agent
 
-- **Sonnet (`claude-sonnet-5-5`, $2/$10 per MTok)** for most specialists.
-- **Opus (`claude-opus-5-5`, $4/$20)** for planning and review: orchestrator, meta-agent, architect, security, agent-console engineer.
-- **Haiku (`claude-haiku-5-5`, $0.10/$0.50)** for cheap helper calls (summaries, classification) if ever needed.
+- **Opus (`claude-opus-5-5`, $4/$20 per MTok):** hard reasoning and costly mistakes: Conrad (orchestrator), Eero (architect), Bastian (security), Quinn (agent console), Penny (payments).
+- **Sonnet (`claude-sonnet-5-5`, $2/$10):** everyday engineering and design: Mira, Sol, Kit, Sable, Wren, Tess, Piper, Dawn.
+- **Haiku (`claude-haiku-5-5`, $0.10/$0.50):** small, well-defined jobs: Nell (Netlify config, with human review and lint as the safety net).
+- The full rationale is in `docs/agent-brains.md`.
 - Before moving an agent to a bigger model, try a higher `effort` on its current model. Measure the cost per **completed task**, not per request.
 
 ## Prompt caching
