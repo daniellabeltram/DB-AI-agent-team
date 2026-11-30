@@ -26,7 +26,7 @@ function attribution(commercialPlan: boolean) {
     text: "Weather data by Open-Meteo.com",
     url: "https://open-meteo.com/",
     license: "CC BY 4.0",
-    licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+    licenseUrl: "https://open-meteo.com/en/licence",
     commercialPlan,
   };
 }
