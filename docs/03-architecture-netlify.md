@@ -1,5 +1,7 @@
 # 03 · Architecture: static Netlify site + Netlify Functions
 
+> **Updated by [decisions.md](decisions.md):** bookings use **Netlify Forms** with an email notification (D-002, D-003), and the site runs on the **Netlify Free plan** (D-005). Where the text below describes a bookings function, a bookings Blobs store or an admin inbox, that has been replaced. §3 shows the current design.
+
 Sources: [Netlify Functions overview](https://docs.netlify.com/build/functions/overview/), [Functions configuration and limits](https://docs.netlify.com/build/functions/configuration/), [Background Functions](https://docs.netlify.com/build/functions/background-functions/), [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/), [Forms setup](https://docs.netlify.com/manage/forms/setup/), [Forms spam filters](https://docs.netlify.com/manage/forms/spam-filters/), [Environment variables and functions](https://docs.netlify.com/build/functions/environment-variables/), [Secrets Controller](https://docs.netlify.com/build/environment-variables/secrets-controller/), [Rate limiting](https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/), [File-based configuration](https://docs.netlify.com/build/configure-builds/file-based-configuration/), [Netlify CLI env](https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/).
 
 Tip for agents: any docs.netlify.com page is also available as Markdown by adding `.md` to its URL, and there is an index at `https://docs.netlify.com/llms.txt`.
@@ -38,7 +40,7 @@ Other facts that matter:
                 │ fetch (same origin, HTTPS)
 ┌───────────────▼──────── Netlify Functions (netlify/functions/*.mts) ─────────┐
 │ GET  /api/forecast            → Open-Meteo proxy + score (cached)             │
-│ POST /api/bookings            → validate, store in Blobs, notify photographer │
+│ POST /  (Netlify Forms)       → booking request stored + email notification   │
 │ POST /api/console/login       → password check, HttpOnly session cookie       │
 │ GET  /api/console/agents      → list agents (bundled from .claude/agents)     │
 │ POST /api/console/chat        → stream Claude reply (≤ 60 s)                  │
@@ -46,11 +48,10 @@ Other facts that matter:
 │      agent-job-background     → runs up to 15 min, writes progress to Blobs   │
 │ GET  /api/console/jobs/:id    → poll job status/events                        │
 │ POST /api/console/proposals/:id/approve → commit to GitHub (Git Data API)     │
-│ GET  /api/admin/bookings      → photographer's booking inbox                  │
 └───────┬───────────────┬────────────────────┬───────────────────┬─────────────┘
         │               │                    │                   │
    Open-Meteo      Netlify Blobs        Claude API          GitHub REST API
-   (forecast)   (bookings, jobs,     (Messages API,      (fine-grained PAT,
+   (forecast)   (console jobs,       (Messages API,      (fine-grained PAT,
                  proposals, audit)     key in env)         one repo only)
                                                                 │ push to main
                                                     Netlify continuous deployment
@@ -81,64 +82,61 @@ netlify.toml
 
 The Netlify docs say: *keep the functions directory outside the publish directory*. `netlify/functions` is outside `dist`, which is correct.
 
-## 3. Where booking requests are stored
+## 3. Where booking requests are stored → **Netlify Forms** (decision D-002)
+
+The comparison we made (kept for the record):
 
 | Option | Pros | Cons |
 |---|---|---|
-| **Netlify Forms** | No backend code; spam filter, honeypot and reCAPTCHA 2; email and webhook notifications; free on credit plans | Data lives in the Netlify Forms UI and API, not in our model. Needs a static HTML "blueprint" form for detection. Limited server-side validation. 8 MB request cap. The app and agents can't easily query it |
-| **Netlify Blobs via a function** ✅ | Full validation (Zod), our own schema, encrypted at rest and in transit, **no public URL** (only reachable through functions, edge functions, build plugins and the CLI), works with `netlify dev` locally | We build the inbox view and notifications ourselves. Key-value only, no SQL |
-| Netlify Database (`@netlify/database`, Postgres) | SQL queries and reporting | More setup. Worth it later if bookings grow or need search and analytics |
+| **Netlify Forms** ✅ chosen | No backend code; honeypot spam filter; **built-in email notification** (D-003); free on credit plans, including Free (D-005); agents can't reach the data | Needs a static blueprint form; little server-side validation; 8 MB request cap; data lives in the Netlify Forms UI and API |
+| Netlify Blobs via a function | Full server validation, our own schema | More code and our own inbox UI. Not needed now |
+| Netlify Database | SQL | Not needed now |
 
-**Recommendation:** store bookings in **Netlify Blobs**, written by `POST /api/bookings`. Optionally *also* send a notification to the photographer by email (provider API key in env) or by a webhook. Plan to move to Netlify Database if querying gets complex.
+### How it works
 
-### Blobs API we will use
-
-```ts
-import { getStore } from "@netlify/blobs";
-
-const bookings = getStore({ name: "bookings", consistency: "strong" });
-// Key: bookings/<yyyy-mm>/<uuid>; list with a prefix for the monthly inbox
-await bookings.setJSON(`bookings/2026-12/${id}`, record, { metadata: { status: "new" } });
-const rec = await bookings.get(`bookings/2026-12/${id}`, { type: "json" });
-const { blobs } = await bookings.list({ prefix: "bookings/2026-12/" });
+```html
+<!-- index.html: hidden blueprint so Netlify detects the form at deploy time.
+     It must list EVERY field the JS wizard can send. -->
+<form name="booking" data-netlify="true" netlify-honeypot="bot-field" hidden>
+  <input name="bot-field">
+  <input name="session_type"><input name="preferred_date"><input name="backup_date">
+  <input name="time_of_day"><input name="location"><input name="adults"><input name="children">
+  <input name="pets"><input name="name"><input name="name_pronunciation"><input name="email">
+  <input name="phone"><input name="contact_method"><input name="purpose"><textarea name="notes"></textarea>
+  <input name="consent"><input name="forecast_score_shown">
+</form>
 ```
 
-- Default consistency is **eventual (propagation up to 60 s)**. Use `consistency: "strong"` for bookings, job status and proposals so a read right after a write sees the new value.
-- Limits: object **≤ 5 GB**, key **≤ 600 bytes**, store name **≤ 64 bytes** with no `/` or `:`.
-- Use **site-wide stores** (`getStore`) for bookings, jobs and proposals. A deploy-specific store (`getDeployStore`) would lose data on each redeploy, and the Agent Console redeploys often.
-- Write a scheduled function (30 s limit) for **retention cleanup**, e.g. delete unconverted requests older than 12 months.
-
-### Booking function sketch
-
 ```ts
-// netlify/functions/bookings.mts
-import type { Config, Context } from "@netlify/functions";
-import { getStore } from "@netlify/blobs";
-import { bookingSchema } from "../../src/lib/booking-schema";
-
-export default async (req: Request, context: Context) => {
-  const form = await req.json().catch(() => null);
-  if (!form || form.company_website) return new Response(null, { status: 204 }); // honeypot: drop silently
-  const parsed = bookingSchema.safeParse(form);
-  if (!parsed.success) return Response.json({ errors: parsed.error.flatten() }, { status: 422 });
-
-  const id = crypto.randomUUID();
-  const month = parsed.data.preferredDate.slice(0, 7);
-  await getStore({ name: "bookings", consistency: "strong" }).setJSON(
-    `bookings/${month}/${id}`,
-    { ...parsed.data, id, createdAt: new Date().toISOString(), status: "new" },
-  );
-  // Do not log PII; log only the id.
-  console.log("booking stored", id);
-  return Response.json({ id }, { status: 201 });
-};
-
-export const config: Config = {
-  path: "/api/bookings",
+// Wizard submit (AJAX): validate with the shared Zod schema first
+const body = new URLSearchParams({ "form-name": "booking", "bot-field": "", ...validatedFields });
+const res = await fetch("/", {
   method: "POST",
-  rateLimit: { windowLimit: 5, windowSize: 60, aggregateBy: ["ip", "domain"] },
-};
+  headers: { "Content-Type": "application/x-www-form-urlencoded" },
+  body: body.toString(),
+});
+// On success show "Request received", never "Booked" (D-003)
 ```
+
+- **Notification:** Netlify UI → Forms → *Submission notifications* → *Add notification* → **Email notification** to the photographer.
+- **Stage 2 questionnaire:** a second form, `name="questionnaire"`, with its own blueprint.
+- **Retention:** delete old submissions in the Netlify UI or through the API (the `listFormSubmissions` endpoint lists them). Protect the Netlify account with 2FA, because it is now the booking inbox.
+- **Don't log or copy** submissions into the repo, Blobs or agent prompts.
+- Out of scope (D-003): payments, deposits, calendar and availability.
+
+### Blobs (Agent Console state only)
+
+```ts
+import { getStore } from "@netlify/blobs";
+const jobs = getStore({ name: "console", consistency: "strong" });
+await jobs.setJSON(`jobs/${id}`, { status: "queued", createdAt: new Date().toISOString() });
+const job = await jobs.get(`jobs/${id}`, { type: "json" });
+const { blobs } = await jobs.list({ prefix: `jobs/${id}/events/` });
+```
+
+- Default consistency is **eventual (propagation up to 60 s)**; use `consistency: "strong"` for job status and proposals.
+- Limits: object ≤ 5 GB, key ≤ 600 bytes, store name ≤ 64 bytes with no `/` or `:`. Data is encrypted and has no public URL.
+- Use site-wide stores (`getStore`). Deploy stores would lose data on every Approve-triggered redeploy.
 
 ## 4. Forecast proxy
 
@@ -169,7 +167,6 @@ From the Netlify docs:
 | `SESSION_SECRET` | Functions | ✓ | HMAC key for session cookies, 32+ random bytes |
 | `JOB_INVOKE_SECRET` | Functions | ✓ | Shared secret so only our own function can start background jobs |
 | `OPEN_METEO_API_KEY` | Functions | ✓ | Optional, for a commercial plan |
-| `NOTIFY_EMAIL_API_KEY` | Functions | ✓ | Optional, booking notification email |
 | `CLAUDE_DAILY_TOKEN_BUDGET` | Functions | — | Spend guard (see 04) |
 
 **Frontend rule:** Vite exposes any variable prefixed `VITE_` to the browser bundle. **Never** prefix a secret with `VITE_`. Add a CI check that greps `dist/` for `sk-ant-` and `github_pat_`.
@@ -216,5 +213,5 @@ From the Netlify docs:
 
 1. Connect the GitHub repo to Netlify with continuous deployment on `main`.
 2. Every push to `main` (human or Agent-Console approval) triggers a build and an atomic deploy. Failed builds don't replace the live site.
-3. PRs get **Deploy Previews**, which is useful if we later switch agent commits to PRs ([04](04-agent-console-and-security.md) §5.4).
+3. Agent Console approvals commit straight to `main` (D-004), so every approval is a production deploy. Batch changes to save Free-plan credits (D-005).
 4. Use instant rollback in the Netlify UI if an approved change breaks production.

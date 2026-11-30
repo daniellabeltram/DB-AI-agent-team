@@ -88,8 +88,8 @@ MDN describes **cache first**, **network first** and stale-while-revalidate patt
 |---|---|---|
 | App shell (HTML, CSS, JS, icons, fonts) | Precache on `install`, cache first, versioned cache name | Instant start, works offline |
 | `GET /api/forecast?...` | Network first, fall back to cache, **max age 3 hours**, and show "last updated 2 h ago" | Forecasts go stale |
-| `POST /api/bookings` | **Never cache.** If offline, save the draft to IndexedDB and tell the user it is *not sent yet* | Avoids a false "booked" message |
-| `/console/*`, `/api/console/*`, `/api/admin/*` | **Bypass the service worker** (network only, `Cache-Control: no-store`) | Private data must never sit in a shared cache |
+| `POST /` (Netlify Forms booking) | **Never cache.** If offline, save the draft to IndexedDB and tell the user it is *not sent yet* | Avoids a false "booked" message |
+| `/console/*`, `/api/console/*` | **Bypass the service worker** (network only, `Cache-Control: no-store`) | Private data must never sit in a shared cache |
 
 Offline booking retry:
 

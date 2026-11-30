@@ -27,12 +27,13 @@ Sources: [W3C: What's new in WCAG 2.2](https://www.w3.org/WAI/standards-guidelin
 - The score is a **pure function**. Table-driven cases: clear and calm → Great; 70% rain → ≤ 39; thunderstorm code → capped at 30; gusts 30 mph at a beach → wind score 0.
 - More than 16 days out → "no forecast" state, golden-hour window only.
 
-### Booking
+### Booking (Netlify Forms, D-002)
 
 - The Zod schema rejects a missing email, a date in the past, an unknown session type, and oversized free text (e.g. > 2,000 chars).
-- A filled honeypot is dropped with 204 and nothing stored.
-- The stored record has no unexpected fields. Logs contain the id only (spy on `console.log`).
-- Offline: Playwright `context.setOffline(true)`, submit → UI says **"Saved, not sent yet"**. Never "Booked!".
+- **Blueprint check:** a test parses `dist/index.html` and asserts the hidden `booking` form contains **every** field name the wizard sends (missing fields are silently dropped by Netlify).
+- The AJAX body includes `form-name=booking` and an empty `bot-field`. Mock `POST /` in E2E; check once on a Deploy or branch deploy that the submission arrives and the **email notification** is sent.
+- The confirmation text says "Request received", never "Booked" (D-003).
+- Offline: Playwright `context.setOffline(true)`, submit → UI says **"Saved, not sent yet"**.
 
 ### PWA
 
@@ -44,7 +45,7 @@ Sources: [W3C: What's new in WCAG 2.2](https://www.w3.org/WAI/standards-guidelin
 
 ### Agent Console (security-critical)
 
-- **Auth matrix:** every `/api/console/*` and `/api/admin/*` route returns **401** without a cookie, with an expired cookie, and with a tampered signature.
+- **Auth matrix:** every `/api/console/*` route returns **401** without a cookie, with an expired cookie, and with a tampered signature.
 - Login rate limiting and lockout after N failures.
 - CSRF: approve without the token or with a foreign `Origin` → 403.
 - **Path allow-list fuzzing:** `../netlify.toml`, `src/../netlify/functions/x.mts`, `/etc/passwd`, `src\\..\\x`, `%2e%2e/`, `.github/workflows/a.yml`, `package.json`, `.env`, `src/sw.ts`, NUL bytes, 21 files, a 201 KB file, binary content → all rejected.

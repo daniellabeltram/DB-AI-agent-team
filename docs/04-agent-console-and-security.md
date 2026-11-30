@@ -1,5 +1,7 @@
 # 04 · Agent Console: design, security and long-running jobs
 
+> **Updated by [decisions.md](decisions.md):** Approve commits **straight to `main`** (D-004); fine-grained token (D-006); Netlify Free plan (D-005); bookings live in **Netlify Forms** and no function or agent reads them (D-002).
+
 The Agent Console is a page inside the deployed app (`/console`) that:
 
 1. **lists every agent** in `.claude/agents/` with its name, model and personality
@@ -187,26 +189,26 @@ The **Reject** button sets `status: "rejected"`, and the console can send the re
 Normalize first: reject any path that is absolute, contains `..`, `\`, `%2e`, NUL or control characters, or a leading `.git/`. Use POSIX `path.normalize` and compare the result to the input. **Deny wins over allow.**
 
 ```
-ALLOW (write):  src/**  public/**  docs/**  tests/**  index.html  .claude/agents/**   (last one optional; see below)
+ALLOW (write):  src/**  public/**  docs/**  tests/**  index.html  .claude/agents/**  .claude/skills/**
 DENY  (always): netlify/functions/**  netlify.toml  _headers  _redirects  public/_headers  public/_redirects
-                package.json  package-lock.json  pnpm-lock.yaml  .npmrc  vite.config.*
-                .github/**  .env*  .claude/settings*.json  **/*.pem  **/*.key
+                package.json  package-lock.json  pnpm-lock.yaml  .npmrc  vite.config.*  tsconfig*.json
+                .github/**  .env*  .claude/settings*.json  CLAUDE.md  **/*.pem  **/*.key
                 src/sw.ts (service worker: can hijack every request; human edits only)
-READ:           everything in ALLOW plus netlify/functions/** (read only, minus _lib/auth*), README.md
+READ:           everything in ALLOW plus netlify/functions/** (read only, minus _lib/auth*), README.md, CLAUDE.md
 LIMITS:         ≤ 20 files per proposal, ≤ 200 KB per file, UTF-8 text only, no binary, no symlinks (mode 120000)
 ```
 
-Why deny `netlify/functions/**`: those files *are* the gate (auth, approve, commit). If an agent could change them, one approved but subtly malicious diff could remove the human-approval step. Why deny `package.json` and lockfiles: supply-chain risk (OWASP LLM03). A human makes those changes in a normal PR. `.claude/agents/**` is optional: allowing it lets agents tune themselves, but every change is still approved by a human.
+Why deny `netlify/functions/**`: those files *are* the gate (auth, approve, commit). If an agent could change them, one approved but subtly malicious diff could remove the human-approval step. Why deny `package.json` and lockfiles: supply-chain risk (OWASP LLM03). A human makes those changes in a normal PR. `.claude/agents/**` and `.claude/skills/**` are allowed so the `meta-agent` can improve the team, and every change is still approved by a human. `CLAUDE.md` is denied because it steers every agent; the canonical policy is the `llm-agent-security` skill.
 
 ### 5.3 Password gate and sessions
 
 - **One owner password.** Store only `CONSOLE_PASSWORD_HASH` (Node `crypto.scrypt` with a random salt) and check with `crypto.timingSafeEqual`.
 - `POST /api/console/login` sets an **HttpOnly; Secure; SameSite=Strict; Path=/** cookie containing a signed session (`HMAC-SHA256` with `SESSION_SECRET`, an expiry of about 8 h, and a session id). Logout deletes the cookie, and rotating `SESSION_SECRET` logs everyone out.
-- **Every** `/api/console/*` and `/api/admin/*` function calls `requireSession()` first. Static hiding of `/console` alone doesn't count as protection.
+- **Every** `/api/console/*` function calls `requireSession()` first. Static hiding of `/console` alone doesn't count as protection.
 - Brute force: `rateLimit` on the login function (e.g. 5 per 60 s per IP), plus a failure counter in Blobs that locks out for 15 min after 10 failures.
 - CSRF: `SameSite=Strict`, plus a CSRF token header on state-changing requests (approve, reject, start job), plus an `Origin` check.
 - Accessibility: allow paste and password managers on the login field (WCAG 2.2 **3.3.8 Accessible Authentication**).
-- Optional extra layer: Netlify site password or `Basic-Auth` headers on `/console/*` (the Netlify docs say this "may not be available on all plans"). It protects the static page, not the functions, so `requireSession()` is still required.
+- No Netlify site password: it's plan-dependent and we're on Free (D-005). The function-level gate above is the protection.
 
 ### 5.4 GitHub token (fine-grained PAT)
 
@@ -218,7 +220,7 @@ Create it at GitHub → Settings → Developer settings → Fine-grained tokens:
 - Store it only in Netlify as `GITHUB_TOKEN` (Functions scope, secret)
 - Send `Accept: application/vnd.github+json` and pin `X-GitHub-Api-Version` (the docs currently show `2026-03-10`)
 - Rate limits: secondary limits are **≤ 80 content-generating requests/min and ≤ 500/hour**. One approval is 3–4 writes, so this is fine, but don't loop
-- **Safer option:** protect `main` with a ruleset (no force push, no deletion). For extra safety, switch approval to *commit to `agent/<proposal-id>` and open a PR*, which needs **Pull requests: write**. Netlify builds a **Deploy Preview** and the owner merges after checking it. Direct-to-`main` is the v1 behavior requested.
+- **Decided (D-004): commit straight to `main`.** Still protect `main` with a ruleset (no force push, no deletion). The PR and Deploy Preview flow was considered and not chosen; it would need **Pull requests: write**. The undo is Netlify instant rollback plus a revert commit.
 
 ### 5.5 No secrets in the browser
 
@@ -234,18 +236,17 @@ Create it at GitHub → Settings → Developer settings → Fine-grained tokens:
 | Netlify `rateLimit` on chat | 20 req / 60 s per IP |
 | Netlify `rateLimit` on job start | 5 req / 60 s |
 | Netlify `rateLimit` on login | 5 req / 60 s |
-| Netlify `rateLimit` on bookings | 5 req / 60 s |
+| Bookings | Netlify Forms honeypot + spam filter (no function, D-002) |
 | Daily token budget | `CLAUDE_DAILY_TOKEN_BUDGET`, counted in Blobs from `usage.input_tokens` + `usage.output_tokens`; return 429 when spent |
 | Per-request caps | `max_tokens` (chat 4k, jobs 16k per turn), ≤ 25 tool iterations per job, ≤ 14 min wall clock per background run |
 | Anthropic Console | Set a workspace **spend limit** for the key used here; use a dedicated key for this app |
 
 ### 5.7 Protecting client contact info
 
-- Bookings are in a separate Blobs store, and **no agent tool can read it**. Booking free text is attacker-controlled (anyone can submit the form), so it must never enter an agent's context, where it could act as a prompt injection.
+- Bookings live in **Netlify Forms** (D-002). **No function and no agent tool can read them.** The Netlify account (2FA on) is the only inbox. Booking free text is attacker-controlled (anyone can submit the form), so it must never enter an agent's context, where it could act as a prompt injection.
 - If an agent needs realistic data, use **synthetic fixtures** in `tests/fixtures/`.
-- The admin inbox (`/api/admin/bookings`) is session-gated, returns `Cache-Control: no-store`, and the service worker bypasses it.
 - Never log PII. Log booking ids only.
-- Retention: a scheduled cleanup function, plus a "delete this request" action for client requests.
+- Retention: delete old submissions in the Netlify Forms UI or through the API on a schedule the owner sets.
 - Publish a short privacy notice (what's collected, why, how long it's kept, how to request deletion). This is not legal advice; have it reviewed.
 
 ## 6. Long agent jobs within Netlify's time limits

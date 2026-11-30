@@ -1,6 +1,6 @@
 # Expert roster: the PhotobookingTeam agent team
 
-**Decision (fixed):** PhotobookingTeam is a PWA on Netlify. It has a static front end and uses Netlify Functions for the Claude and GitHub calls. There are no other servers. Background on these choices is in [03 Architecture](03-architecture-netlify.md) and [04 Agent Console](04-agent-console-and-security.md).
+**Decisions (fixed, see [decisions.md](decisions.md)):** Netlify Forms for bookings with an email notification, Approve commits straight to `main`, Netlify Free plan, fine-grained token. PhotobookingTeam is a PWA on Netlify. It has a static front end and uses Netlify Functions for the Claude and GitHub calls. There are no other servers. Background on these choices is in [03 Architecture](03-architecture-netlify.md) and [04 Agent Console](04-agent-console-and-security.md).
 
 This roster lists the experts (agents) needed to **design, build, test and deploy** the app and to **run its Agent Console**. Each agent will become a file in `.claude/agents/<name>.md` (format in [04 §1](04-agent-console-and-security.md)). Each skill below can become a shared skill in `.claude/skills/<skill>/SKILL.md`, which agents preload with the `skills:` frontmatter field. That way every agent that shares a skill works from the same playbook.
 
@@ -28,7 +28,7 @@ This roster lists the experts (agents) needed to **design, build, test and deplo
 
 | # | Agent name | Suggested model | One-line job | Why it's needed |
 |---|---|---|---|---|
-| 12 | `frontend-engineer` | sonnet | Builds the static front end in Vite + TypeScript: booking wizard, planner, admin inbox and console screens, implementing Sable's and Wren's designs. | The designers design and the PWA expert covers the platform layer, but no required role writes the bulk of the UI code. Without this agent, that work gets spread across specialists. |
+| 12 | `frontend-engineer` | sonnet | Builds the static front end in Vite + TypeScript: booking wizard (Netlify Forms), planner, questionnaire and console screens, implementing Sable's and Wren's designs. | The designers design and the PWA expert covers the platform layer, but no required role writes the bulk of the UI code. Without this agent, that work gets spread across specialists. |
 | 13 | `photography-domain-expert` | sonnet | Represents Daniella's business: session types, the intake questions, what "good light" means for each shoot, location presets and permits, and client-facing wording. | The score weightings, intake form and location tips are product decisions about photography, not engineering. Someone has to own them and sign off on them ([01](01-use-case-golden-hour-and-intake.md)). |
 
 ### Considered and not added
@@ -49,6 +49,23 @@ This roster lists the experts (agents) needed to **design, build, test and deplo
 **Legend:** ★ = owns the skill (keeps the shared skill file current and is the final reviewer) · ● = uses it regularly · ○ = needs working knowledge.
 
 Agent short names: ORC orchestrator · META meta-agent · ARCH software-architect · API api-integration-open-meteo · PWA mobile-pwa-expert · SEC security-expert · CON agent-console-engineer · SABLE ui-designer-apple-liquid-glass · WREN ux-designer-apple-hig · QA qa-engineer · NET netlify-engineer · FE frontend-engineer · DOM photography-domain-expert
+
+
+### 2.0 Skill IDs → project skill folders
+
+Each skill is a project skill at `.claude/skills/<folder>/SKILL.md`, and agents preload their ★ and ● skills with `skills:`.
+
+| ID | Folder | ID | Folder | ID | Folder |
+|---|---|---|---|---|---|
+| S1 | `team-orchestration` | S10 | `shoot-day-scoring` | S19 | `liquid-glass-visual-design` |
+| S2 | `agent-skill-authoring` | S11 | `pwa-install-offline` | S20 | `accessibility-wcag22` |
+| S3 | `system-architecture` | S12 | `claude-messages-api` | S21 | `testing-strategy` |
+| S4 | `typescript-vite-frontend` | S13 | `github-commits-api` | S22 | `mobile-performance` |
+| S5 | `netlify-functions` | S14 | `long-running-jobs` | S23 | `photography-business` |
+| S6 | `netlify-blobs` | S15 | `web-app-security` | S24 | `llm-cost-control` |
+| S7 | `netlify-config-deploy` | S16 | `llm-agent-security` | S25 | `client-copywriting` |
+| S8 | `open-meteo-api` | S17 | `privacy-pii` | | |
+| S9 | `golden-hour-math` | S18 | `apple-hig-ux` | | |
 
 ### 2.1 Skill matrix
 
@@ -94,7 +111,7 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 **S5 · Netlify Functions.** Modern syntax (`export default async (req, context) => Response`, `export const config`). Know the limits: 60 s sync, 6 MB buffered, 20 MB streamed, 15 min background with 256 KB payload and automatic retries, 30 s scheduled. Use `config.rateLimit`. Owner: NET · Shared: ARCH, API, SEC, CON (●) · QA, FE (○).
 
-**S6 · Netlify Blobs data design.** `getStore` with `consistency: "strong"` where it matters, key-prefix layouts (`bookings/<yyyy-mm>/<id>`, `jobs/<id>/events/<seq>`), site-wide stores rather than deploy-specific ones, retention cleanup, and conditional writes for leases. Owner: NET · Shared: ARCH, API, SEC, CON (●) · QA (○).
+**S6 · Netlify Blobs data design.** `getStore` with `consistency: "strong"` where it matters, key-prefix layouts for Agent Console state only (`jobs/<id>`, `jobs/<id>/events/<seq>`, `proposals/<id>`, `audit/<ts>`); bookings are in Netlify Forms (D-002), site-wide stores rather than deploy-specific ones, retention cleanup, and conditional writes for leases. Owner: NET · Shared: ARCH, API, SEC, CON (●) · QA (○).
 
 **S7 · Netlify config, environment variables, secrets and deploys.** `netlify.toml` (build, functions, `included_files`, headers). Environment variables with Functions scope, marked secret, and a redeploy to apply them. Continuous deployment from `main`, Deploy Previews, rollback. Owner: NET · Shared: ARCH, SEC, CON (●) · ORC, PWA, QA, FE (○).
 
@@ -104,7 +121,7 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 **S10 · Shoot-day scoring rules.** The deterministic 0–100 score (rain 35, light 25, wind 20, heat 10, haze 10, thunderstorm cap at 30), the reasons text, confidence by lead time, and per-session-type tweaks. Owner: DOM (decides the rules) · Shared: API, QA (● implement and test) · WREN, FE (○).
 
-**S11 · PWA install, manifest and service worker.** Manifest fields and icons (192, 512, maskable, apple-touch-icon). Android `beforeinstallprompt` versus iOS "Add to Home Screen" instructions. Caching strategy per route, bypassing the cache for the console and admin, offline booking queue, the update prompt, and iOS push limits. Owner: PWA · Shared: SEC, WREN, QA, NET, FE (●) · ARCH, SABLE (○).
+**S11 · PWA install, manifest and service worker.** Manifest fields and icons (192, 512, maskable, apple-touch-icon). Android `beforeinstallprompt` versus iOS "Add to Home Screen" instructions. Caching strategy per route, bypassing the cache for the console, offline booking queue (Netlify Forms POST), the update prompt, and iOS push limits. Owner: PWA · Shared: SEC, WREN, QA, NET, FE (●) · ARCH, SABLE (○).
 
 **S12 · Claude API.** Messages API with streaming. Tool use with `strict` tools, `tool_choice: auto` (forced tool choice returns 400 on current models). Adaptive thinking and `effort`, `stop_reason` handling (including `refusal`), server-side fallbacks, prompt caching, model IDs (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`), and usage accounting. Owner: CON · Shared: META, SEC, QA (●) · ORC, ARCH (○).
 
@@ -116,7 +133,7 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 **S16 · LLM and agent security.** The OWASP LLM Top 10 (prompt injection, excessive agency, improper output handling, unbounded consumption). The server-side path allow-list and deny-list, a human approval gate on every change, sanitized Markdown, and never sending booking data to agents. Owner: SEC · Shared: ORC, META, CON, QA (●) · ARCH (○).
 
-**S17 · Privacy and client PII handling.** Collect only what's needed, never log PII, retention and deletion, `no-store` on the admin inbox, and a privacy notice for review. Owner: SEC · Shared: ARCH, CON, WREN, NET, DOM (●) · ORC, PWA, QA, FE (○).
+**S17 · Privacy and client PII handling.** Collect only what's needed. Bookings stay in Netlify Forms (D-002) and never reach agents, logs or the repo. Retention and deletion of submissions, 2FA on the Netlify account, and a privacy notice for review. Owner: SEC · Shared: ARCH, CON, WREN, NET, DOM (●) · ORC, PWA, QA, FE (○).
 
 **S18 · Apple HIG UX.** Clear navigation, progressive disclosure in the booking wizard, sensible defaults and prefill (no redundant entry), native-feeling controls (native date input, sheets, segmented controls), error recovery, the two-stage intake, and install education. Owner: WREN · Shared: PWA, SABLE, FE, DOM (●) · CON, QA (○).
 
@@ -166,6 +183,6 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 **Gates before any proposal reaches you:** QA green (tests + axe), SEC sign-off (paths, secrets, PII), and ORC confirms the definition of done. Changes to guardrail files (`netlify/functions/**`, `netlify.toml`, `package.json`, `.github/**`, `src/sw.ts`) are deny-listed for agents ([04 §5.2](04-agent-console-and-security.md)). A human makes those in a normal PR, with SEC and NET reviewing.
 
-## 5. Next step
+## 5. Status
 
-The **`meta-agent`** writes the 13 agent files in `.claude/agents/` and the 25 shared skill files in `.claude/skills/`, starting with the owners' skills. Each agent's `skills:` frontmatter lists its ★ and ● skills from the matrix above.
+**Built (2026-11-30):** all 13 agents are in `.claude/agents/` and all 25 skills are in `.claude/skills/`. Each agent's `skills:` list equals its ★ and ● skills in §2.1 (checked by a script). Only `orchestrator` has the `Agent` tool (an allow-list of the 12 specialists), so every handoff goes through it. Team rules and the Handoff Report format are in `/CLAUDE.md`.

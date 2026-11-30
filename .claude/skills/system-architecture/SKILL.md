@@ -1,0 +1,63 @@
+---
+name: system-architecture
+description: The PhotobookingTeam system architecture and how to change it - static Vite front end, Netlify Functions, Netlify Forms for bookings, Blobs for console state, module boundaries, API contracts and decision records. Use when designing a feature, defining an /api contract, placing code, or recording an architecture decision.
+user-invocable: false
+---
+
+# System architecture (S3)
+
+Owner: `software-architect`. Shared by `orchestrator`, `security-expert`, `agent-console-engineer` and `netlify-engineer`.
+
+Full detail: `docs/03-architecture-netlify.md`, `docs/04-agent-console-and-security.md`, `docs/decisions.md`.
+
+## Fixed decisions (don't reopen without the owner)
+
+- D-001: PWA on Netlify, static front end + Netlify Functions, **no other servers**
+- D-002: bookings in **Netlify Forms**; D-003: email notification only, no payments or calendar
+- D-004: Approve commits **straight to `main`**; D-005: **Netlify Free plan**; D-006: fine-grained token
+
+## System map
+
+```
+Browser/PWA ─ static pages (dist/) ─ sw.js
+   ├─ POST /  (Netlify Forms: booking, questionnaire) → email notification
+   ├─ GET  /api/forecast            → Open-Meteo proxy + golden hour + score
+   └─ /console → /api/console/*     → login, agents, chat (stream ≤60 s),
+                                      jobs (background ≤15 min), proposals, approve
+Functions → Open-Meteo | Claude API | GitHub REST (fine-grained PAT) | Blobs (console state)
+Push to main → Netlify build → production deploy
+```
+
+## Module boundaries
+
+| Path | Owns | Rules |
+|---|---|---|
+| `src/lib/` | Pure shared logic: `golden-hour.ts`, `score.ts`, `booking-schema.ts`, `locations.ts` | No DOM, no `fetch`, no env. Imported by the browser **and** functions. 100% unit-tested |
+| `src/pages/`, `src/components/` | UI | Talks only to `/api/*` and `POST /` (Forms) |
+| `src/sw.ts` | Service worker | Human-reviewed only (deny-listed for console proposals) |
+| `netlify/functions/*.mts` | HTTP endpoints | Thin: auth → validate → call `_lib` → respond |
+| `netlify/functions/_lib/` | auth, paths allow-list, github, claude, blobs, budget | Security-critical; deny-listed for console proposals |
+| `.claude/agents`, `.claude/skills` | Agent team | Bundled into functions with `included_files` |
+
+## API contract rules
+
+- JSON in, JSON out; errors are `{ error: { code, message } }` with correct status codes (400/401/403/404/409/422/429/500).
+- Every endpoint declares `config.path`, `config.method` and `config.rateLimit`.
+- Version contracts in `docs/api.md`. Changing a field means updating the browser, the function and the tests in one proposal.
+- The forecast response is `{ location, date, sun: { sunrise, sunset, goldenStart, goldenEnd, blueEnd, azimuthSunset }, hourly: [...], score: { value, label, reasons[] }, confidence, attribution }`.
+
+## Limits to design within
+
+Sync function 60 s; buffered 6 MB; stream 20 MB (assume the 60 s limit); background 15 min with a 256 KB payload and automatic retries; scheduled 30 s; memory fixed at 1024 MB and region `cmh` on Free.
+
+## Decision records
+
+Write new ones as `docs/adr/NNN-title.md` (Context, Decision, Consequences, Alternatives). Owner decisions go in `docs/decisions.md`. Only the owner adds those; the architect drafts them.
+
+## Review checklist for any design
+
+- [ ] Fits D-001…D-006
+- [ ] No secret or client PII reaches the browser bundle, Blobs or agent prompts
+- [ ] Each step stays within the function time and size limits
+- [ ] Shared logic lives in `src/lib`, not duplicated
+- [ ] Contract documented and testable

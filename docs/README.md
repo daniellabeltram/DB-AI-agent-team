@@ -15,15 +15,19 @@ Researched on **2026-11-30** from the official docs listed in each file.
 | 03 | [Architecture on Netlify](03-architecture-netlify.md) | Function limits, system diagram, booking storage (Blobs vs Forms), forecast proxy, env vars, `netlify.toml`, deploy flow | Backend, DevOps agent |
 | 04 | [Agent Console and security](04-agent-console-and-security.md) | Reading `.claude/agents`, chat streaming, propose → approve → commit, password gate, fine-grained token, path allow-list, rate limits, PII protection, long jobs in background functions | Security, backend, console agent |
 | 05 | [Testing and accessibility](05-testing-and-accessibility.md) | Test pyramid, must-have tests, WCAG 2.2 AA checklist, manual device script, CI outline | QA, accessibility agent |
+| — | [Decision log](decisions.md) | **Owner decisions (D-001…). Wins over any other file** | Everyone |
 | — | [Expert roster](expert-roster.md) | The 13 agents (11 required + frontend engineer + photography domain expert), one-line jobs, 25 skills and which agents share each | Everyone, meta-agent |
 
-## Key decisions (proposed)
+## Key decisions
+
+Owner decisions D-001 to D-006 are recorded in [decisions.md](decisions.md): PWA on Netlify with no other servers; **bookings in Netlify Forms**; **an email notification per booking** (no payments, no calendar); **Approve commits straight to `main`**; the **Netlify Free plan**; and a **fine-grained token**. The design points below follow them.
+
 
 1. **PWA first, no native wrapper in v1.** Capacitor only if we need App Store presence or iOS push without Home Screen install (02 §6).
 2. **Static Vite + TypeScript frontend, Netlify Functions backend.** All third-party calls (Open-Meteo, Claude, GitHub) happen server-side, so the browser holds no secrets (03).
 3. **Golden hour = sun altitude +6° to -4°**, computed with SunCalc. In South Florida that is about 45–50 minutes, ending about 15 minutes after sunset (01 §2).
 4. **The shoot-day score is a deterministic, explainable 0–100 heuristic** (rain 35, light 25, wind 20, heat 10, haze 10; thunderstorms cap it at 30), shared by browser and server (01 §3).
-5. **Bookings are stored in Netlify Blobs** (strong consistency, site-wide store) through a validated function. Netlify Forms is the fallback, and Netlify Database is the upgrade path (03 §3).
+5. **Bookings are stored in Netlify Forms** (blueprint form + AJAX + honeypot) with a built-in email notification per submission (D-002, D-003). Netlify Blobs holds only Agent Console state.
 6. **Agents propose, humans approve.** Agents can only read allow-listed files and call `propose_changes`. The approve endpoint makes one atomic Git Data API commit to `main` with a fine-grained token scoped to this one repository (Contents read/write only). The push triggers the Netlify redeploy (04).
 7. **Agents never see client data.** Booking free text is untrusted and may contain prompt injections (04 §5.7).
 8. **Long agent work runs as background-function jobs** (15 min, checkpoint and continue, idempotent under Netlify's automatic retries). The browser polls job status from Blobs. Chat turns stay within the 60 s synchronous limit (04 §6).
@@ -33,11 +37,11 @@ Researched on **2026-11-30** from the official docs listed in each file.
 
 - [ ] **Open-Meteo commercial use.** The free tier is non-commercial only, and a business booking site likely counts as commercial. Buy an Open-Meteo API plan, or confirm with Open-Meteo? (01 §1)
 - [ ] Final list of location presets, verified coordinates, and which spots need photo permits (01 §4.2).
-- [ ] Should agent commits go **directly to `main`** (as requested) or through **PRs with Deploy Previews**? PRs are safer and need one extra token permission (04 §5.4).
-- [ ] Booking notification channel: email provider, Netlify Forms notification, or both (03 §3).
-- [ ] Retention period for unconverted booking requests (suggested 12 months) and the privacy notice text.
+- [ ] Retention period for booking submissions in Netlify Forms (suggested 12 months) and the privacy notice text.
 - [ ] Daily Claude token budget and default model per agent. Sonnet 5.5 is a good default for most agents; Opus 5.5 for the hardest work (04 §1).
 - [ ] Spanish-language version?
+
+Resolved 2026-11-30 (see [decisions.md](decisions.md)): booking storage (D-002), notification channel (D-003), direct-to-main vs PRs (D-004), Netlify plan (D-005), GitHub token type (D-006).
 
 ## Facts verified against official docs (quick reference)
 
