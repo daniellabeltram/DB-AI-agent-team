@@ -1,0 +1,36 @@
+// Types for the guard helpers, so tests/unit/guards.test.ts typechecks. Owner: qa-engineer.
+export interface Violation {
+  line?: number;
+  rule?: string;
+  message: string;
+}
+export const PINNED_BOOKING_FIELDS: string[];
+export const PINNED_QUESTIONNAIRE_FIELDS: string[];
+export const BANNED_SERVER_SHARED_TOKENS: string[];
+export const D007: {
+  depositPercent: number;
+  eventPerHourCents: number;
+  eventMinHours: number;
+  fixed: Record<"mini" | "portrait" | "couples" | "family", { total: number; deposit: number; balance: number; price: string; depositLine: string; balanceLine: string }>;
+  event: { price: string; depositLine: string; balanceLine: string; depositPerHour: number; balancePerHour: number };
+};
+export function relativeImportSpecs(text: string, fileName: string): string[];
+export function importChainTo(readFile: (p: string) => string | null | undefined, starts: string[], target: string): string[] | null;
+export function scanBannedTokens(text: string, fileName: string): Violation[];
+export function valueImports(text: string, fileName: string): { line: number; spec: string; kind: string }[];
+export function scanDangerousHtml(text: string, fileName: string): Violation[];
+export function scanInlineStyleTs(text: string, fileName: string): Violation[];
+export function scanInlineStyleHtml(html: string): Violation[];
+export function scanStatusText(text: string, fileName: string): Violation[];
+export function scanHostsTs(text: string, fileName: string, relPath: string): Violation[];
+export function scanSecrets(text: string): Violation[];
+export function scanViteSecrets(text: string): Violation[];
+export function scanServerEnvNames(text: string, fileName?: string): Violation[];
+export function parseForms(html: string): Record<string, { attrs: Record<string, string>; hidden: boolean; fields: string[]; line: number }>;
+export function diffFieldLists(actual: string[], expected: string[], a: string, b: string): Violation[];
+export function scanSwSourceConsoleRefs(text: string): Violation[];
+export function scanSwBuiltConsoleRefs(js: string): Violation[];
+export function hasEsmExport(js: string): boolean;
+export function scanCsp(toml: string): Violation[];
+export function extractConstStringArray(text: string, name: string): string[] | null;
+export function extractObjectConst(text: string, name: string): Record<string, unknown> | null;

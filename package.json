@@ -14,7 +14,8 @@
     "test": "vitest run",
     "guard:src": "node tests/guards/source-guards.mjs",
     "guard:dist": "node tests/guards/dist-guards.mjs",
-    "build": "npm run typecheck && npm run test:unit && npm run guard:src && vite build && npm run guard:dist",
+    "guard:release": "node tests/guards/release-check.mjs",
+    "build": "npm run typecheck && npm test && npm run guard:src && vite build && npm run guard:dist",
     "test:e2e": "playwright test --trace off"
   },
   "dependencies": {

@@ -1,2 +1,301 @@
-// Stub (Wave 0). qa-engineer replaces this in Wave 2.
-process.exit(0);
+// Source guards (owner: qa-engineer, Wave 2). DENY-LISTED: human-reviewed only.
+// Run: node tests/guards/source-guards.mjs   (npm run guard:src; part of `npm run build`)
+//
+// Every rule prints PASS, FAIL or SKIP. A rule that needs a file that doesn't exist yet SKIPs with a note.
+// Exit code 1 when any rule FAILs. Rules are never weakened to get green; findings go to the file's owner.
+
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as L from "./lib.mjs";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const rel = (p) => relative(ROOT, p).split(sep).join("/");
+const read = (r) => readFileSync(join(ROOT, r), "utf8");
+const has = (r) => existsSync(join(ROOT, r));
+
+function files(dir, exts) {
+  const base = join(ROOT, dir);
+  if (!existsSync(base)) return [];
+  const out = [];
+  const go = (d) => {
+    for (const name of readdirSync(d)) {
+      if (name === "node_modules" || name === ".gitkeep") continue;
+      const p = join(d, name);
+      if (statSync(p).isDirectory()) go(p);
+      else if (!exts || exts.some((e) => name.endsWith(e))) out.push(rel(p));
+    }
+  };
+  go(base);
+  return out.sort();
+}
+
+const TS = [".ts", ".mts"];
+const results = [];
+
+/** rule(id, description, fn) where fn returns { violations: [{file,line,message}], skip?: string, checked?: n } */
+function rule(id, description, fn) {
+  let r;
+  try {
+    r = fn();
+  } catch (e) {
+    r = { violations: [{ file: "(guard)", line: 0, message: `guard crashed: ${e instanceof Error ? e.message : String(e)}` }] };
+  }
+  results.push({ id, description, ...r });
+}
+
+const scan = (list, fn) => {
+  const violations = [];
+  for (const f of list) for (const v of fn(read(f), f)) violations.push({ file: f, line: v.line ?? 0, message: v.message });
+  return { violations, checked: list.length };
+};
+
+/* 1 secrets ---------------------------------------------------------------- */
+rule("secrets", "no secret-shaped strings in src/, public/, index.html, netlify/ (paths.ts holds the scanner's own patterns), .env.example", () => {
+  const list = [...files("src"), ...files("public"), ...files("netlify").filter((f) => f !== "netlify/functions/_lib/paths.ts"),
+    ...["index.html", ".env.example", "netlify.toml"].filter(has)];
+  return scan(list, (t) => L.scanSecrets(t));
+});
+
+/* 2 no VITE secrets -------------------------------------------------------- */
+rule("vite-secrets", "no VITE_* variable with a secret-like name in source or env files", () => {
+  const list = [...files("src"), ...["index.html", ".env.example", "vite.config.ts", ".env", ".env.local", ".env.production"].filter(has)];
+  return scan(list, (t) => L.scanViteSecrets(t));
+});
+
+rule("server-env-in-browser", "server env names (ANTHROPIC_API_KEY, GITHUB_TOKEN, ...) never appear in browser-bound src/ code (src/lib, content, pages, components, offline, main, api, styles)", () => {
+  const browserDirs = ["src/lib", "src/content", "src/pages", "src/components", "src/offline", "src/styles"];
+  const list = [...browserDirs.flatMap((d) => files(d)), ...["src/main.ts", "src/api.ts", "src/sw.ts"].filter(has)];
+  return scan(list, (t, f) => L.scanServerEnvNames(t, f));
+});
+
+/* 3 outbound hosts --------------------------------------------------------- */
+rule("outbound-hosts", "http(s) hosts: open-meteo API only in _lib/open-meteo.ts, buy.stripe.com only in payment-links.ts and sw.ts, nothing unknown", () => {
+  const violations = [];
+  let checked = 0;
+  for (const f of [...files("src", TS), ...files("netlify", TS)]) {
+    checked++;
+    for (const v of L.scanHostsTs(read(f), f, f)) violations.push({ file: f, line: v.line, message: v.message });
+  }
+  for (const f of files("src", [".css"])) {
+    checked++;
+    for (const v of L.scanHostsRaw(read(f), f, { stripCssComments: true })) violations.push({ file: f, line: v.line, message: v.message });
+  }
+  for (const f of ["index.html", ...files("public")].filter((x) => has(x) && /\.(html|webmanifest|json|svg)$/.test(x))) {
+    checked++;
+    for (const v of L.scanHostsRaw(read(f), f, { stripHtmlComments: true })) violations.push({ file: f, line: v.line, message: v.message });
+  }
+  return { violations, checked };
+});
+
+/* 4 ruling 2a -------------------------------------------------------------- */
+// Orchestrator ruling (F4): booking-ref.ts is browser-only and may use globalThis (crypto, sessionStorage).
+// The exemption is void if any netlify/** file reaches it through imports, directly or via other modules.
+const BROWSER_ONLY_GLOBALTHIS = "src/lib/booking-ref.ts";
+rule("server-shared-tokens", "ruling 2a: no process/Netlify/globalThis/fetch/eval/Function/require/XMLHttpRequest/import()/atob/fromCharCode in src/lib/** and src/content/** (booking-ref.ts exempt from globalThis only while no netlify/** file imports it)", () => {
+  const readOrNull = (p) => (has(p) ? read(p) : null);
+  const chain = L.importChainTo(readOrNull, files("netlify", TS), BROWSER_ONLY_GLOBALTHIS);
+  const exemptActive = chain === null;
+  const violations = [];
+  if (!exemptActive) violations.push({ file: chain[0], line: 0, message: `${BROWSER_ONLY_GLOBALTHIS} is exempt from the globalThis ban only while server code never imports it, but it is reachable: ${chain.join(" -> ")}` });
+  const list = [...files("src/lib", TS), ...files("src/content", TS)];
+  for (const f of list) {
+    for (const v of L.scanBannedTokens(read(f), f)) {
+      if (exemptActive && f === BROWSER_ONLY_GLOBALTHIS && /"globalThis"/.test(v.message)) continue;
+      violations.push({ file: f, line: v.line ?? 0, message: v.message });
+    }
+  }
+  return { violations, checked: list.length };
+});
+
+/* 5 import direction ------------------------------------------------------- */
+const DENY_SRC = (p) => p.startsWith("src/console/") || p === "src/sw.ts" || p === "src/content/payment-links.ts";
+const isDenyListed = (p) => DENY_SRC(p) || p.startsWith("netlify/functions/") || p.startsWith("netlify/") || p.startsWith("tests/guards/");
+// Ruling 2: these two functions import the pure scoring libraries at runtime, by design (ADR-008 risk, owner decides).
+const VALUE_IMPORT_EXCEPTIONS = {
+  "netlify/functions/forecast.mts": ["src/lib/golden-hour", "src/lib/locations", "src/lib/score"],
+  "netlify/functions/_lib/open-meteo.ts": ["src/lib/golden-hour"],
+};
+rule("import-direction", "deny-listed code (src/console/**, src/sw.ts, payment-links.ts, netlify/**) value-imports only deny-listed files; proposal-editable files only via `import type` (ruling 2 exceptions listed)", () => {
+  const list = [...files("src/console", TS), ...files("netlify", TS), ...["src/sw.ts", "src/content/payment-links.ts"].filter(has)];
+  const violations = [];
+  for (const f of list) {
+    for (const imp of L.valueImports(read(f), f)) {
+      if (!imp.spec.startsWith(".")) continue;
+      const target = posix.normalize(posix.join(posix.dirname(f), imp.spec)).replace(/\.(m?ts|js|mjs)$/, "");
+      if (isDenyListed(target + ".ts") || isDenyListed(target)) continue;
+      if ((VALUE_IMPORT_EXCEPTIONS[f] ?? []).includes(target)) continue;
+      violations.push({ file: f, line: imp.line, message: `value ${imp.kind} of proposal-editable ${target} from deny-listed code; use \`import type\` (a console proposal could change what this code runs)` });
+    }
+  }
+  return { violations, checked: list.length };
+});
+
+rule("console-isolation", "src/console/** is reachable only through the dynamic import in src/pages/console.ts, and index.html never references it", () => {
+  const violations = [];
+  const others = [...files("src", TS)].filter((f) => !f.startsWith("src/console/") && f !== "src/pages/console.ts");
+  for (const f of others) {
+    for (const imp of L.valueImports(read(f), f)) {
+      if (/(^|\/)console(\/|$)/.test(imp.spec) && imp.spec.startsWith(".")) {
+        const target = posix.normalize(posix.join(posix.dirname(f), imp.spec));
+        if (target.startsWith("src/console")) violations.push({ file: f, line: imp.line, message: `imports ${imp.spec}; only src/pages/console.ts may (lazily)` });
+      }
+    }
+  }
+  if (has("src/pages/console.ts")) {
+    const imps = L.valueImports(read("src/pages/console.ts"), "src/pages/console.ts").filter((i) => i.spec.includes("console"));
+    for (const i of imps) if (i.kind !== "dynamic-import") violations.push({ file: "src/pages/console.ts", line: i.line, message: "static import of the console; it must be a dynamic import() so public visitors never download it" });
+  }
+  if (has("index.html") && /src\/console|console\/main/.test(L.blankHtmlComments(read("index.html")))) {
+    violations.push({ file: "index.html", line: 1, message: "index.html references the console entry" });
+  }
+  return { violations, checked: others.length };
+});
+
+/* 6 DOM safety ------------------------------------------------------------- */
+const UI = () => [...files("src/pages", TS), ...files("src/components", TS)];
+rule("inner-html", "no innerHTML/outerHTML/insertAdjacentHTML/document.write with non-literal data in src/pages/**, src/components/**, src/console/**, src/main.ts, src/api.ts (sanitizer calls allowed)", () =>
+  scan([...UI(), ...files("src/console", TS), ...["src/main.ts", "src/api.ts"].filter(has)], (t, f) => L.scanDangerousHtml(t, f)));
+
+rule("inline-style", "no style= attributes, <style> blocks, setAttribute('style'), cssText in src/** or index.html (CSP style-src 'self')", () => {
+  const ts = scan(files("src", TS), (t, f) => L.scanInlineStyleTs(t, f));
+  const html = has("index.html") ? scan(["index.html"], (t) => L.scanInlineStyleHtml(t)) : { violations: [], checked: 0 };
+  return { violations: [...ts.violations, ...html.violations], checked: ts.checked + html.checked };
+});
+
+rule("status-text", 'no "Booked"/"Confirmed" status text in src/content/**, src/pages/**, src/components/**', () =>
+  scan([...files("src/content", TS), ...UI()], (t, f) => L.scanStatusText(t, f)));
+
+/* 7 forms: blueprint == schema == pinned list ------------------------------ */
+function formRule(id, formName, constName, pinned) {
+  rule(id, `index.html "${formName}" blueprint == ${constName} (src/lib/contracts.ts) == pinned list in tests/guards/lib.mjs, honeypot and data-netlify set`, () => {
+    if (!has("index.html")) return { violations: [], skip: "index.html missing" };
+    const forms = L.parseForms(read("index.html"));
+    const form = forms[formName];
+    if (!form) return { violations: [], skip: `no <form name="${formName}"> in index.html yet (netlify-engineer adds it)` };
+    const violations = [];
+    const push = (m) => violations.push({ file: "index.html", line: form.line, message: m });
+    if (form.attrs["data-netlify"] !== "true") push('data-netlify="true" missing');
+    if (form.attrs["netlify-honeypot"] !== "bot-field") push('netlify-honeypot="bot-field" missing');
+    if (!form.hidden) push("blueprint form must be hidden");
+    for (const d of L.diffFieldLists(form.fields, pinned, "blueprint", "the pinned list")) push(d.message);
+    if (has("src/lib/contracts.ts")) {
+      const c = L.extractConstStringArray(read("src/lib/contracts.ts"), constName);
+      if (!c) violations.push({ file: "src/lib/contracts.ts", line: 1, message: `${constName} not found` });
+      else {
+        for (const d of L.diffFieldLists(c, pinned, constName, "the pinned list")) violations.push({ file: "src/lib/contracts.ts", line: 1, message: d.message });
+        for (const d of L.diffFieldLists(form.fields, c, "blueprint", constName)) push(d.message);
+      }
+    }
+    return { violations, checked: 1 };
+  });
+}
+formRule("blueprint-booking", "booking", "BOOKING_FIELDS", L.PINNED_BOOKING_FIELDS);
+formRule("blueprint-questionnaire", "questionnaire", "QUESTIONNAIRE_FIELDS", L.PINNED_QUESTIONNAIRE_FIELDS);
+
+rule("form-names-unique", "blueprint forms have unique names, and the page sends only form-names that exist", () => {
+  if (!has("index.html")) return { violations: [], skip: "index.html missing" };
+  const html = L.blankHtmlComments(read("index.html"));
+  const names = [...html.matchAll(/<form\b[^>]*\bname\s*=\s*"([^"]+)"/gi)].map((m) => m[1]);
+  const violations = names.filter((n, i) => names.indexOf(n) !== i).map((n) => ({ file: "index.html", line: 1, message: `duplicate form name ${n}` }));
+  const known = new Set(names);
+  for (const f of [...files("src/pages", TS), ...files("src", TS).filter((x) => x === "src/lib/contracts.ts" || x === "src/lib/booking-schema.ts")]) {
+    for (const m of read(f).matchAll(/["']form-name["']\s*[,:]\s*["']([a-z-]+)["']/g)) {
+      if (!known.has(m[1])) violations.push({ file: f, line: 0, message: `sends form-name "${m[1]}" but no blueprint form of that name exists` });
+    }
+  }
+  return { violations, checked: names.length };
+});
+
+/* 8 prices (D-007) --------------------------------------------------------- */
+rule("price-table", "pricing.ts constants and Dawn's PACKAGES strings == D-007; docs/decisions.md still shows the same table", () => {
+  const violations = [];
+  const bad = (file, message) => violations.push({ file, line: 0, message });
+  const D = L.D007;
+  // the formula applied to the guard's own expected totals (keeps the table honest)
+  for (const [id, p] of Object.entries(D.fixed)) {
+    if (Math.round((p.total * D.depositPercent) / 100) !== p.deposit || p.total - p.deposit !== p.balance) bad("tests/guards/lib.mjs", `D007 table for ${id} is internally inconsistent`);
+  }
+  if (!has("src/lib/pricing.ts")) return { violations, skip: "src/lib/pricing.ts missing" };
+  const pr = read("src/lib/pricing.ts");
+  const fixed = L.extractObjectConst(pr, "FIXED_TOTAL_CENTS");
+  for (const [id, p] of Object.entries(D.fixed)) if (fixed?.[id] !== p.total) bad("src/lib/pricing.ts", `FIXED_TOTAL_CENTS.${id} is ${fixed?.[id]}, D-007 says ${p.total}`);
+  for (const [n, want] of [["DEPOSIT_PERCENT", D.depositPercent], ["EVENT_PER_HOUR_CENTS", D.eventPerHourCents], ["EVENT_MIN_HOURS", D.eventMinHours]]) {
+    const got = L.extractNumberConst(pr, n);
+    if (got !== want) bad("src/lib/pricing.ts", `${n} is ${got}, D-007 says ${want}`);
+  }
+  if (has("src/content/policy.ts")) {
+    const pk = L.extractObjectConst(read("src/content/policy.ts"), "PACKAGES");
+    const want = { ...Object.fromEntries(Object.entries(D.fixed).map(([k, p]) => [k, p])), event: { price: D.event.price, depositLine: D.event.depositLine, balanceLine: D.event.balanceLine } };
+    for (const [id, p] of Object.entries(want)) {
+      const got = pk?.[id];
+      if (!got) { bad("src/content/policy.ts", `PACKAGES.${id} missing`); continue; }
+      if (got.priceLine !== p.price) bad("src/content/policy.ts", `PACKAGES.${id}.priceLine "${got.priceLine}" != "${p.price}"`);
+      if (got.depositLine !== p.depositLine) bad("src/content/policy.ts", `PACKAGES.${id}.depositLine "${got.depositLine}" != "${p.depositLine}"`);
+      if (got.balanceLine !== p.balanceLine) bad("src/content/policy.ts", `PACKAGES.${id}.balanceLine "${got.balanceLine}" != "${p.balanceLine}"`);
+    }
+    const pol = read("src/content/policy.ts");
+    for (const phrase of ["30%", "non-refundable", "48 hours", "bad weather", "balance is due on the day of your shoot"]) {
+      if (!pol.includes(phrase)) bad("src/content/policy.ts", `deposit policy wording lost "${phrase}" (D-007)`);
+    }
+  }
+  if (has("src/content/payment-links.ts")) {
+    const pl = read("src/content/payment-links.ts");
+    for (const [id, p] of Object.entries(D.fixed)) {
+      const line = pl.split("\n").find((l) => new RegExp(`^\\s*${id}:`).test(l));
+      if (line && !line.includes(p.depositLine)) bad("src/content/payment-links.ts", `${id} link comment does not state the ${p.depositLine} deposit`);
+    }
+  }
+  if (has("docs/decisions.md")) {
+    const d = read("docs/decisions.md");
+    for (const [name, p] of [["Mini", D.fixed.mini], ["Portrait", D.fixed.portrait], ["Couples", D.fixed.couples], ["Family", D.fixed.family]]) {
+      if (!new RegExp(`\\|\\s*${name}\\s*\\|\\s*\\${p.price}\\b.*\\*\\*\\${p.depositLine}\\*\\*\\s*\\|\\s*\\${p.balanceLine}\\s*\\|`).test(d)) bad("docs/decisions.md", `D-007 row for ${name} no longer matches the guard's table; the decision wins, so update tests/guards/lib.mjs together with a new decision record`);
+    }
+  }
+  return { violations, checked: 1 };
+});
+
+/* 9 headers ---------------------------------------------------------------- */
+rule("csp", "netlify.toml CSP: script-src 'self', no unsafe-inline/eval, connect-src 'self', frame-ancestors 'none'", () => {
+  if (!has("netlify.toml")) return { violations: [], skip: "netlify.toml missing" };
+  return scan(["netlify.toml"], (t) => L.scanCsp(t));
+});
+
+/* 10 manifest -------------------------------------------------------------- */
+rule("manifest", "public/manifest.webmanifest: standalone, 192 + 512 + maskable icons that exist, no console shortcut, no prefer_related_applications", () => {
+  if (!has("public/manifest.webmanifest")) return { violations: [], skip: "manifest missing" };
+  const violations = [];
+  const bad = (m) => violations.push({ file: "public/manifest.webmanifest", line: 1, message: m });
+  const m = JSON.parse(read("public/manifest.webmanifest"));
+  if (m.display !== "standalone") bad(`display is ${m.display}`);
+  if (m.prefer_related_applications === true) bad("prefer_related_applications is true");
+  const icons = m.icons ?? [];
+  if (!icons.some((i) => i.sizes === "192x192")) bad("no 192x192 icon");
+  if (!icons.some((i) => i.sizes === "512x512" && !i.purpose)) bad("no plain 512x512 icon");
+  if (!icons.some((i) => String(i.purpose ?? "").includes("maskable"))) bad("no maskable icon");
+  for (const i of icons) if (!has(`public${i.src}`)) bad(`icon ${i.src} missing from public/`);
+  for (const s of m.shortcuts ?? []) if (/console/i.test(`${s.url} ${s.name}`)) bad(`shortcut "${s.name}" points at the console`);
+  return { violations, checked: 1 };
+});
+
+/* 11 service worker source ------------------------------------------------- */
+rule("sw-source", "src/sw.ts mentions /console and /api/console only inside routeFor() (the bypass), and never touches buy.stripe.com in code", () => {
+  if (!has("src/sw.ts")) return { violations: [], skip: "src/sw.ts missing" };
+  return scan(["src/sw.ts"], (t) => L.scanSwSourceConsoleRefs(t));
+});
+
+/* report ------------------------------------------------------------------- */
+let fail = 0, pass = 0, skip = 0;
+for (const r of results) {
+  if (r.skip) { skip++; console.log(`SKIP  ${r.id}: ${r.skip}`); continue; }
+  if (r.violations.length) {
+    fail++;
+    console.log(`FAIL  ${r.id}: ${r.description}`);
+    for (const v of r.violations) console.log(`        ${v.file}${v.line ? `:${v.line}` : ""}  ${v.message}`);
+  } else {
+    pass++;
+    console.log(`PASS  ${r.id} (${r.checked ?? 0} file${r.checked === 1 ? "" : "s"})`);
+  }
+}
+console.log(`\nsource guards: ${pass} passed, ${fail} failed, ${skip} skipped of ${results.length} rules`);
+process.exit(fail ? 1 : 0);
