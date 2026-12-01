@@ -246,7 +246,8 @@ export const COPY = {
   depositReceived: {
     title: "Deposit received",
     // Never "Booked" or "Confirmed": Daniella has not confirmed the date yet.
-    lead: "Thank you! Your request is received and your deposit is paid.",
+    // Never claim the payment happened: this page has no webhook and anyone can open the URL (R5).
+    lead: "Thanks! Your request is in. Stripe emails your receipt once your payment goes through.",
     body: (balance: string): string =>
       `Daniella will confirm your date by email. Your balance of ${balance} is due on the shoot day.`,
     referenceLabel: "Your reference",
