@@ -1,8 +1,8 @@
 # PhotobookingTeam API and data contracts, v1
 
-Owner: `software-architect` (Eero) · Version **1.1.0** · 2026-12-01 · Types: `src/lib/contracts.ts` · Schemas: `src/lib/booking-schema.ts`
+Owner: `software-architect` (Eero) · Version **1.2.0** · 2026-12-01 (security fix round) · Types: `src/lib/contracts.ts` · Schemas: `src/lib/booking-schema.ts`
 
-This file is the prose version of plan §3 (C-1…C-7) as built in Waves 1 and 2, plus the orchestrator rulings of 2026-11-30 (§9). Where a Wave 1 implementation already existed, the contract describes what was built (orchestrator ruling) rather than an earlier sketch. `docs/decisions.md` wins over this file.
+This file is the prose version of plan §3 (C-1…C-7) as built in Waves 1 and 2. It also includes the orchestrator rulings of 2026-11-30 and the security fix round rulings of 2026-12-01 (ADR-008 as amended; §9). Where a Wave 1 implementation already existed, the contract describes what was built (orchestrator ruling) rather than an earlier sketch. `docs/decisions.md` wins over this file.
 
 **Change rule:** a contract change updates the browser, the function, the tests **and** the pinned copy in `tests/guards/` in one change, and bumps the version here. Field names in Netlify Forms are permanent in practice: a rename hides old submissions' values in the Netlify UI.
 
@@ -21,14 +21,16 @@ Browser / PWA (static dist/, sw.js)
 
 | Module | Owns | May import at runtime | Proposable from the console? |
 |---|---|---|---|
-| `src/lib/**` | Pure shared logic: pricing, booking-ref, reschedule, locations, golden-hour, score, booking-schema, contracts | Other `src/lib`, `zod`, `suncalc` | Yes (human-approved diff) |
+| `src/lib/**` | Pure shared logic: pricing, booking-ref, reschedule, locations, golden-hour, score, booking-schema, contracts | Other `src/lib`, `zod`, `suncalc` | Yes (human-approved diff), **except** `score.ts`, `golden-hour.ts` and `locations.ts`: functions run them, so they're deny-listed (H-2, ADR-008 decision 7) |
 | `src/content/**` | Copy, policy, `payment-links.ts` | Nothing (`payment-links.ts`: `import type` only) | Yes, **except** `payment-links.ts` |
-| `src/pages/**`, `src/components/**`, `src/api.ts` | UI. Talks only to `/api/*` and `POST /` | `src/lib`, `src/content` | Yes |
+| `src/pages/**`, `src/components/**`, `src/api.ts` | UI. Talks only to `/api/*` and `POST /` | `src/lib`, `src/content` | Yes, **except** `src/pages/console.ts` (M-1). Changes to `src/main.ts`, `src/components/**`, `src/styles/**` and `index.html` get the `console_surface` banner |
 | `src/sw.ts` | Service worker, self-contained | Nothing | **No** |
 | `src/console/**` | Console UI | Itself and deny-listed files; `import type` from anything | **No** |
-| `netlify/functions/*.mts`, `_lib/**` | HTTP endpoints, auth, paths, Blobs, budget, GitHub, Claude | Console functions: deny-listed files only, plus `import type`. `forecast.mts`: `src/lib` (see ADR-008, residual risk) | **No** |
+| `netlify/functions/*.mts`, `_lib/**` | HTTP endpoints, auth, paths, Blobs, budget, GitHub, Claude | Console functions: deny-listed files only, plus `import type`. `forecast.mts` and `_lib/open-meteo.ts`: `src/lib/{golden-hour,score,locations}`, all deny-listed (`SERVER_RUNTIME_SOURCES` ⊆ `WRITE_DENY`, enforced by `guard:src`) | **No** |
 
 Rules:
+
+- **Proposal-editable code never executes where the secrets are** (ADR-008 decision 0). The Netlify build runs only parse-only steps and deny-listed code (`typecheck && guard:src && vite build && guard:dist`). Vitest runs locally and in a secrets-free GitHub Actions workflow, as an alarm rather than a gate. Functions import at run time only deny-listed files.
 
 - **Console code imports proposable files with `import type` only** (ADR-008 decision 5). Types are erased at build time.
 - `src/lib` and `src/content`: no DOM, no `fetch`, no env, no `process`/`Netlify`/`globalThis`. They compile under both tsconfigs, so relative imports have no `.ts` extension.
@@ -157,7 +159,10 @@ Sessions: 30 min idle, 8 h absolute (S-3).
 
 - Job `status` is one of `queued | running | continuing | done | failed | cancelled`. `cancelRequested` is `true` from the moment Cancel is pressed, so the UI can say "cancel requested" while `status` catches up.
 - Job `error` (only when `failed`) is one of `too long` (25 steps, 3 continuations, or the model's context window) · `stalled` (the reaper found a lease expired more than 10 min ago) · `budget` · `refused` (the model declined; no tools ran, nothing was proposed) · `error`.
-- Proposal `banners` is a subset of `booking_payment_flow | agent_team | server_runtime`, computed on the server from the paths (S-8). `server_runtime` (Wave 2 ruling 2b) marks a change to a `src/lib` file that a Netlify Function imports at run time (`SERVER_RUNTIME_SOURCES` in `_lib/paths.ts`; v1: `golden-hour.ts`, `locations.ts`, `score.ts`). A test walks the function import graph and fails when the list misses a file.
+- Proposal `banners` is a subset of `booking_payment_flow | agent_team | server_runtime | console_surface`, computed on the server from the paths (S-8), never by the agent.
+  - `server_runtime` (Wave 2 ruling 2b) marks a change to a `src/lib` file that a Netlify Function imports at run time (`SERVER_RUNTIME_SOURCES` in `_lib/paths.ts`; v1: `golden-hour.ts`, `locations.ts`, `score.ts`). **Since 1.2.0 those files are deny-listed (H-2)**, and `guard:src` fails the build unless `SERVER_RUNTIME_SOURCES` ⊆ `WRITE_DENY` and the list covers the whole runtime import closure. So in v1 the banner can't appear on an approvable proposal. It stays in the contract as a dormant backstop; removing it would be a major bump.
+  - `console_surface` (**new in 1.2.0**, M-1) marks a change to code or styles that also run or apply on the `/console` page: `src/main.ts`, `src/components/**`, `src/styles/**` and `index.html`. (`src/pages/console.ts` and `src/console/**` are deny-listed.) It asks the owner to check that the change doesn't read, send or hide anything on the console page. It's a heuristic. All code in the main bundle runs on `/console`, and the full fix is the v1.1 `console.html` entry (ADR-008 decision 8, residual risk 1).
+- Proposals that name a deny-listed path, including the four added in 1.2.0, are refused when the agent proposes them (`propose_changes` tool error). If one was stored before the change, Approve refuses it with 422 `unprocessable` (§4.2.1), because Approve re-runs the policy on the stored files.
 - `bannerText` is the server-written warning sentence for those banners, `null` when there are none. It's plain text: render it with `textContent`.
 - `commitUrl` appears with `commitSha` when `GITHUB_OWNER` and `GITHUB_REPO` are set. `staleFiles` appears on a `stale` proposal when the overlapping files are known.
 - `diff` is cut at 2,500,000 characters with a note; the file list is always complete. Proposals are at most 20 files, 200 KB each, 1 MB in total.
@@ -185,7 +190,16 @@ Approve runs in this order, and each step has its own error: request guards → 
 { "error": { "code": "unprocessable", "message": "This proposal breaks the file rules, so it can't be committed.", "details": ["\"netlify.toml\": deny-listed"] } }
 ```
 
-Types: `ApproveErrorBody`, `StaleErrorBody` and `UnprocessableErrorBody` in `contracts.ts`. Main moving is fine when it didn't touch the proposal's files: the commit then goes on top of the new head (one tree, one commit, one ref update with `force: false`). On `stale` the branch ref is never moved. In the rare race case, GitHub may keep an unreferenced commit object, which does nothing.
+Types: `ApproveErrorBody`, `StaleErrorBody` and `UnprocessableErrorBody` in `contracts.ts`.
+
+**`error.files` (409 `stale`) and `error.details` (422 `unprocessable`) are named differently on purpose** (security review I-1, ruled in 1.2.0). The two lists hold different things:
+
+- `files` holds **repository paths only**. It is the set of files that changed on main, which the console shows as a file list and copies into the proposal's `staleFiles`.
+- `details` holds **rule-violation lines** of the form `"<JSON-quoted path>": <reason>`, which the console shows as sentences.
+
+One shared name would hide that difference from the UI and the tests, and renaming either field would be a major bump. Both hold paths and rule reasons only (never file content), go only to an authenticated session, and are rendered with `textContent` (Wave 4 ruling 5).
+
+Main moving is fine when it didn't touch the proposal's files: the commit then goes on top of the new head (one tree, one commit, one ref update with `force: false`). On `stale` the branch ref is never moved. In the rare race case, GitHub may keep an unreferenced commit object, which does nothing.
 
 ### 4.3 Blobs: store `console`, site-wide, `consistency: "strong"`
 
@@ -201,7 +215,9 @@ Key builders and record types are in `netlify/functions/_lib/blobs.ts` (`keys`),
 | `proposals/<id>` | Proposal record (files with content, diff, status, `staleFiles?`) | background (`onlyIfNew`), approve, reject | Kept |
 | `audit/<iso-ts>-<id>` | `{ action, proposalId, jobId, agent, at, commitSha?, files[] }` | approve, reject | Kept |
 | `budget/<YYYY-MM-DD Florida>` | Token counters for the day | every Claude call | Kept |
-| `ratelimit/<name>` | `{ starts: number[] }`, a sliding 60 s window for limits Netlify's per-function `rateLimit` can't express. v1 has one name, `job-starts` (5 per minute) | jobs | Overwritten |
+| `ratelimit/<name>` | `{ starts: number[] }`: epoch-millisecond timestamps in a sliding 60 s window, for limits Netlify's per-function `rateLimit` can't express. v1 has one name, `job-starts` (5 job starts per minute, site-wide). **Timestamps only: no IP, no session id, no PII** (Wave 4 ruling 5) | `POST /api/console/jobs` (`_lib/jobs.ts`) | Rewritten on every start attempt; entries older than 60 s are dropped |
+
+This table is the **C-4 Blobs key list**. Plan §3 C-4 still lists only the first seven key families. `jobs/<id>/checkpoint` and `ratelimit/<name>` belong to C-4 as documented here (see the 1.2.0 changelog).
 
 **Never** booking or questionnaire data, secrets, raw session ids or IPs. A checkpoint holds the owner's task text, repository file contents and the model's replies. The task text is the only way client data could get in, so the console UI tells the owner not to paste any (privacy-pii skill).
 
@@ -209,7 +225,7 @@ Key builders and record types are in `netlify/functions/_lib/blobs.ts` (`keys`),
 
 ## 5. Errors
 
-JSON endpoints return `{ error: { code, message } }`, where `message` is generic and safe to show. Never upstream bodies, secrets, request bodies or PII. Forecast codes are in §3; console codes are `ConsoleErrorCode` in `contracts.ts` (as built in `_lib/errors.ts`). The only extra fields are approve's `files` (409 `stale`) and `details` (422 `unprocessable`), §4.2.1. A 429 from Netlify's own rate limiter has no JSON body, so clients must not assume one.
+JSON endpoints return `{ error: { code, message } }`, where `message` is generic and safe to show. Never upstream bodies, secrets, request bodies or PII. Forecast codes are in §3; console codes are `ConsoleErrorCode` in `contracts.ts` (as built in `_lib/errors.ts`). The only extra fields are approve's `files` (409 `stale`, paths) and `details` (422 `unprocessable`, rule lines). The different names are intended (§4.2.1). A 429 from Netlify's own rate limiter has no JSON body, so clients must not assume one.
 
 ## 6. Limits check (Free plan, D-005)
 
@@ -226,11 +242,23 @@ JSON endpoints return `{ error: { code, message } }`, where `message` is generic
 
 `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `JOB_INVOKE_SECRET`, `OPEN_METEO_API_KEY` (optional), `CLAUDE_DAILY_TOKEN_BUDGET` (missing = 0 = refuse). Netlify provides `URL`. Functions scope, secrets marked secret, never `VITE_*`, never in `netlify.toml`.
 
+**Caveat (H-1):** env-var scopes may be a paid-plan feature, so on the Free plan every variable may also be visible to the build. `netlify-engineer` is checking this in the UI. The design doesn't depend on scoping: the build runs no proposal-editable code (ADR-008 decision 1).
+
 ## 8. Versioning
 
 `CONTRACT_VERSION` in `contracts.ts` follows semver. Additive optional fields bump the minor version; a rename or removal bumps the major version and needs the orchestrator. Netlify Forms field names are never renamed: add a new field and stop sending the old one.
 
 ## 9. Changelog
+
+**1.2.0 (2026-12-01, security fix round: H-1, H-2, M-1, I-1).** Additive for clients. Policy changes are in ADR-008 (accepted with amendments, pending the owner's final sign-off).
+
+- `ProposalBanner` gains `console_surface` (M-1): `src/main.ts`, `src/components/**`, `src/styles/**`, `index.html`. `contracts.ts` and `CONTRACT_VERSION` = `"1.2.0"` are changed by `agent-console-engineer` this round.
+- Newly deny-listed for console proposals: `src/lib/score.ts`, `src/lib/golden-hour.ts`, `src/lib/locations.ts` (H-2) and `src/pages/console.ts` (M-1). In v1, score tuning is a human commit. `server_runtime` is now a dormant backstop (§4.2).
+- C-7 `build` = `typecheck && guard:src && vite build && guard:dist`. Vitest no longer runs in the Netlify build (H-1, reverses Wave 2 ruling 1). `npm test` runs locally and in a secrets-free GitHub Actions workflow (`docs/ci/test.yml`, committed by the owner).
+- C-4 key list: `ratelimit/<name>` documented with its value, writer, retention and the no-PII ruling (§4.3). **Correction to 1.1.0:** that entry said `jobs/<id>/checkpoint` was "now also in the plan's C-4 list". It isn't yet. §4.3 is the authoritative C-4 key list until the orchestrator updates plan §3.
+- Approve error lists: `files` (409) versus `details` (422) kept as two names on purpose (I-1, §4.2.1).
+- §7: Free-plan env-var scope caveat (H-1).
+- v1.1 options recorded: browser-side scoring (C-3 change; lifts the H-2 deny) and a separate `console.html` entry (closes M-1).
 
 **1.1.0 (2026-12-01, Wave 3 contract sync to the Wave 2 build).** Additive for clients.
 
