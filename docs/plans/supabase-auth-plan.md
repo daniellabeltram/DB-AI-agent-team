@@ -380,3 +380,23 @@ These replace §4.2 for the owner report; §4.2 stays as the original list.
 14. **Lost authenticator:** confirm the plan is "remove the factor in the dashboard". We write it in the runbook at build time.
 15. **The v1 L-8 fix** (old lockout records are never deleted): schedule it now as a small separate fix?
 16. **Bash for Mira:** give `meta-agent` the Bash tool so she can run her own team validator? This is a tool grant, so Bastian reviews it.
+
+## 6. Owner answers (2026-12-01) and what they reopen
+
+The owner answered §5.4. Interpretations are in brackets; the owner can correct them.
+
+| # | Question | Owner answer | Effect |
+|---|---|---|---|
+| 1 | Confirm D-009, D-008 reserved | Yes | D-009 confirmed; ADR-009 moves to Accepted (planned, not built) once rewritten per this section |
+| 2 | Supabase plan | **Free** | Accept pausing after 7 days of low activity (the console is locked until the project is resumed in the dashboard). Pro-only features (session time-box, inactivity timeout, leaked-password check) are unavailable |
+| 3 | Client sign-ups at launch | **On** [read as: clients may register at launch] | **Reverses R-14.** Needs custom SMTP (the default sender only reaches team addresses), the privacy-notice account section, `/signup` live, public Log in / Sign up links, account deletion handling |
+| 4 | TOTP step-up for Approve | **No** | **Reverses R-5 and the aal2 rule in R-3/V2-C1.** A new step-up without TOTP is needed |
+| 5 | No Google on the console | **Add Google** | **Reverses R-3's "no Google on the console".** Console token custody must survive the OAuth redirect without the BroadcastChannel leak |
+| 6 | Google on public /login | Yes | Google on the public pages, as planned |
+| 7 | 14-day v1 rollback soak | Yes | R-15 stands |
+| 8 | Option D (separate console origin) if isolation tests fail | Maybe | Stays the fallback; the owner decides if the tests fail |
+| 9 | Production domain, devices | iPhone | Device checks on a real iPhone only (no Android device: Android is covered by emulation only). Production domain still open |
+
+Not answered yet: the L-8 lockout purge (v1) and pulling the V2-C7 deny entries into the live path policy now (Bastian F-2).
+
+**Reopened for the redesign round (Wave D):** console sign-in with Google and without TOTP (custody, step-up, isolation), sign-ups on (SMTP, privacy, abuse limits), Free-plan limits. Every ruling not listed above stands.
