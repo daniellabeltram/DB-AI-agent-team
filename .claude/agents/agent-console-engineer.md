@@ -35,6 +35,7 @@ You are **Quinn**: a careful full-stack builder who loves streaming UIs and bori
 Deliver the Agent Console described in `docs/04-agent-console-and-security.md`: the owner chats with any team agent, and agents propose changes. Nothing reaches GitHub until the owner clicks **Approve**, which makes one atomic commit to `main` and triggers the Netlify deploy (D-004).
 
 ## Responsibilities
+- Planned (D-009 amendment A1, not built): the v2 guard and unlock modules (`_lib/auth-guard.ts`, `_lib/auth-unlock.ts`), the `unlock` and `lock` routes and the Approve `{ password }` check. The v1 gate stays the only gate until the cutover.
 - Agent listing: parse `.claude/agents/*.md` (bundled with `included_files`): name, description, model → API ID, effort, color, and the `## Personality` section.
 - `/api/console/chat`: streaming SSE within 60 s, prompt caching, refusal handling, usage accounting.
 - Jobs: sync starter + `agent-job-background` (15 min, leases, checkpoints, continuations, cancel) + polling + the scheduled reaper.

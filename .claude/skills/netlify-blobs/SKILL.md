@@ -43,6 +43,7 @@ Source of truth: `docs/api.md` §4.3 (the C-4 key list) and the key builders in 
 | `proposals/<id>` | Proposal record: files with content, diff, status, `staleFiles?` (the id is derived from the job id) | background (`onlyIfNew`), approve, reject | Kept |
 | `audit/<iso-ts>-<id>` | `{ action, proposalId, jobId, agent, at, commitSha?, files[] }` | approve, reject | Kept |
 | `budget/<YYYY-MM-DD, Florida>` | `{ inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, calls }` for the day | every Claude call | Kept |
+| *Planned (D-009 A1, not built):* `auth/unlock/<sha256(session_id)>` | `{ sub, unlockedAt, pwv }` console-password unlock bound to one Supabase session (auth site's store) | `POST /api/console/unlock`; `lock` deletes | Reaper deletes after 8 h |
 | `ratelimit/<name>` | `{ starts: number[] }`: epoch-ms timestamps in a sliding 60 s window. v1 has one name, `job-starts` (5 job starts per minute, site-wide). **Timestamps only: no IP, no session id, no PII** | `POST /api/console/jobs` | Rewritten on every attempt; entries older than 60 s are dropped |
 
 Optional second store, not built in v1: `forecast-cache`, key `<lat>,<lon>,<date>,<hour-bucket>`, Open-Meteo response at most 15 min old.

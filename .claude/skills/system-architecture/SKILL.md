@@ -25,7 +25,7 @@ Full detail: `docs/03-architecture-netlify.md`, `docs/04-agent-console-and-secur
   - **Amends** D-001 (Supabase is a managed service, not a server we run) and D-002 (Supabase holds account data only, never bookings).
   - **Where things are:** the design in `docs/adr/009-supabase-auth.md`; the rulings R-19…R-40 in `docs/plans/supabase-auth-plan.md` §7; the pinned contracts V2-C1…C11 in `docs/plans/v2-auth-build-plan.md` §3 (the contract wins).
   - **D-008 is reserved** for the owner's sign-off on ADR-008.
-  - Until A1 is committed, no build wave starts. Until v2 is cut over, the v1 console password gate below is the truth.
+  - A1 is in `docs/decisions.md`; no build wave starts without the owner's go (R-19). Until v2 is cut over, the v1 console password gate below is the truth.
 
 ## System map (v1, as built)
 

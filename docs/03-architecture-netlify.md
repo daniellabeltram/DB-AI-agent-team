@@ -58,16 +58,16 @@ Other facts that matter:
                                                         → new build & deploy
 ```
 
-**Planned (D-009, not built): Supabase Auth arrows.** The v1 diagram above stays the live design until the cutover commit (R-15, Q18). Two isolated entry pages replace the v1 `/console` login (R-3, V2-C5): `console.html` for `/console*` (email, password and TOTP; session in memory only) and `auth.html` for `/login`, `/signup`, `/auth/*` and `/account*` (PKCE; Google sign-in). The network calls the v2 design adds:
+**Planned (D-009, not built): Supabase Auth arrows.** The v1 diagram above stays the live design until the cutover commit (R-15, Q18). Two isolated entry pages replace the v1 `/console` login (R-3, V2-C5): `console.html` for `/console*` (Continue with Google only, then the console-password unlock; no TOTP or other MFA; session in memory only) and `auth.html` for `/login`, `/signup`, `/auth/*` and `/account*` (email and password or Google; memory-only session). *Amended by A1:* both pages live on the separate auth site (see the two-site section below). The network calls the v2 design adds:
 
 ```
 PLANNED v2 (D-009, not built): the browser and the functions talk to Supabase, and to nothing else
 auth.html    ──fetch (connect-src)──▶ https://<project-ref>.supabase.co/auth/v1
-             sign-up, sign-in, token refresh, password reset, sign-out (PKCE, sessionStorage)
+             sign-up, sign-in, token refresh, password reset, sign-out (memory-only session; only the PKCE verifier waits in sessionStorage, in src/auth/oauth.ts)
 auth.html    ──top-level redirect──▶ Supabase /auth/v1/authorize ──▶ Google ──▶ Supabase callback ──▶ /auth/callback
              (a navigation, not a fetch: no Google entry in the CSP; see §6)
 console.html ──fetch (connect-src)──▶ https://<project-ref>.supabase.co/auth/v1
-             email, password and TOTP only (no Google); memory session; Bearer on each /api/console/* call
+             Google only (our own PKCE leg), then the console-password unlock; memory session; Bearer on each /api/console/* call
 Functions    ──GET──▶ https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
              verify the access token locally with jose (ES256); JWKS cached ≤ 10 min (R-2)
 Functions    ──GET──▶ https://<project-ref>.supabase.co/auth/v1/user          (every POST route only)
