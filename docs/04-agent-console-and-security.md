@@ -221,53 +221,51 @@ Why deny `netlify/functions/**`: those files *are* the gate (auth, approve, comm
 
 ### 5.3a Planned (D-009, not built): Supabase Auth replaces the password gate
 
-> **Planned (D-009, not built).** §5.3 above is what runs today. It stays on until v2 passes QA and security and a human commit switches over (no dual mode).
+> **Planned (D-009, not built).** §5.3 above is what runs today. It stays the only gate in production until v2 passes QA and security and one human cutover commit switches over (no dual mode, 14-day soak; R-29).
+> - Authority: **D-009 amendment A1 (Wave D)** in `docs/decisions.md`, which wins over this section.
 > - Full analysis, sources and the facts behind each rule: [`threat-model-auth-v2.md`](threat-model-auth-v2.md).
-> - Rulings: `docs/plans/supabase-auth-plan.md` §5 (R-1…R-18).
-> - Pinned contracts: `docs/plans/v2-auth-build-plan.md` §3 (V2-C1…C10). **If this list and those contracts disagree, the contracts win.**
+> - Rulings: `docs/plans/supabase-auth-plan.md` §5 (R-1…R-18) as amended by §7 (Wave D, R-19…R-40; §7 wins).
+> - Pinned contracts: `docs/plans/v2-auth-build-plan.md` §3 (V2-C1…C11). **If this list and those contracts disagree, the contracts win.**
 > - Design: `docs/adr/009-supabase-auth.md`.
 
-- **Identity:** Supabase Auth. Email + password and Continue with Google exist **only on the public auth pages** (`auth.html`: `/login`, `/signup`, `/auth/callback`, `/auth/confirm`, `/auth/reset-password`, `/account`). The **console signs in with email, password and TOTP only; it has no Google sign-in** (R-3). Role changes, user deletion and factor removal happen only in the Supabase dashboard.
-- **Keys (R-1):** the app holds only the project URL and the **publishable** key, in the deny-listed `src/content/supabase-config.ts` (constants, no imports). It's imported by the browser auth code **and** by `netlify/functions/_lib/auth-supabase.ts`, and it joins `SERVER_RUNTIME_SOURCES`. **No `SUPABASE_*` or `VITE_SUPABASE_*` env vars**, and no start-up comparison. No Supabase secret key, legacy `service_role` key or JWT secret exists anywhere in our code, env, docs or prompts.
-- **Where the owner signs in (R-3):** only on `/console`, an isolated `console.html` entry that loads only deny-listed code (the ADR-008 v1.1 item becomes a v2 prerequisite).
-  - The client uses `persistSession: false`, so the session lives **in memory only**: nothing in `localStorage`, `sessionStorage`, cookies or IndexedDB, and **no session on any `BroadcastChannel`** (supabase-js posts the full session there when `persistSession` is on; threat model N-1).
-  - There is no redirect leg, so there is no PKCE verifier and no PKCE helper.
-  - The console refuses to start when `window.opener` is set.
-  - 30 min idle signs it out.
-  - **No MFA challenge or verify ever runs outside `console.html`.** An MFA verify on a page whose client broadcasts its session would create an `aal2` session with a fresh `totp` timestamp that same-origin code could use (threat model N-5). This also covers a TOTP user's password reset.
-  - Option D (the console on its own origin) is the fallback if the isolation tests fail.
-- **Public auth pages:** `flowType: "pkce"` (the library default is implicit), `sessionStorage`, their own `storageKey`, and no MFA calls. Their sessions are `aal1` and treated as exposed; the console refuses them.
-- **Headers (R-13):**
-  - **One site-wide CSP**, the v1 policy with `connect-src 'self' https://<project-ref>.supabase.co` (exact host; never `*.supabase.co` or a Google host). No per-path CSP.
-  - On `/console`, `/console/*`, `/auth/*`, `/login`, `/signup` and `/account*`: `Cross-Origin-Opener-Policy: same-origin`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`.
-- **Every `/api/console/*` request (R-8, V2-C1),** in this order:
-  1. `Sec-Fetch-Site: same-origin` and `Origin == URL` (403 `forbidden`).
+- **Identity:** Supabase Auth on the **Free** plan. Clients sign up and sign in with email and password or Continue with Google; **sign-ups are on** (R-31). The **console signs in with Google only**, then the owner unlocks it with the **console password** (R-24, R-25). **No TOTP or other MFA anywhere**: no file calls `mfa.*`, `listFactors` or `getAuthenticatorAssuranceLevel`, and MFA enrolment is off in the dashboard. Role changes and user deletion happen only in the Supabase dashboard.
+- **Two Netlify sites, one repo (option D; R-20, R-21):**
+  - **Main site `<main-host>`:** the public PWA, Netlify Forms and `/api/forecast`. It never loads supabase-js and has no Supabase host or `sb_publishable_` in `dist/`. `/login`, `/signup`, `/account*` and `/console*` answer 301 to the same path on `<auth-host>`; `/auth/*` is 404. Its footer (home, planner, About) has plain anchors to `AUTH_ORIGIN + "/login"` and `"/signup"`, imported from the deny-listed `src/content/site-origins.ts`.
+  - **Auth site `<auth-host>`:** serves **only** deny-listed code: `console.html` (`/console`, `/console/*`, `/console/callback`) and `auth.html` (`/login`, `/signup`, `/auth/*`, `/account` and every other path, as a not-found state). It hosts every `/api/console/*` function, `agent-job-background`, `console-reaper` and every console secret. No service worker, no manifest. **It never answers with a redirect to another origin, on any path** (a fragment would follow it; threat model N-10).
+  - Both entries refuse to start unless `location.origin === AUTH_ORIGIN` and `window.opener === null`.
+- **Keys (R-1):** only the project URL and the **publishable** key, in the deny-listed `src/content/supabase-config.ts` (constants, no imports, in `SERVER_RUNTIME_SOURCES`), imported by the browser auth code and by `_lib/auth-supabase.ts`. **No `SUPABASE_*` or `VITE_SUPABASE_*` env vars.** No Supabase secret key, legacy `service_role` key or JWT secret anywhere.
+- **Token custody (R-23):** both auth-site entries are **memory-only** (`persistSession: false`, `detectSessionInUrl: false`): nothing in `localStorage`, IndexedDB or cookies, and no `BroadcastChannel`. A reload or a new tab means signing in again. Google runs through **our own PKCE leg** (`src/auth/oauth.ts`): an S256 verifier in that tab's `sessionStorage` (`pb-pkce-console` / `pb-pkce-public`), deleted before the exchange, refused after 5 min; `POST /auth/v1/token?grant_type=pkce`; `setSession` on the memory client; `replaceState` strips `code`. Fragment tokens are refused and cleared. Stock supabase-js PKCE is the fallback only if our leg fails the real-project check.
+- **Supabase URL configuration (R-22):** Site URL = `https://<auth-host>/auth/callback`. Allow-list: exactly `https://<auth-host>/auth/callback`, `/auth/confirm`, `/auth/reset-password` and `/console/callback`. `<main-host>` appears nowhere in Supabase. No wildcards, no preview URLs; `localhost` only in the dev project. Supabase accepts any path on the Site URL's host, which is safe only because every path there is deny-listed code.
+- **Headers (R-13 as amended, V2-C6): one CSP per site.**
+  - Main: the v1 CSP unchanged (`connect-src 'self'`, no Supabase host).
+  - Auth: the v1 policy with `connect-src 'self' https://<project-ref>.supabase.co` (exact host; never `*.supabase.co` or a Google host), plus on every path `Cross-Origin-Opener-Policy: same-origin`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on HTML, `X-Robots-Tag: noindex` and HSTS.
+- **Every `/api/console/*` request (V2-C1, contract 2.0.0),** in this order:
+  1. `Sec-Fetch-Site: same-origin` and `Origin ==` the auth site's URL (403 `forbidden`). A main-site page is `same-site` and fails.
   2. One `Authorization: Bearer`, ≤ 4 KB, `alg` ES256 and `kid` checked before any fetch (401 `unauthorized`). Never a token from a cookie, query or body.
-  3. `jose` verify against the cached JWKS: ES256 only, exact `iss`, `aud` = `authenticated`, `clockTolerance` 30 s, then `role` = `authenticated`, `sub` a UUID, `session_id` present, not anonymous (401 `unauthorized`). `getClaims` and supabase-js are not used on the server.
+  3. `jose` verify: ES256 only, exact `iss`, `aud` = `authenticated`, `clockTolerance` 30 s, `requiredClaims` `exp`, `iat`, `sub`, `session_id`; `iat` not in the future; `role` = `authenticated`; `sub` and `session_id` UUIDs; not anonymous (401 `unauthorized`). `aal` is never authorized on. No `getClaims` and no supabase-js on the server.
   4. The 8 h absolute limit from the oldest `amr` timestamp (401 `session_expired`).
-  5. On every POST: `GET /auth/v1/user`, so a signed-out session or a deleted user is refused at once (401 `unauthorized`).
-  6. The role from `public.profiles` **with the user's own token** under RLS: exactly one `super_admin` row, else 403 `role_required`.
-  7. `aal2` (403 `mfa_required`).
+  5. On every POST: `GET /auth/v1/user` (401 `unauthorized`). It may narrow to unlock, Approve and job start if the shared-IP check (W-8) fails (R-35).
+  6. The role from `public.profiles` with the user's own token under RLS: exactly one `super_admin` row, else 403 `role_required`.
+  7. **The unlock:** `auth/unlock/<sha256(session_id)>` exists (strong read), its `sub` matches, it is ≤ 8 h old and its `pwv` is current, else 403 `unlock_required`.
   8. Handler.
 
-  Supabase unreachable or 5xx gives 503 `auth_unavailable` (fail closed). Every 401 carries `WWW-Authenticate: Bearer`. `upstream_error` keeps its v1 meaning (GitHub, Claude). Modules (R-4): `_lib/auth-supabase.ts`, `_lib/auth-guard.ts`, `_lib/auth-stepup.ts`.
-- **Approve step-up (R-5, V2-C2):** a fresh, **single-use** TOTP.
-  - **Fresh:** the newest `amr` entry with method `totp` or `mfa/totp`, ≤ 300 s old and ≤ 60 s in the future. A `string[]` `amr` fails closed (403 `step_up_required`).
-  - **Order:** guard → freshness → body `{}` → proposal (404) → pending (409) → **consume** → 60 s lock → policy and content re-run → commit → audit with `actorId`.
-  - **Consume:** create Blobs `auth/stepup/<sha256(session_id + ":" + totpTimestamp)>` = `{ usedAt }` with `onlyIfNew`. A conflict gives 403 `step_up_required`. A failed commit still spends it. The reaper deletes these records after 15 min.
-  - **Fallback (b):** if the `amr` behaviour can't be proven on the real project, keep the v1 step-up password for Approve only.
-- **CSRF:** the `X-CSRF-Token` scheme and `csrf_failed` retire (a bearer token from memory isn't ambient). The `Sec-Fetch-Site` and `Origin` checks stay (moved to `_lib/auth-guard.ts`). No cookie fallback, no CORS headers on console routes.
-- **Redirects (R-9):**
-  - **Site URL = `https://<production-domain>/auth/callback`**, a page served by deny-listed `auth.html`, never `/`. The reason: Supabase accepts any path on the Site URL's host, so the fallback must land in reviewed code.
-  - Redirect allow-list: exactly `/auth/callback`, `/auth/confirm`, `/auth/reset-password` on the production domain. No wildcards, no preview URLs; `localhost` only in a separate dev project.
-- **Brute force:** sign-in goes straight to Supabase, so its per-IP limits apply, not ours. TOTP is the real control: a correct password alone gives `aal1`, which opens nothing in the console and can't change the password, email or factors. `config.rateLimit` stays on every function. No CAPTCHA at launch.
-- **Roles:** `profiles` has RLS, select-own-row only, no write policies, `revoke all` then `grant select` to `authenticated`, a role-guard trigger that only the dashboard's `postgres` role passes, and a sign-up trigger in the `private` schema that always inserts `'user'` and never reads user metadata.
-- **Retired at cutover (R-15):**
-  - The `console-login` and `console-logout` functions, `_lib/csrf.ts` and `_lib/auth.ts` (kept only under fallback (b)).
-  - The `__Host-session` and `__Host-csrf` cookies.
-  - Blobs `auth/sessions/*` and `auth/lockout/*` (the reaper purges both).
-  - `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` stay set for a **14-day soak** so an Instant rollback still works; then the owner deletes them.
-- **v1 gap found while planning (L-8):** the reaper never purges `auth/lockout/*`, so records for IPs that only ever failed stay forever. R-10 makes it a separate small v1 fix in a human commit, not part of v2; see the threat model.
+  JWKS, Auth, REST or the unlock record unavailable gives 503 `auth_unavailable` (fail closed). Every 401 carries `WWW-Authenticate: Bearer`. `upstream_error` stays GitHub and Claude only. Modules (R-4): `_lib/auth-supabase.ts`, `_lib/auth-guard.ts`, `_lib/auth-unlock.ts`.
+- **Unlock and lock (R-25, V2-C2):** `POST /api/console/unlock { password }`: the guard up to the role check (steps 1–6 above; V2-C1 steps 1–5), then an `amr` entry with method `oauth` (otherwise 403 `password_failed`, no scrypt, no lockout count) → strict body → the v1 IP lockout → scrypt against `CONSOLE_PASSWORD_HASH` (`timingSafeEqual`) → write `{ sub, unlockedAt, pwv }` → 204. `pwv` is a 16-hex HMAC of `CONSOLE_PASSWORD_HASH` under a key derived from `SESSION_SECRET`, so changing either cancels every unlock. Rate limit 5 per 60 s per IP. `POST /api/console/lock` deletes the record; the console calls it before sign-out and idle sign-out, and the reaper deletes records older than 8 h.
+- **Approve (R-26):** the full guard (steps 1–7 above; V2-C1 steps 1–6) → strict body `{ password }` → proposal (404) → pending (409) → lockout → scrypt (a wrong password or a lockout gives 403 `password_failed`: counted, no lock, no GitHub call) → 60 s lock → policy and content re-run → commit → audit with `actorId`. The console password is asked on **every** Approve; there is no step-up record.
+- **Codes (R-27):** `forbidden`, `unauthorized`, `session_expired`, `role_required`, `unlock_required`, `password_failed`, `auth_unavailable`, plus the v1 codes. A wrong password is never a 401. **Removed:** `mfa_required`, `step_up_required`, `csrf_failed`, `login_failed`, and the `login`/`logout` routes. No `/me` route.
+- **CSRF:** the `X-CSRF-Token` scheme and `csrf_failed` retire (a bearer token from memory isn't ambient). `Sec-Fetch-Site` and `Origin` stay, in `_lib/auth-guard.ts`. No cookie fallback, no CORS headers on console routes.
+- **Brute force:** the console password is guarded by our lockout (10 failures in 15 min lock the IP for 15 min), the unlock rate limit, and the guard order: only a `super_admin` token with an `oauth` sign-in ever reaches the password check. Client passwords are guarded by Supabase's per-IP limits; minimum length 12; no leaked-password check on Free. `config.rateLimit` stays on every function. No CAPTCHA at launch; adding one later needs a security ruling, because it puts a third-party script on the auth site.
+- **Sessions (R-6 as amended):** JWT expiry 10 min; 8 h absolute on the server; the 8 h unlock; 30 min idle → `lock`, then sign out; sign-out `global`, `local` offline. Free has no time-box or inactivity timeout.
+- **Sign-ups on (R-31):** Confirm email **and** Confirm phone on (otherwise `signUp` reveals existing accounts); custom SMTP before sign-ups open (tracking off, own subdomain, send-only credential in the dashboard); anonymous sign-ins off. Deletion requests by `mailto:`, never Netlify Forms.
+- **Roles:** `profiles` has RLS, select-own-row only, no write policies, `revoke all` then `grant select` to `authenticated`, a role-guard trigger that only the dashboard's `postgres` role passes, and a sign-up trigger in the `private` schema that always inserts `'user'` and never reads user metadata. With sign-ups on, it runs for every client.
+- **Env per site (R-28):** every console variable lives **on the auth site only**, Functions scope, never team-shared. **`CONSOLE_PASSWORD_HASH` (a new password, ≥ 16 random characters, used nowhere else) and `SESSION_SECRET` stay permanently** there; `SESSION_SECRET` derives only the lockout key and the `pwv` key. The main site keeps only `OPEN_METEO_API_KEY` if one is bought.
+- **Cutover and retirement (R-29, R-30):**
+  - Retired: the `console-login` and `console-logout` functions, `_lib/csrf.ts`, the session parts of `_lib/auth.ts` (scrypt and the lockout move to `_lib/auth-unlock.ts`), the `__Host-session` and `__Host-csrf` cookies, Blobs `auth/sessions/*`.
+  - Kept: `auth/lockout/*` (the reaper now purges expired records, fixing L-8 for good). New: `auth/unlock/*`.
+  - Soak (14 days): the main site keeps its v1 console env and Blobs store, so an Instant rollback of the main site brings back the v1 console. Afterwards the owner deletes the main site's console variables, revokes the old PAT and API key if new ones were made, purges `auth/*` from the main site's store and disables the legacy Supabase keys.
+- **v1 gap found while planning (L-8):** the v1 reaper never purges `auth/lockout/*`. R-10 makes it a separate small v1 fix in a human commit; see the threat model.
+
+*Superseded by Wave D (history):* the B2 design had a same-origin `console.html` signing in with email, password and TOTP, `aal2` on every route, a single-use TOTP step-up on Approve, sign-ups off, one site-wide CSP, the Site URL on the production domain with three redirect URLs, `sessionStorage` sessions on `auth.html`, and `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` retiring after the soak. None of it is planned any more.
 
 ### 5.4 GitHub token (fine-grained PAT)
 

@@ -45,29 +45,43 @@ LIMITS:      ≤ 20 files, ≤ 200 KB each, UTF-8 text only, mode 100644 only (n
 
 Deny entries are matched **case-insensitively** (so `NETLIFY.TOML` or `src/SW.ts` fail too); allow entries are case-sensitive. Paths also fail on `%`, trailing dots in a segment, hidden Unicode and characters outside `A-Za-z0-9._@+-/`. Source of truth: `netlify/functions/_lib/paths.ts` (`WRITE_DENY`, `READ_DENY`); if this block and that file disagree, the code and its tests are right, so fix this block.
 
-### v2, Planned (D-009, not built): deny-list additions for Supabase Auth
+### v2, Planned (D-009, not built): deny-list additions for Supabase Auth and the auth site
 
-**Not enforced yet.** They take effect only when a human commit changes `_lib/paths.ts` (with tests in `tests/functions/paths.test.ts` and `knowledge/security-expert/examples/01-path-policy.mjs`). Until then, the block above is the truth. The lists match the pinned contract V2-C7 in `docs/plans/v2-auth-build-plan.md` §3 (the contract wins if they ever differ). Reasons and sources: `docs/threat-model-auth-v2.md` §6.
+**Not enforced yet.** They take effect only when a human commit changes `_lib/paths.ts` (with tests in `tests/functions/paths.test.ts` and `knowledge/security-expert/examples/01-path-policy.mjs`). Until then, the block above is the truth. The lists match the pinned contract V2-C7 in `docs/plans/v2-auth-build-plan.md` §3 and ruling R-40 (the contract wins if they ever differ). Authority: D-009 amendment A1 (Wave D). Reasons and sources: `docs/threat-model-auth-v2.md` §6.
+
+v2 runs on **two Netlify sites from this repo** (R-20): the main site (public PWA, proposable code) and the auth site (`console.html`, `auth.html`, the console functions and secrets; **deny-listed code only**). Proposals can change only what the main site serves.
 
 ```
-WRITE DENY (+): src/auth/**                      (Supabase clients, the `next` validator, auth pages' code, copy and CSS: passwords are typed there)
+WRITE DENY (+): src/auth/**                      (memory clients, src/auth/oauth.ts PKCE leg, the `next` validator, auth pages' code, copy and CSS)
                 src/content/supabase-config.ts   (project URL + publishable key: a changed URL sends passwords to another project; also in SERVER_RUNTIME_SOURCES)
+                src/content/site-origins.ts      (MAIN_ORIGIN, AUTH_ORIGIN: a changed auth origin sends the owner's console password elsewhere)
                 **/console.html(.htm)  **/auth.html(.htm)   (the isolated entries, wherever a copy appears)
                 public/auth*  public/login*  public/signup*  public/account*   (static files would shadow the routes, like M-2)
                 supabase/**                      (migrations, RLS policies, triggers, config, seed)
                 src/pages/{login,signup,account,auth*}.ts   (only if page loaders end up outside src/auth/**)
-READ DENY (+):  server auth modules are named netlify/functions/_lib/auth-*.ts (R-4: auth-supabase.ts, auth-guard.ts,
-                auth-stepup.ts), already read-denied by _lib/auth*;  backstop: netlify/functions/_lib/*supabase*  and  *stepup*
+                **/netlify.toml  **/_headers  **/_redirects   (nested copies too: the auth site's config)
+                the auth site's config directory and its ignore-build script (paths named by netlify-engineer, R-38)
+                any second Vite config (its name must match the existing vite.config.* entry)
+READ DENY (+):  server auth modules are named netlify/functions/_lib/auth-*.ts (auth-supabase.ts, auth-guard.ts,
+                auth-unlock.ts), already read-denied by _lib/auth*;  backstop: _lib/*supabase*, *stepup*, *unlock*
 ```
 
-Plus a `guard:src` rule: the import closure of `console.html` and `auth.html` (`src/console/main.ts`, `src/auth/main.ts`) may contain only deny-listed code (`src/console/**`, `src/auth/**`, `src/content/supabase-config.ts`) and npm packages. Without it, a deny-listed page could still run a proposable module.
+Plus `guard:src` rules (V2-C7):
+- The import closures of `src/console/main.ts` and `src/auth/main.ts` may contain only deny-listed code and npm packages. Without it, a deny-listed page could still run a proposable module.
+- Inside those closures none of `persistSession: true`, `BroadcastChannel`, `localStorage`, `indexedDB`, `document.cookie`, `cookieStore`, `postMessage`, `window.open` or `caches.` may appear; `sessionStorage` only in `src/auth/oauth.ts`.
+- No `mfa.` call, `listFactors` or `getAuthenticatorAssuranceLevel` anywhere in `src/`.
+- `RESTRICTED_HOSTS`: the Supabase host only in `supabase-config.ts`; `<auth-host>` only in `site-origins.ts`.
+- `guard:dist` per output: `dist/` (main) holds no Supabase host and no `sb_publishable_`; `dist-auth/` holds only the two entries and their assets.
 
 When reviewing any proposal in v2, also check:
-- No new code reads or posts tokens (`localStorage`, `sessionStorage`, `BroadcastChannel`, `postMessage`, `window.open` to `/console`).
-- No Supabase MFA call (`mfa.enroll`, `mfa.challenge`, `mfa.verify`, `mfa.challengeAndVerify`) outside `src/console/**`. An MFA verify on a broadcasting page would hand same-origin code an `aal2` session with a fresh `totp` timestamp (threat model N-5).
-- No new link to `/login` or `/signup` on public pages while sign-ups are off.
-- No `*.supabase.co`, Google auth host or new `redirect_to` in proposable files.
-- No text asking the owner for her password or authenticator code outside `/console` (a phishing prompt on a public page).
+- **Links to the auth site only through `site-origins.ts`, as plain anchors** (`<a href={AUTH_ORIGIN + "/login"}>`): no `window.open`, no script-built URLs, no query parameters carrying data, no `redirect_to` or `next`. The footer links live on home, the planner and About only (R-31), never in the booking wizard or on Deposit received.
+- **No Supabase host and no `<auth-host>` literal in any proposable file**, and no `*.supabase.co`, Google auth host or new `redirect_to` either. No new `import` of supabase-js, `src/auth/**` or `src/console/**` from the main bundle.
+- **No password prompt anywhere except `/console` on the auth site.** No text, form or dialog on the main site that asks for the console password, a Supabase password or any code ("session expired, sign in again" on a public page is phishing, T-8). Client sign-in lives only on the auth site.
+- **No MFA calls anywhere** (`mfa.enroll`, `mfa.challenge`, `mfa.verify`, `mfa.challengeAndVerify`, `listFactors`, `getAuthenticatorAssuranceLevel`): MFA is off in v2 (R-24).
+- No new code reads or posts tokens (`localStorage`, `sessionStorage`, `BroadcastChannel`, `postMessage`, `window.open` to the auth site).
+- No main-site page or config that redirects to the auth site with a fragment or a token, and nothing that would make the auth site redirect elsewhere (only human commits touch it, but say so if a proposal tries).
+
+*Superseded by Wave D:* "no new link to `/login` or `/signup` on public pages while sign-ups are off" (sign-ups are on, R-31: links are allowed as plain anchors from `site-origins.ts`) and "no MFA call outside `src/console/**`" (now: none anywhere).
 
 `CLAUDE.md` is deny-listed because it steers every agent. Changes to it go through a human commit. `docs/decisions.md` is deny-listed so no agent can rewrite the owner's decisions.
 
