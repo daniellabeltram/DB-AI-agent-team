@@ -1,9 +1,9 @@
 // /booking/deposit-received (R1-R10). The page can't prove a payment (no webhook in v1), so it only shows what this
 // browser stored at submit time, and never the words "Booked" or "Confirmed" (D-007).
-import { devices, expect, test, type Page } from "@playwright/test";
+import { devices, expect, type Page } from "@playwright/test";
 import { COPY } from "../../src/content/copy";
 import { POLICY } from "../../src/content/policy";
-import { addDays, expectNoAxeViolations, fillToReview, floridaToday, mockForecast, mockForms, mockStripe } from "./helpers";
+import { addDays, expectNoAxeViolations, fillToReview, floridaToday, mockForecast, mockForms, mockStripe, test } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 

@@ -186,6 +186,78 @@ export function scanBannedTokens(text, fileName, banned = BANNED_SERVER_SHARED_T
   return v;
 }
 
+/** Words that must not appear in strings in server-shared code (H-2): the way to reach process.env without naming it. */
+export const BANNED_SERVER_SHARED_STRINGS = ["process", "env", "globalThis", "constructor", "Function"];
+
+/** Static value of a string-like expression (literals, templates without live parts, `+` chains, parens, `as`), else null. */
+function staticString(n) {
+  if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return n.text;
+  if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isNonNullExpression(n) || ts.isSatisfiesExpression?.(n)) return staticString(n.expression);
+  if (ts.isNumericLiteral(n)) return n.text;
+  if (ts.isTemplateExpression(n)) {
+    let out = n.head.text;
+    for (const sp of n.templateSpans) {
+      const v = staticString(sp.expression);
+      if (v === null) return null;
+      out += v + sp.literal.text;
+    }
+    return out;
+  }
+  if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const a = staticString(n.left);
+    const b = staticString(n.right);
+    return a === null || b === null ? null : a + b;
+  }
+  return null;
+}
+
+/**
+ * H-2: `.constructor` property access (dot or element access, also with a statically built key) and string values that
+ * contain process / env / globalThis / constructor / Function as whole words. Static concatenations and templates are
+ * folded first, so "proc" + "ess" and `${"con"}structor` are caught. Comments are ignored (AST based).
+ */
+export function scanDangerousStrings(text, fileName, words = BANNED_SERVER_SHARED_STRINGS) {
+  const sf = parseTs(text, fileName);
+  const v = [];
+  const re = new RegExp(`(?<![A-Za-z0-9_$])(${words.join("|")})(?![A-Za-z0-9_$])`);
+  const inTypePosition = (n) => {
+    for (let p = n.parent; p; p = p.parent) if (ts.isLiteralTypeNode(p) || ts.isImportTypeNode(p) || ts.isTypeNode(p)) return true;
+    return false;
+  };
+  const visit = (n) => {
+    if (ts.isPropertyAccessExpression(n) && n.name.text === "constructor") {
+      v.push({ line: lineOf(sf, n), rule: "constructor-access", message: ".constructor access is banned in src/lib and src/content (it reaches Function)" });
+    } else if (ts.isElementAccessExpression(n)) {
+      const key = n.argumentExpression ? staticString(n.argumentExpression) : null;
+      if (key === "constructor") v.push({ line: lineOf(sf, n), rule: "constructor-access", message: '["constructor"] element access is banned (it reaches Function)' });
+    }
+    const isStringy = ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n) || (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken);
+    if (isStringy && !ts.isLiteralTypeNode(n.parent) && !inTypePosition(n)) {
+      const folded = staticString(n);
+      if (folded !== null) {
+        const m = re.exec(folded);
+        if (m) {
+          v.push({ line: lineOf(sf, n), rule: "dangerous-string", message: `string "${m[1]}" is banned in src/lib and src/content (static strings, templates and concatenations are folded)` });
+          return; // reported once for the whole folded expression
+        }
+        if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return;
+        // folded to something clean: children cannot add a hit that the fold missed, except through key checks above
+      } else if (ts.isTemplateExpression(n)) {
+        // live parts: check the literal pieces on their own, then keep walking the expressions
+        for (const piece of [n.head.text, ...n.templateSpans.map((s) => s.literal.text)]) {
+          const m = re.exec(piece);
+          if (m) v.push({ line: lineOf(sf, n), rule: "dangerous-string", message: `template text contains "${m[1]}", which is banned in src/lib and src/content` });
+        }
+        for (const sp of n.templateSpans) visit(sp.expression);
+        return;
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return v;
+}
+
 /**
  * Value (non-type) imports and re-exports with a relative specifier.
  * Returns [{ line, spec, kind }]. `import type`, `import { type X }` and `export type` are excluded.
@@ -253,6 +325,45 @@ export function importChainTo(readFile, starts, target) {
     }
   }
   return null;
+}
+
+/**
+ * Every repo file that runs when any of `starts` runs: the transitive closure over relative value imports, re-exports
+ * and dynamic import() (type-only imports are erased at build time, so they don't count). Returns a sorted list of
+ * repo-relative posix paths that exist (per readFile), start files included.
+ */
+export function runtimeImportClosure(readFile, starts) {
+  const candidates = (base) => [base, `${base}.ts`, `${base}.mts`, `${base}/index.ts`, base.replace(/\.(m?js)$/, ".ts")];
+  const seen = new Set();
+  const queue = [...starts];
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    const text = readFile(file);
+    if (text === null || text === undefined) continue;
+    seen.add(file);
+    const sf = parseTs(text, file);
+    const specs = valueImports(text, file).map((i) => i.spec);
+    walk(sf, (n) => {
+      if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0] && ts.isStringLiteral(n.arguments[0])) specs.push(n.arguments[0].text);
+    });
+    for (const spec of specs.filter((x) => x.startsWith("."))) {
+      const stack = [];
+      for (const part of (file.split("/").slice(0, -1).join("/") + "/" + spec).split("/")) {
+        if (part === "..") stack.pop();
+        else if (part !== "." && part !== "") stack.push(part);
+      }
+      const hit = candidates(stack.join("/")).find((c) => readFile(c) !== null && readFile(c) !== undefined);
+      if (hit) queue.push(hit);
+    }
+  }
+  return [...seen].sort();
+}
+
+/** Loads the real path policy (netlify/functions/_lib/paths.ts, which only imports node:path) so guards test the real lists. */
+export async function loadPathPolicy(pathsTsSource) {
+  const js = ts.transpileModule(pathsTsSource, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } }).outputText;
+  return import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`);
 }
 
 /** innerHTML / outerHTML / insertAdjacentHTML / document.write with anything but a literal or a sanitizer call. */

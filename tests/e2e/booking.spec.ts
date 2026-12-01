@@ -1,6 +1,6 @@
 // Booking wizard: happy path (Netlify Forms POST, then Stripe), Event variant, failure path, offline.
 // Criteria: B1-B5, BP, O, E in docs/plans/v1-acceptance-criteria.md.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   addDays,
   expectNoAxeViolations,
@@ -11,6 +11,7 @@ import {
   mockForms,
   mockStripe,
   readAllDrafts,
+  test,
 } from "./helpers";
 
 // The service worker would answer some requests before page.route sees them. It has its own tests (unit).

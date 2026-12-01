@@ -1,7 +1,7 @@
 // Home (H), privacy (V) and the global rules (G) on every public page.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { PRIVACY, PACKAGES } from "../../src/content/policy";
-import { expectNoAxeViolations, mockForecast } from "./helpers";
+import { expectNoAxeViolations, mockForecast, test } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 
@@ -222,7 +222,11 @@ test("the axe scan is live: it catches a missing label and a low-contrast line w
   await page.goto("/privacy");
   await page.evaluate(() => {
     const main = document.querySelector("main")!;
-    main.insertAdjacentHTML("beforeend", '<input type="text" id="planted-input"><p id="planted-text" style="color:#cfcfcf;background:#ffffff">faint planted text</p>');
+    // A class plus a constructed stylesheet, not a style="" attribute: the real CSP (style-src 'self') blocks inline styles.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(".planted-faint { color: #cfcfcf; background: #ffffff; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    main.insertAdjacentHTML("beforeend", '<input type="text" id="planted-input"><p id="planted-text" class="planted-faint">faint planted text</p>');
   });
   const { default: AxeBuilder } = await import("@axe-core/playwright");
   const results = await new AxeBuilder({ page } as unknown as ConstructorParameters<typeof AxeBuilder>[0]).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

@@ -1,8 +1,8 @@
 // Layout and zoom: no horizontal scroll at 320 px (also at 200% text), the real Pay bar height against
 // --pay-bar-height, focus never hidden behind the sticky bars (SC 2.4.11), touch targets (SC 2.5.8).
 // "200% text" is the browser text-size setting: the root font size doubles and every rem follows.
-import { expect, test, type Page } from "@playwright/test";
-import { addDays, expectNoAxeViolations, expectStep, fillToReview, floridaToday, known, mockForecast } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { addDays, expectNoAxeViolations, expectStep, fillToReview, floridaToday, known, mockForecast, test } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 
@@ -10,7 +10,13 @@ const DATE = addDays(floridaToday(), 30);
 type Zoom = "100% text" | "200% text";
 
 async function text200(page: Page): Promise<void> {
-  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  // Not addStyleTag: that inserts a <style> element, which the real CSP (style-src 'self') blocks. A constructed
+  // stylesheet is allowed by the CSP and is what a user's own "larger text" setting amounts to.
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("html { font-size: 200% !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
 }
 
 /** scrollWidth vs clientWidth, plus the elements that stick out (for a useful failure message). */

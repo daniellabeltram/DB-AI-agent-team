@@ -1,0 +1,50 @@
+# PROPOSED GitHub Actions workflow (owner: qa-engineer). NOT active here.
+# The owner copies it by hand to .github/workflows/test.yml (the console token has no Workflows permission, and
+# .github/** is deny-listed for console proposals).
+#
+# Why it exists (security review H-1): Netlify's build no longer runs the tests, because test code is proposal-editable
+# and the Netlify build can see secrets. This workflow runs them after every push, with no secrets, as an alarm.
+# It cannot stop a deploy (D-004: Approve commits straight to main). If it goes red, look at the commit.
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # No `secrets.*` anywhere in this file, and no `env:` with tokens. Tests mock every network call.
+    steps:
+      # TODO(owner): pin each action to its full commit SHA before enabling (look up the SHA of the release tag on the
+      # action's GitHub page, then write `uses: actions/checkout@<40-hex-sha> # v4.x.y`). Major tags are used here
+      # because full SHAs can't be verified from the QA sandbox.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # typecheck -> guard:src -> vite build -> guard:dist
+      - run: npm run build
+
+      # Vitest: unit tests and Netlify Function tests (mocked fetch and Blobs, synthetic data)
+      - run: npm test
+
+      - run: npx playwright install --with-deps chromium
+
+      # Playwright serves dist/ with `vite preview`, adds the real CSP from netlify.toml and fails on any violation
+      - run: npm run test:e2e -- --trace off

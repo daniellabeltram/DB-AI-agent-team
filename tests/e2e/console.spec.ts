@@ -1,7 +1,7 @@
 // Agent Console login (C1-C11). /api/console/* is mocked with page.route: there is no Functions runtime under
 // `vite preview`. The server-side auth matrix (401/403/lockout/CSRF) is covered by tests/functions/*.
-import { expect, test, type Page } from "@playwright/test";
-import { expectNoAxeViolations } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { expectNoAxeViolations, test } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 

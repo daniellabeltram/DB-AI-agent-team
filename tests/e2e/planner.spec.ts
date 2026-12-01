@@ -1,7 +1,7 @@
 // Planner (P1-P10) and the golden-hour card on booking step 3 (B3). /api/forecast is the real handler on a recorded fixture.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { COPY } from "../../src/content/copy";
-import { addDays, expectNoAxeViolations, floridaToday, mockForecast, type ForecastMode } from "./helpers";
+import { addDays, expectNoAxeViolations, floridaToday, mockForecast, type ForecastMode, test } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 

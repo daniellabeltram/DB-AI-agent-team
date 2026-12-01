@@ -4,19 +4,74 @@
 //  - /api/console/*                      -> in console.spec.ts
 //  - https://buy.stripe.com/**           -> mockStripe()     (navigation is intercepted; Stripe is never loaded)
 // Only synthetic people are used.
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
+import { expect, test as base, type BrowserContext, type Page, type Route } from "@playwright/test";
 
 /** page.route() or context.route(): use the context when the service worker is allowed (it makes the requests then). */
 export type Routable = Pick<Page, "route"> | Pick<BrowserContext, "route">;
 import forecastHandler from "../../netlify/functions/forecast.mts";
 import miami from "../fixtures/open-meteo-miami-beach-2026-11-30.json" with { type: "json" };
 
+/* ------------------------------ Real CSP (L-1) ------------------------------ */
+
+/** The Content-Security-Policy that netlify.toml sets for "/*". `vite preview` doesn't send it, so we add it. */
+export function netlifyCsp(): string {
+  const toml = readFileSync(new URL("../../netlify.toml", import.meta.url), "utf8");
+  const m = /^\s*Content-Security-Policy\s*=\s*"([^"\n]+)"/m.exec(toml);
+  if (!m?.[1]) throw new Error("netlify.toml has no Content-Security-Policy header: the E2E CSP check can't run");
+  return m[1];
+}
+
+const CSP_MARK = "__CSP_VIOLATION__";
+
+/**
+ * Adds the real CSP header to every same-origin document that `vite preview` serves, and records every
+ * `securitypolicyviolation` event (the page reports it through console.error with a marker). Returns the list.
+ */
+export async function enforceNetlifyCsp(context: BrowserContext): Promise<string[]> {
+  const csp = netlifyCsp();
+  const violations: string[] = [];
+  await context.addInitScript((mark: string) => {
+    document.addEventListener("securitypolicyviolation", (e) => {
+      console.error(`${mark} ${e.violatedDirective} blocked ${e.blockedURI || "inline"} at ${e.sourceFile || location.pathname}:${e.lineNumber}`);
+    });
+  }, CSP_MARK);
+  await context.route(
+    (url) => url.origin === "http://localhost:4173",
+    async (route) => {
+      const req = route.request();
+      if (req.resourceType() !== "document" || req.method() !== "GET") return route.fallback();
+      const res = await route.fetch();
+      return route.fulfill({ response: res, headers: { ...res.headers(), "content-security-policy": csp } });
+    },
+  );
+  const watch = (page: Page) => page.on("console", (m) => { if (m.text().startsWith(CSP_MARK)) violations.push(m.text()); });
+  context.pages().forEach(watch);
+  context.on("page", watch);
+  return violations;
+}
+
+/**
+ * Every spec imports `test` from here. It is Playwright's test plus an automatic fixture that serves the real CSP and
+ * fails the test when the page logs a securitypolicyviolation (inline style, inline script, blocked connect, ...).
+ */
+export const test = base.extend<{ cspGuard: void }>({
+  cspGuard: [
+    async ({ context }, use) => {
+      const violations = await enforceNetlifyCsp(context);
+      await use();
+      expect(violations, "CSP violations (netlify.toml policy applied to vite preview)").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
 /**
  * Known product bugs. A finding is declared with known("F-1 ...", fn): the test is kept, marked test.fixme (skipped,
  * so the gate stays honest and green only for what really works). Run them for real with E2E_RUN_FIXME=1.
  */
-export const known: typeof test.fixme = process.env["E2E_RUN_FIXME"] ? (test as unknown as typeof test.fixme) : test.fixme;
+export const known: typeof base.fixme = process.env["E2E_RUN_FIXME"] ? (test as unknown as typeof base.fixme) : test.fixme;
 
 export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] as const;
 

@@ -1,4 +1,5 @@
 // Router and start-up. Public pages are in this bundle so they work offline; the console is a lazy chunk.
+import "./zod-setup";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/app.css";

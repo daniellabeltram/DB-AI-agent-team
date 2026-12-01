@@ -108,6 +108,32 @@ rule("server-shared-tokens", "ruling 2a: no process/Netlify/globalThis/fetch/eva
   return { violations, checked: list.length };
 });
 
+rule("server-shared-strings", "H-2: no .constructor access and no process/env/globalThis/constructor/Function strings (templates and concatenations folded) in src/lib/** and src/content/**", () =>
+  scan([...files("src/lib", TS), ...files("src/content", TS)], L.scanDangerousStrings));
+
+// H-2: code that a function runs must not be proposal-editable. The list lives in paths.ts (Quinn); the deny list decides.
+const policy = await L.loadPathPolicy(read("netlify/functions/_lib/paths.ts"));
+rule("server-runtime-denied", "H-2: every SERVER_RUNTIME_SOURCES file, and every src/ file in the runtime import closure of netlify/functions/*.mts, is matched by WRITE_DENY (paths.ts)", () => {
+  const readOrNull = (p) => (has(p) ? read(p) : null);
+  const violations = [];
+  for (const f of policy.SERVER_RUNTIME_SOURCES) {
+    if (!has(f)) violations.push({ file: f, line: 0, message: "listed in SERVER_RUNTIME_SOURCES but does not exist" });
+    else if (!policy.isDenied(f)) violations.push({ file: f, line: 0, message: "in SERVER_RUNTIME_SOURCES but not matched by WRITE_DENY: a console proposal could change code that runs next to the secrets" });
+  }
+  const entries = files("netlify/functions", [".mts"]).filter((f) => f.split("/").length === 3);
+  const closure = L.runtimeImportClosure(readOrNull, entries).filter((f) => f.startsWith("src/"));
+  for (const f of closure) {
+    if (!policy.isDenied(f)) violations.push({ file: f, line: 0, message: "reachable from netlify/functions/*.mts at run time but not matched by WRITE_DENY (add it to WRITE_DENY in paths.ts)" });
+    if (!policy.SERVER_RUNTIME_SOURCES.includes(f) && !f.startsWith("src/console/") && f !== "src/content/payment-links.ts" && f !== "src/sw.ts") violations.push({ file: f, line: 0, message: "reachable from netlify/functions/*.mts but missing from SERVER_RUNTIME_SOURCES" });
+  }
+  return { violations, checked: closure.length + policy.SERVER_RUNTIME_SOURCES.length };
+});
+
+rule("console-loader-denied", "M-1: src/pages/console.ts (the loader that runs on /console next to the login form) is matched by WRITE_DENY", () => ({
+  violations: policy.isDenied("src/pages/console.ts") ? [] : [{ file: "src/pages/console.ts", line: 0, message: "not matched by WRITE_DENY: an approved proposal could capture the console password in the DOM" }],
+  checked: 1,
+}));
+
 /* 5 import direction ------------------------------------------------------- */
 const DENY_SRC = (p) => p.startsWith("src/console/") || p === "src/sw.ts" || p === "src/content/payment-links.ts";
 const isDenyListed = (p) => DENY_SRC(p) || p.startsWith("netlify/functions/") || p.startsWith("netlify/") || p.startsWith("tests/guards/");

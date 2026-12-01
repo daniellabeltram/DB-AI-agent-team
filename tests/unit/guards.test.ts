@@ -28,6 +28,83 @@ describe("banned tokens (ruling 2a)", () => {
   });
 });
 
+describe("H-2: constructor access and dangerous strings", () => {
+  const bad = (src: string) => G.scanDangerousStrings(src, "src/lib/x.ts");
+  it.each([
+    ["Bastian's bypass", 'const F = (() => 0).constructor; F("return this.process.env.GITHUB_TOKEN")();'],
+    [".constructor on a string", 'export const f = "".constructor.constructor;'],
+    ['["constructor"] element access', 'export const f = (() => 0)["constructor"];'],
+    ["constructor key built by concatenation", 'export const f = (() => 0)["con" + "structor"];'],
+    ["constructor key in a template", "export const f = (() => 0)[`constructor`];"],
+    ['string "process"', 'export const k = "process";'],
+    ['string "env"', "export const k = 'env';"],
+    ['string "globalThis"', 'export const k = "globalThis";'],
+    ['string "constructor"', 'export const k = "constructor";'],
+    ['string "Function"', 'export const k = "Function";'],
+    ["template literal", "export const k = `process`;"],
+    ["template literal with static span", 'export const k = `${"pro"}cess`;'],
+    ["concatenation", 'export const k = "proc" + "ess";'],
+    ["three-part concatenation", 'export const k = "g" + "lobal" + "This";'],
+    ["word inside a code string", 'export const k = "return this.process.env.X";'],
+    ["live template, banned text piece", "export const k = (x: string) => `${x}.env`;"],
+  ])("flags %s", (_n, src) => {
+    expect(count(bad(src))).toBeGreaterThan(0);
+  });
+  it("does not flag clean code, comments, longer words or types", () => {
+    const ok = [
+      "// process env constructor Function globalThis in a comment",
+      "export const a = 'environment';",
+      "export const b = 'Processing your request';",
+      "export const c = 'Functional';",
+      "export const d = { env: 1 };",
+      "export const e = `Arrive by ${'7:02 PM'}`;",
+      "export const f = 'Golden ' + 'hour';",
+      "export type T = 'process' | 'env';",
+      "export class C { constructor(readonly x: number) {} }",
+      "export const g = (o: { env: string }) => o.env;",
+    ].join("\n");
+    expect(bad(ok)).toEqual([]);
+  });
+  it("reports a folded concatenation once", () => {
+    expect(count(bad('export const k = "pro" + "cess";'))).toBe(1);
+  });
+});
+
+describe("H-2: server runtime sources must be deny-listed", () => {
+  const files: Record<string, string> = {
+    "netlify/functions/a.mts": "import { s } from '../../src/lib/score'; import type { T } from '../../src/lib/types'; export default s;",
+    "src/lib/score.ts": "import { l } from './locations'; export const s = l;",
+    "src/lib/locations.ts": "export const l = 1;",
+    "src/lib/types.ts": "export type T = 1;",
+    "src/lib/unrelated.ts": "export const u = 1;",
+  };
+  const read = (p: string) => files[p] ?? null;
+  it("follows value imports and ignores type-only ones", () => {
+    expect(G.runtimeImportClosure(read, ["netlify/functions/a.mts"])).toEqual(["netlify/functions/a.mts", "src/lib/locations.ts", "src/lib/score.ts"]);
+  });
+  it("follows dynamic import() and re-exports", () => {
+    const f: Record<string, string> = { "netlify/functions/b.mts": "export * from '../../src/lib/x'; export const y = () => import('../../src/lib/y');", "src/lib/x.ts": "export const x = 1;", "src/lib/y.ts": "export const y = 1;" };
+    expect(G.runtimeImportClosure((p) => f[p] ?? null, ["netlify/functions/b.mts"])).toContain("src/lib/y.ts");
+    expect(G.runtimeImportClosure((p) => f[p] ?? null, ["netlify/functions/b.mts"])).toContain("src/lib/x.ts");
+  });
+  it("loads the real policy and knows deny-listed paths from open ones", async () => {
+    const { readFileSync } = await import("node:fs");
+    const policy = await G.loadPathPolicy(readFileSync("netlify/functions/_lib/paths.ts", "utf8"));
+    expect(policy.isDenied("netlify/functions/forecast.mts")).toBe(true);
+    expect(policy.isDenied("src/pages/home.ts")).toBe(false);
+    expect(Array.isArray(policy.SERVER_RUNTIME_SOURCES)).toBe(true);
+  });
+  it("the real tree: every server runtime source and its src/ closure is deny-listed (fails until paths.ts lists them)", async () => {
+    const { existsSync, readdirSync, readFileSync } = await import("node:fs");
+    const policy = await G.loadPathPolicy(readFileSync("netlify/functions/_lib/paths.ts", "utf8"));
+    const rd = (p: string) => (existsSync(p) ? readFileSync(p, "utf8") : null);
+    const entries = readdirSync("netlify/functions").filter((n) => n.endsWith(".mts")).map((n) => `netlify/functions/${n}`);
+    const reach = G.runtimeImportClosure(rd, entries).filter((f) => f.startsWith("src/"));
+    expect(policy.SERVER_RUNTIME_SOURCES.filter((f) => !policy.isDenied(f))).toEqual([]);
+    expect(reach.filter((f) => !policy.isDenied(f))).toEqual([]);
+  });
+});
+
 describe("browser-only exemption for booking-ref.ts (reachability from netlify/**)", () => {
   const T = "src/lib/booking-ref.ts";
   const tree = (files: Record<string, string>) => (p: string) => files[p] ?? null;

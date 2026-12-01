@@ -17,6 +17,10 @@ export const D007: {
 export function relativeImportSpecs(text: string, fileName: string): string[];
 export function importChainTo(readFile: (p: string) => string | null | undefined, starts: string[], target: string): string[] | null;
 export function scanBannedTokens(text: string, fileName: string): Violation[];
+export const BANNED_SERVER_SHARED_STRINGS: string[];
+export function scanDangerousStrings(text: string, fileName: string, words?: string[]): Violation[];
+export function runtimeImportClosure(readFile: (p: string) => string | null | undefined, starts: string[]): string[];
+export function loadPathPolicy(pathsTsSource: string): Promise<{ SERVER_RUNTIME_SOURCES: readonly string[]; isDenied: (p: string) => boolean; WRITE_DENY: readonly RegExp[] }>;
 export function valueImports(text: string, fileName: string): { line: number; spec: string; kind: string }[];
 export function scanDangerousHtml(text: string, fileName: string): Violation[];
 export function scanInlineStyleTs(text: string, fileName: string): Violation[];
