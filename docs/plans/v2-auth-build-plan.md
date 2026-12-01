@@ -380,7 +380,7 @@ export function guardConsoleRequest(req: Request, deps: ConsoleDeps, opts: { lev
 |---|---|---|
 | Host | `<main-host>` (existing site) | `<auth-host>` (new site) |
 | Repo and branch | this repo, `main` | this repo, `main` |
-| Build | `npm run build` (as v1: guards, tests, `vite build` → `dist/`) | `npm run build:auth`: `guard:src`, `vite build` of the two entries → `dist-auth/`, `guard:dist` for `dist-auth/`. **No `npm test` and no proposal-editable script** |
+| Build | `npm run build` (as today per ADR-008 H-1: typecheck, `guard:src`, `vite build` → `dist/`, `guard:dist`; no tests in the Netlify build) | `npm run build:auth`: `guard:src`, `vite build` of the two entries → `dist-auth/`, `guard:dist` for `dist-auth/`. **No `npm test` and no proposal-editable script** |
 | Serves | `index.html`, the main bundle, `sw.js`, the manifest, static assets | `console.html`, `auth.html` and their assets only |
 | Functions | `forecast` only | every `console-*` function, `console-unlock`, `console-lock`, `agent-job-background`, `console-reaper`; `included_files` for `.claude/**` |
 | Env | V2-C4 | V2-C4 |

@@ -175,4 +175,23 @@ Proposal-editable files may not make the build read, and so publish, any file ou
 - **2026-12-01, Wave 2 ruling 1:** `build` ran all Vitest tests. **Reversed** on 2026-12-01 (H-1).
 - **2026-12-01, security fix round:** decisions 0, 1, 6, 7 and 8 rewritten or added per the orchestrator's rulings on H-1, H-2 and M-1. Status: accepted with amendments, pending the owner's final sign-off.
 - **2026-12-01, security round 2 (re-review at `b9f570d`):** H-3 added to Context; decision 0 (build row: no reads outside the repo source; console row: `public/console*`), decision 1 (`vite build` has one plugin; `guard:dist` scans everything) and decision 8 (M-2 deny and `public/` banner; M-1 residual accepted; `console.html` is the first v1.1 item) amended; **decision 9 (H-3) added**. The consequence "a fooled agent plus a missed diff line can't leak a secret" is now conditional on decision 9. Residual risks 1 and 4 rewritten; 6–8 added. Alternatives and follow-ups extended. Status unchanged: pending the owner's final sign-off.
-- **Related: ADR-009 / D-009 (planned, not built).** When v2 ships, decision 0's 'Browser, `/console`' row becomes: What's there = 'The owner's Supabase session (memory only, never broadcast) and TOTP codes'; Proposal-editable code may run there? = '**No**'; v1 control = '`console.html` loads only deny-listed code (ADR-009 Invariant A); `auth.html` likewise for `/login`, `/signup`, `/auth/*`, `/account`'. Residual risk 1 is **closed for the console** at that point; the `console_surface` banner stays for phishing on public pages. Decision 8's v1.1 item (`console.html`) becomes a v2 prerequisite. The guards gain: `console.html` and `auth.html` in the `guard:dist` expected set; a `guard:src` rule that each isolated entry's import closure ⊆ `WRITE_DENY`; the pinned Supabase host (from `src/content/supabase-config.ts`) in the outbound-host allow-list; the secret patterns `sb_secret_` and a JWT whose payload has `role` = `service_role`, in both `guard:src` and `guard:dist`. Status unchanged.
+- **Related: ADR-009 / D-009 with amendment A1 (planned, not built; rewritten in Wave D2, 2026-12-01).**
+  - **Decision 0's console row, when v2 ships:** the 'Browser, `/console`' row becomes 'Browser, the auth site (`<auth-host>`: `/console*`, `/login`, `/signup`, `/auth/*`, `/account`)'.
+    - What's there: 'The owner's Supabase session (memory only, never stored or broadcast), the console-password unlock (typed once per session) and the console password on every Approve; clients' sessions, also memory only'.
+    - Proposal-editable code may run there? '**No**'.
+    - v2 control: 'The console and the sign-in pages live on a **second Netlify site** that serves only `console.html` and `auth.html`, which load only deny-listed code and npm packages (ADR-009 Invariant A, two-site form). That site never redirects to another origin. The main site loads no Supabase code and redirects those paths to the auth site'.
+  - **Residual risk 1 is closed** for the console and the sign-in pages at that point. The `console_surface` banner stays, for a fake console-password prompt on a main-site page. Decision 8's v1.1 item (`console.html`) becomes a v2 prerequisite, on the auth site.
+  - **The gate runs per site.** The main site builds with `npm run build` (decision 1, unchanged). The auth site builds with `npm run build:auth`, which runs only deny-listed scripts: the guards and `vite build` of the two entries.
+  - **`guard:dist` runs per output, each with its own expected set:**
+    - `dist/` is the v1 set, **without** `console.html` and `auth.html`, and with no Supabase host and no `sb_publishable_`.
+    - `dist-auth/` is exactly `console.html`, `auth.html`, their hashed assets and the site's headers and redirects files; no `index.html`, `sw.js` or manifest.
+  - **`guard:src` gains:**
+    - each entry's import closure ⊆ `WRITE_DENY` ∪ npm packages;
+    - the forbidden browser-storage and broadcast APIs inside that closure;
+    - `RESTRICTED_HOSTS`: the Supabase host only in `src/content/supabase-config.ts`, `<auth-host>` only in `src/content/site-origins.ts`; nothing is added to the open outbound hosts;
+    - one CSP check per site;
+    - the secret patterns `sb_secret_` and a JWT whose payload has `role` = `service_role` or `anon`, in both guards.
+
+    The pinned list is V2-C7.
+  - **Residual risk 4 (H-1) shrinks.** Every console secret moves to the auth site (A1, R-28). After the 14-day soak the main site's build can see at most `OPEN_METEO_API_KEY`, and the auth site's build runs no proposal-editable code.
+  - Status unchanged.
