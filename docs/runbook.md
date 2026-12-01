@@ -228,4 +228,159 @@ The five Payment Link addresses are in `src/content/payment-links.ts`. The conso
 
 ## Deposits and reconciliation (payments-stripe-expert)
 
-_Placeholder: Penny (`payments-stripe-expert`) adds the deposit reconciliation section here._
+Written by Penny (`payments-stripe-expert`), 2026-12-01. Rules: [D-007](decisions.md). Stripe setup: [stripe-setup-checklist.md](stripe-setup-checklist.md). Stripe facts from docs.stripe.com (Payment Links post-payment, URL parameters, refunds), read 2026-11-30.
+
+**All of this works on a phone:** the Stripe app (or dashboard.stripe.com), Netlify in your phone's browser, and your email. The app never confirms, moves or refunds anything by itself. You do, by email and in Stripe.
+
+**Three things to remember**
+
+- A request **without** a paid deposit doesn't hold a date. A paid deposit doesn't book the date either: **you** confirm it by email. Don't tell a client "Booked" until you have.
+- Every booking has a **reference** like `PB-20261219-K7Q3`. It's in the Netlify email and on the Stripe payment. Match the two by this reference.
+- Never paste client names, emails or phone numbers into the Agent Console or any AI chat. Describe the situation instead ("an Event paid for 2 hours, the request says 3").
+
+### D1. Amounts at a glance
+
+The Netlify booking email shows money **in cents**. For example, `deposit_cents: 9000` means **$90.00**. Divide by 100.
+
+| Session | Total | Deposit (paid on Stripe) | Balance on the shoot day |
+|---|---|---|---|
+| Mini | $175.00 | $52.50 | $122.50 |
+| Portrait | $300.00 | $90.00 | $210.00 |
+| Couples | $325.00 | $97.50 | $227.50 |
+| Family | $375.00 | $112.50 | $262.50 |
+| Event, 2 hours | $400.00 | $120.00 | $280.00 |
+| Event, 3 hours | $600.00 | $180.00 | $420.00 |
+| Event, each extra hour | + $200.00 | + $60.00 | + $140.00 |
+
+Events run 2 to 8 hours. On Stripe, an Event shows as **$60.00 × the number of hours**.
+
+### D2. Check each new booking (when the emails arrive, or once a day)
+
+Each booking sends you two emails: Netlify's "Booking request PB-… (package, date)" and Stripe's successful-payment email. If the client stopped on Stripe's page, the Stripe email never comes (see D3).
+
+1. **Open the Netlify email.** Note `booking_ref`, `package`, `event_hours` (Events only), `deposit_cents` and `email`.
+2. **Open the payment in Stripe.** Go to **Payments**. Open the payment that came in around the same time with the same amount. Its details show the client reference (the same `PB-…`) and the email the client confirmed on Stripe's page. Tip: on your first test-mode payment, note where Stripe shows the reference, so you know where to look later.
+3. **Check:**
+   - **Status is Succeeded.** If it says pending or incomplete, it isn't paid yet. Don't confirm the date.
+   - **The reference matches** the email.
+   - **The amount** equals `deposit_cents` ÷ 100 (table D1).
+   - **Events only: hours paid = `event_hours`.** Stripe can't preset the hours, so the client picks them again on Stripe's page. Hours paid = amount ÷ $60 (or the quantity on the payment).
+   - The email on Stripe usually matches the booking. The client can change it on Stripe's page, so a different email with the **same reference** is fine. Reply to the address in the booking.
+4. **If an Event's hours don't match:**
+   - **Paid for fewer hours.** Example: asked for 3 hours ($180.00 deposit), paid for 2 ($120.00). The deposit is $60.00 short. The simplest fix is to add it to the balance: collect **$480.00** on the shoot day instead of the $420.00 the app showed. Say so in your confirmation email. Or agree with the client to book 2 hours instead.
+   - **Paid for more hours.** Example: asked for 2 hours, paid for 3 ($180.00). That's $60.00 extra. Ask the client what they want. They can book 3 hours (balance $420.00), or keep 2 hours and you take the $60.00 off the balance (collect **$220.00**). You can also refund the $60.00 (D8), but crediting it saves you the refund and the wait.
+5. **Wrong amount on any other session:** don't confirm. Open that Payment Link in Stripe and check its price (Part 1, section 6).
+6. **Two payments with the same reference** (the client paid twice): refund the second one in full (D8). That fixes a mistake. It isn't a deposit refund.
+7. **Everything matches:** reply to the client to **confirm the date and start time**, with the reference in the subject. Keep this email thread as the record for the booking: moves, weather calls and the balance all go here. The app keeps no record.
+
+### D3. A request with no payment
+
+The client didn't finish on Stripe's page, or the payment is still pending. The app already told them: "If you did not finish paying, your date is not held."
+
+1. Wait about a day, then check **Stripe → Payments** once more for the reference or their email.
+2. Still nothing: **the date isn't held.** You can let it go, or send one friendly email asking if they still want the date.
+3. If they want to pay now, send them the Payment Link for their session (**Stripe → Payment Links →** the link **→ copy the link**). A payment made this way has **no reference** on it, so match it by email and amount.
+4. Don't confirm the date until the payment shows **Succeeded**.
+5. Leave the submission in Netlify. It's deleted with the others after 12 months (D10), or sooner if they ask.
+
+### D4. A payment with no request
+
+This is rare. Usually the Netlify email went to your spam folder, Netlify filed the submission as spam, or the client opened a Payment Link directly (a saved or shared link, so there's no reference).
+
+1. Search your email, **including the spam folder**, for the reference (or the client's email if there's no reference).
+2. **Netlify → your site → Forms → booking:** check the spam submissions list as well as the normal one. If the request is there, handle it as in D2.
+3. Still nothing: email the client at the address on the Stripe payment. Thank them, and ask for the session type, date, location and (for an Event) the hours. **Don't confirm a date yet.**
+4. If they meant to book, use their reply as the request and continue with D2. If they paid by mistake, **refund in full** (D8). There was no request to hold a date for, so this isn't a deposit refund.
+
+### D5. The one move with 48 hours' notice
+
+**Rule (D-007):** a client can move their deposit to a new date **once**, if the request **reaches you** at least **48 hours before the session start**, counted in Florida time.
+
+1. Note **when the request reached you**: the time on their email or text, or when they called.
+2. **Count back 48 hours** from the start time you confirmed. Example: session Saturday, December 19, 2026 at 4:45 pm. The deadline is Thursday, December 17 at 4:45 pm. A request at 4:45 pm or earlier is in time. At 4:46 pm it's too late.
+3. **Check the email thread:** have they already used their one move? Weather moves (D6) don't count.
+
+| Situation | What happens |
+|---|---|
+| 48 hours or more, first move | **Move.** The deposit goes to the new date. This uses their one move |
+| Less than 48 hours (not weather) | Deposit **forfeited** |
+| A second move | Deposit **forfeited** |
+| No-show | Deposit **forfeited** |
+
+4. **Move:** agree the new date and confirm it by email: "Your deposit moves to <new date>. This uses your one move, so a later change would forfeit the deposit." Don't change anything in Stripe: the payment stays as it is, and the balance stays the same.
+5. **Forfeit:** reply kindly and quote the terms they agreed to before paying. Don't change anything in Stripe. If they want to book again later, that's a new booking with a new deposit.
+
+### D6. The free weather move (outdoor shoots only)
+
+- When **bad weather cancels an outdoor shoot**, the deposit moves to a new date **for free**. It **doesn't use** their one move and needs **no notice**, so the same day is fine.
+- **It's your call.** The planner's "Weather move available" badge and its forecast reasons are evidence you can share. They never move anything by themselves. Proposed guideline (still to confirm): a thunderstorm in the forecast, a rain chance of 60% or more, or a shoot-day score below 40 during the session.
+- **Outdoor only.** Indoor sessions don't get weather moves (that's our assumption, an open question in D-007). Check the client's indoor or outdoor answer in the questionnaire, or the location.
+- **Never an automatic refund.** Bad weather gets a move, not a refund.
+
+1. The day before (and that morning), open the planner for the session's date and location.
+2. If you call it off, email the client: "Because of the weather, your deposit moves to a new date for free. This doesn't use your one move." Then offer dates.
+3. Write "weather move" in the email thread, so you don't count it later.
+4. Don't change anything in Stripe.
+5. If the **client** wants to cancel for weather and you think the shoot can go ahead, normal rules apply (D5). The weather call is yours.
+
+### D7. When you can't take the requested date (still open)
+
+There's no calendar, so a client can pay a deposit for a date you can't do. D-007 hasn't settled what happens then. Your options:
+
+| Option | What you do | Good to know |
+|---|---|---|
+| **A (team proposal)** | Offer 2–3 other dates. If none suits, **refund in full** (D8) | Fairest to the client. Stripe keeps its fee, so it costs you that fee |
+| B | Offer other dates. If none suits, keep the deposit as a **credit** for a later date (you set the time limit) | You keep the fee. The client's money is held until they rebook, so say so clearly in writing and track it in the thread |
+| C | **Refund in full right away**, without offering dates | Simplest, but you may lose a booking you could have kept |
+
+Whatever you choose:
+
+- **Reply quickly**, so a paying client isn't left waiting.
+- Choosing another date because **you** can't take theirs **doesn't use** their one move.
+- Until you decide, we suggest **A**. Tell the team your choice, and we'll add it to the policy wording in the app.
+
+### D8. Refunds in Stripe
+
+Deposits are **non-refundable** (D-007). Refund only to fix a mistake (a double payment, extra Event hours, a payment with no request) or when you choose a refund in D7.
+
+1. **Stripe → Payments →** open the payment. **Check the reference first.**
+2. Tap **⋯ → Refund payment**.
+3. It defaults to a **full** refund. For a partial refund, type the amount (for example `60.00`).
+4. **Choose a reason.** "Other" needs a short note. Keep it brief, for example "Event hours overpaid, PB-20261219-K7Q3".
+5. Confirm, then email the client the amount and say it takes **about 5–10 business days** to show up, depending on their bank.
+
+**Good to know**
+
+- **Stripe's processing fee isn't returned to you**, on full or partial refunds.
+- Made a mistake? You can **cancel a card refund within 30 minutes** in the Dashboard.
+- You can refund a payment more than once, but **never more than the original amount** in total.
+- **If the client has opened a dispute, don't refund.** Respond to the dispute in Stripe instead, or you may pay twice.
+- A refund can fail (for example, the card was closed). The money goes back to your Stripe balance, which can take up to 30 days. Then ask the client for another way to pay them back.
+
+### D9. The balance on the shoot day (still open)
+
+**How much:** the balance in table D1, adjusted if the Event hours didn't match (D2, step 4). The app only shows the amount. It never collects it.
+
+**How the client pays is still open** (D-007, question 2). Your options:
+
+| Option | Good to know |
+|---|---|
+| **In person** (cash, your own card reader, or another method you already use) | Nothing to set up. You give your own receipt |
+| **A Stripe Payment Link for the balance**, created by you in Stripe and emailed to the client | The client pays on Stripe's page and gets Stripe's receipt. It's **not** in the app; adding it to the app would need a team change and your decision (`src/content/payment-links.ts` is human-only) |
+| **A Stripe invoice** sent from the Dashboard to the client's email | Shows each client's exact amount, including adjusted Event hours. Check Stripe's pricing page for any extra invoicing fee first |
+
+Until you decide, put **the amount and how to pay** in each confirmation email. **Never take card numbers by email, text or phone call.**
+
+### D10. Keep records for 12 months, then delete (monthly, phone is fine)
+
+The privacy notice tells clients: "We keep booking requests for 12 months, then delete them." (That's the owner default. Please confirm the wording.)
+
+**Once a month** (set a calendar reminder):
+
+1. **Netlify → your site → Forms → booking.** Open each submission **older than 12 months** and delete it. Do the same for the **questionnaire** form.
+2. **Don't delete the form itself.** That would remove every submission and break new bookings.
+3. **Your email:** delete the Netlify notification emails older than 12 months as well. They're copies of the same details.
+4. **Stripe:** leave payment records in place. They're your accounting records. Ask your accountant how long to keep them.
+5. **Too many to delete one by one?** A developer can delete them in bulk through the Netlify API. Never paste client details into a chat or an AI tool to do it.
+
+**If a client asks you to delete their details:** find their submissions by reference (or email) in **Forms → booking** and **questionnaire**, delete them and the matching notification emails, and reply to confirm. Do it promptly.
