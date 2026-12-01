@@ -400,3 +400,16 @@ The owner answered §5.4. Interpretations are in brackets; the owner can correct
 Not answered yet: the L-8 lockout purge (v1) and pulling the V2-C7 deny entries into the live path policy now (Bastian F-2).
 
 **Reopened for the redesign round (Wave D):** console sign-in with Google and without TOTP (custody, step-up, isolation), sign-ups on (SMTP, privacy, abuse limits), Free-plan limits. Every ruling not listed above stands.
+
+### 6.1 Owner answers to the Wave D questions (2026-12-01)
+
+Wave D (Jana, Bastian, Eero, Wren, Dawn) found that answers 4 and 5 together let any same-origin page mint a console-grade session (Bastian W-1, Jana §0). The owner then chose:
+
+| Question | Owner answer |
+|---|---|
+| Console and sign-in pages on their own address (option D) | **Yes, own address** (for example `console.<domain>`): a second Netlify site from the same repo |
+| What Approve asks for | **The console password** (the v1 `CONSOLE_PASSWORD_HASH`): once to unlock the console after sign-in, then again on every Approve |
+| How the owner signs in to the console | **Google only** (no email and password on the console) |
+| Client sessions live in memory only (sign in again after a reload) | **Yes, OK for now**; revisit when accounts gain a client feature |
+
+Wave D reports for the reconciliation: `/tmp/.../scratchpad/wave-d/` (session scratchpad, not in the repo).
