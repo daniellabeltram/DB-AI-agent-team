@@ -40,7 +40,7 @@ const agents = readdirSync(dir).filter((f) => f.endsWith(".md")).sort()
   .map((f) => parseAgent(readFileSync(new URL(f, dir), "utf8"), f));
 
 for (const a of agents) console.log(`${a.name.padEnd(32)} ${a.model.padEnd(18)} ${a.color.padEnd(7)} ${a.personality.slice(0, 60)}…`);
-assert.equal(agents.length, 14);
+assert.equal(agents.length, 15);
 assert.ok(agents.every((a) => a.personality.length > 20));
 assert.equal(agents.find((a) => a.name === "ui-designer-apple-liquid-glass").personality.startsWith("You are **Sable**"), true);
 assert.equal(agents.find((a) => a.name === "payments-stripe-expert").model, "claude-opus-5-5");

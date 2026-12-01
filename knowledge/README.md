@@ -17,7 +17,7 @@ cd knowledge && npm install && npm run examples
 
 `run-examples.mjs` runs every `*.mjs` with Node, every `*.py` with Python, and all `*.spec.mjs` Playwright tests (`playwright.config.mjs`: iPhone 13 and Pixel 7 profiles on Chromium, `--trace off`). The last run (2026-11-30) passed everything; see the commit message for the counts.
 
-Dependencies are pinned in `package.json`: `suncalc@1.9.0`, `@playwright/test@1.63.0` (matches the browsers installed in our cloud sessions) and `@axe-core/playwright@4.11.1`. The Python validator needs PyYAML.
+Dependencies are pinned in `package.json`: `suncalc@1.9.0`, `@playwright/test@1.63.0` (matches the browsers installed in our cloud sessions), `@axe-core/playwright@4.11.1` and `@electric-sql/pglite@0.5.16` (an in-memory Postgres in WASM, published 2026-11-09, used only by `supabase-auth-engineer/examples/02-profiles-rls.mjs`; the other two Supabase examples use plain Node and need no dependency). The Python validator needs PyYAML.
 
 ## What's where
 
@@ -37,6 +37,7 @@ Dependencies are pinned in `package.json`: `suncalc@1.9.0`, `@playwright/test@1.
 | `software-architect` | Netlify constraints, Stripe Payment Links architecture, Open-Meteo live contract | ADR-007; forecast contract check on real data; booking + deposit sequence |
 | `orchestrator` | Claude Code subagents for orchestration; routing and decisions | Plan for the deposit feature (parallel waves); routing a handoff; final report |
 | `meta-agent` | Subagent and skill formats; team conventions; orchestration facts | Annotated agent file; annotated skill file; team validator |
+| `supabase-auth-engineer` (Jana, **planned, D-009, not built**) | Supabase Auth and API keys; supabase-js auth API and what `getClaims` checks; JWT signing keys, JWKS and claims; RLS, the profiles table and role escalation; Google sign-in; PKCE, redirect URLs, email, SMTP, rate limits, MFA and sessions | Verify an access token offline (ES256, JWKS mock, 16 rejection cases); the profiles SQL in an embedded Postgres with negative controls; PKCE, exact redirects, safe `next` and the super_admin gate table |
 
 ## Findings these examples surfaced (already fed back into skills and docs)
 

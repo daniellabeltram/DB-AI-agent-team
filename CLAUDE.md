@@ -34,6 +34,7 @@ All agents are project subagents in `.claude/agents/`. Their shared knowledge is
 | `frontend-engineer` | Piper · sonnet | Vite + TypeScript pages and components |
 | `photography-domain-expert` | Dawn · sonnet | Sessions, intake, score rules, locations, price list and policy wording, client wording |
 | `payments-stripe-expert` | Penny · opus | 30% deposit with Stripe Payment Links, exact amounts, refunds, reschedule eligibility |
+| `supabase-auth-engineer` | Jana · opus | **Planned (D-009, not built):** Supabase Auth, Continue with Google, `profiles` roles under RLS, token checks in functions |
 
 ## How the team works
 
@@ -71,9 +72,9 @@ Open questions for the owner: <bullets or "none">
 |---|---|
 | `docs/README.md` | Research index (golden hour, PWA, architecture, Agent Console security, testing) |
 | `docs/decisions.md` | Owner decisions D-001… |
-| `docs/expert-roster.md` | Roster, 27 skills, who shares what |
-| `.claude/agents/` | The 14 subagents (body starts with `## Personality`, which the Agent Console shows) |
-| `.claude/skills/<name>/SKILL.md` | The 27 shared skills |
+| `docs/expert-roster.md` | Roster, 30 skills, who shares what |
+| `.claude/agents/` | The 15 subagents (body starts with `## Personality`, which the Agent Console shows) |
+| `.claude/skills/<name>/SKILL.md` | The 30 shared skills |
 | `knowledge/<agent>/` | Each agent's own knowledge: `docs/` (sourced notes from official docs) and `examples/` (worked examples; run them all with `cd knowledge && npm install && npm run examples`) |
 
 ## Git

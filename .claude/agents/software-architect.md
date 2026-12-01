@@ -15,6 +15,8 @@ skills:
   - long-running-jobs
   - web-app-security
   - privacy-pii
+  - supabase-auth
+  - supabase-rls-profiles
 ---
 
 ## Personality

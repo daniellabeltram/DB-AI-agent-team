@@ -21,7 +21,7 @@ Markdown with YAML frontmatter. Fields we use:
 | `tools` | — | Least privilege. **Only `orchestrator` gets `Agent(...)`**, so every handoff goes through it |
 | `model` | — | `opus`, `sonnet`, `haiku`, `fable`, a full ID, or `inherit` |
 | `effort` | — | `low`…`max`; use `high` for opus planners and reviewers |
-| `color` | — | One of `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan`. There are 14 agents and 8 colors, so related roles share one; the console shows it |
+| `color` | — | One of `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan`. There are 15 agents and 8 colors, so related roles share one; the console shows it |
 | `skills` | — | List skill **directory names**. Their full content is preloaded at startup (max 32). Missing skills are skipped with a debug warning, so check spelling. Skills with `disable-model-invocation: true` can't be preloaded, so never set it on team skills |
 
 Body conventions (the deployed Agent Console relies on them, see `docs/04-agent-console-and-security.md` §1):
@@ -32,6 +32,8 @@ Body conventions (the deployed Agent Console relies on them, see `docs/04-agent-
 4. Don't add a custom `personality:` frontmatter key.
 
 Claude Code picks up changes to agent files within seconds; no restart needed.
+
+The deployed console reads these files with its own strict parser (`netlify/functions/_lib/agents.ts`): every frontmatter value (`description`, `tools`) is **on one line** (a wrapped line makes the file fail and the agent vanish from the console), `skills:` is an indented `- name` list, `model` is `opus`, `sonnet` or `haiku`, an agent file is ≤ 64 KB, one SKILL.md is ≤ 64 KB, and one agent's preloaded skills together are ≤ 160 KB (later skills are skipped silently). Keep new skills short, and avoid `: ` inside a `description` (it breaks YAML).
 
 ## Skill files: `.claude/skills/<skill-name>/SKILL.md`
 

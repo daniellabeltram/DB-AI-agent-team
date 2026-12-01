@@ -44,10 +44,10 @@ if set(id_to_skill.values()) != set(skills):
 matrix = roster.split("### 2.1 Skill matrix")[1].split("### 2.2")[0]
 header = next(l for l in matrix.splitlines() if l.startswith("| # |"))
 cols = [c.strip() for c in header.strip("|").split("|")][2:]
-short = dict(zip("ORC META ARCH API PWA SEC CON SABLE WREN QA NET FE DOM PAY".split(),
+short = dict(zip("ORC META ARCH API PWA SEC CON SABLE WREN QA NET FE DOM PAY AUTH".split(),
     "orchestrator meta-agent software-architect api-integration-open-meteo mobile-pwa-expert security-expert "
     "agent-console-engineer ui-designer-apple-liquid-glass ux-designer-apple-hig qa-engineer netlify-engineer "
-    "frontend-engineer photography-domain-expert payments-stripe-expert".split()))
+    "frontend-engineer photography-domain-expert payments-stripe-expert supabase-auth-engineer".split()))
 expected = {c: set() for c in cols}
 for row in (l for l in matrix.splitlines() if l.startswith("| S")):
     cells = [c.strip() for c in row.strip("|").split("|")]

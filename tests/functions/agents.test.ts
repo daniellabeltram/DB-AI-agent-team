@@ -67,9 +67,9 @@ describe("parseAgentFile", () => {
 });
 
 describe("loadAgents on the real .claude/agents", () => {
-  it("parses all 14 team agents with an allowed model, a persona and a personality", async () => {
+  it("parses all 15 team agents with an allowed model, a persona and a personality", async () => {
     const agents = await loadAgents(AGENTS_DIR);
-    expect(agents).toHaveLength(14);
+    expect(agents).toHaveLength(15);
     const allowed = new Set(Object.values(MODEL_IDS));
     for (const a of agents) {
       expect(allowed.has(a.model), a.name).toBe(true);
@@ -130,7 +130,7 @@ describe("GET /api/console/agents", () => {
     for (const [k, v] of Object.entries(CONSOLE_RESPONSE_HEADERS)) expect(res.headers.get(k)).toBe(v);
     const body = (await res.json()) as { agents: Record<string, unknown>[] };
     expect(Object.keys(body)).toEqual(["agents", "budget"]);
-    expect(body.agents).toHaveLength(14);
+    expect(body.agents).toHaveLength(15);
     for (const a of body.agents) expect(Object.keys(a).sort()).toEqual(["model", "name", "persona", "personality"]);
     const text = JSON.stringify(body);
     expect(text).not.toContain("## Mission"); // no system prompt

@@ -42,6 +42,7 @@ Owner: `orchestrator`. Shared by `meta-agent` and `software-architect`.
 | Threats, auth, secrets, PII, allow-list review | `security-expert` |
 | Tests, a11y scans, release go/no-go | `qa-engineer` |
 | Prices, deposits, Stripe Payment Links, refunds, reschedule eligibility | `payments-stripe-expert` (policy wording with `photography-domain-expert`) |
+| Supabase Auth, login, Google sign-in, roles, RLS, token checks (planned, D-009) | `supabase-auth-engineer` (Jana). Review by `security-expert`; the console side by `agent-console-engineer`; pages by `frontend-engineer` |
 | Agent or skill files are wrong or missing | `meta-agent` |
 
 ## Definition of done

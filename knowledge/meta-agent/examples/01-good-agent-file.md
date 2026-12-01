@@ -11,7 +11,7 @@ description: Payments specialist for the 30% booking deposit with Stripe Payment
 tools: Read, Glob, Grep, Write, Edit, Bash, WebFetch   # least privilege; NO Agent tool (handoffs go via orchestrator)
 model: opus                                      # money correctness → the stronger model
 effort: high
-color: green                                     # 8 colors for 14 agents, so related roles share
+color: green                                     # 8 colors for 15 agents, so related roles share
 skills:                                          # = ★ + ● in the roster matrix
   - stripe-payment-links
   - pricing-deposit-policy

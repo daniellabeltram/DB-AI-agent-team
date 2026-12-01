@@ -10,3 +10,5 @@ Sources: https://code.claude.com/docs/en/sub-agents · https://code.claude.com/d
 6. **Never** `disable-model-invocation: true` on team skills. Use `user-invocable: false`.
 7. **Don't reuse built-in skill names** (e.g. `claude-api`, `simplify`, `run`, `init`, `code-review`).
 8. **Facts change:** when a skill and a knowledge note disagree, fix both in the same proposal, and cite the source.
+9. **Unreachable sources:** if an official page can't be fetched, say so in the note (`*Unverified: <url> not reachable from this session*`) and mark every fact taken from a secondary source (search summary, memory) as Unverified. Never invent a limit, price or API. Notes about a planned feature are labelled "Planned (D-xxx, not built)".
+10. **Console parser limits:** frontmatter values on one line; agent file ≤ 64 KB; each SKILL.md ≤ 64 KB; one agent's skills ≤ 160 KB together (`netlify/functions/_lib/agents.ts`).

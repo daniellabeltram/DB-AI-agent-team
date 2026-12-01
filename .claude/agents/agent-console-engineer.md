@@ -20,6 +20,7 @@ skills:
   - llm-agent-security
   - privacy-pii
   - testing-strategy
+  - supabase-auth
 ---
 
 ## Personality

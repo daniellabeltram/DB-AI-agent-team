@@ -15,6 +15,8 @@ skills:
   - testing-strategy
   - stripe-payment-links
   - pricing-deposit-policy
+  - supabase-auth
+  - google-oauth-signin
 ---
 
 ## Personality

@@ -19,6 +19,9 @@ skills:
   - testing-strategy
   - llm-cost-control
   - stripe-payment-links
+  - supabase-auth
+  - supabase-rls-profiles
+  - google-oauth-signin
 ---
 
 ## Personality

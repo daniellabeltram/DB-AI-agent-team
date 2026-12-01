@@ -19,6 +19,8 @@ skills:
   - mobile-performance
   - stripe-payment-links
   - pricing-deposit-policy
+  - supabase-auth
+  - supabase-rls-profiles
 ---
 
 ## Personality
