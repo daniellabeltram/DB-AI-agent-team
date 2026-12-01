@@ -1,5 +1,6 @@
 // Scheduled (hourly, 30 s limit): marks jobs whose lease expired more than 10 min ago as failed "stalled",
-// purges events and checkpoints of finished jobs older than 30 days, and deletes expired session records.
+// purges events and checkpoints of finished jobs older than 30 days, and deletes expired session records and
+// spent login-lockout records (auth/lockout/*: lock ended and 15 min failure window passed).
 // Not reachable over HTTP (scheduled functions have no path).
 import type { Config } from "@netlify/functions";
 import { defaultDeps, type ConsoleDeps } from "./_lib/blobs.ts";

@@ -5,7 +5,8 @@
 //                           the Claude tool loop, appends jobs/<id>/events/<seq>, saves a checkpoint after
 //                           every iteration, checks cancelRequested between iterations, hands off to a
 //                           continuation before 13 min, and stops at 25 iterations or 3 continuations
-//   console-reaper          marks jobs whose lease expired more than 10 min ago as failed "stalled"
+//   console-reaper          marks jobs whose lease expired more than 10 min ago as failed "stalled", and
+//                           deletes old finished jobs, expired sessions and spent login-lockout records
 //
 // Idempotency: every side effect is keyed by the job id (event seq numbers come from the job record, the
 // proposal id is derived from the job id), so a Netlify retry overwrites instead of duplicating. Jobs never
@@ -14,6 +15,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaToolResultBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { AgentDefinition } from "./agents.ts";
+import { LOCKOUT, type LockoutRecord } from "./auth.ts";
 import { keys, updateJSON, type ConsoleDeps } from "./blobs.ts";
 import { getBudgetStatus, recordUsage } from "./budget.ts";
 import {
@@ -573,16 +575,19 @@ export interface ReapResult {
   stalled: number;
   purged: number;
   sessionsDeleted: number;
+  /** `auth/lockout/*` records whose lock and failure window have both ended. */
+  lockoutsDeleted: number;
 }
 
 export const EVENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Marks jobs whose lease expired more than 10 min ago as failed "stalled", deletes events and checkpoints of
- * finished jobs older than 30 days, and removes expired session records. Stops before `deadline`.
+ * finished jobs older than 30 days, removes expired session records and expired login-lockout records.
+ * Stops before `deadline`.
  */
 export async function reap(deps: ConsoleDeps, deadline: number): Promise<ReapResult> {
-  const out: ReapResult = { scanned: 0, stalled: 0, purged: 0, sessionsDeleted: 0 };
+  const out: ReapResult = { scanned: 0, stalled: 0, purged: 0, sessionsDeleted: 0, lockoutsDeleted: 0 };
   const all = await deps.store.list("jobs/");
   const jobKeys = all.filter((k) => /^jobs\/[^/]+$/.test(k));
   for (const key of jobKeys) {
@@ -620,5 +625,25 @@ export async function reap(deps: ConsoleDeps, deadline: number): Promise<ReapRes
       }
     }
   }
+  if (deps.now() < deadline) {
+    // `list` pages through the whole prefix. A record is spent once its lock has ended AND its failure
+    // window has passed: recordLoginFailure would start a fresh count from it anyway, so deleting it changes
+    // no login outcome. A concurrent failure written between our read and delete can lose that one count
+    // (a fresh window starts at 1 and can't lock in a single write); Blobs has no conditional delete.
+    for (const key of await deps.store.list("auth/lockout/")) {
+      if (deps.now() > deadline) break;
+      const hit = await deps.store.getJSON<LockoutRecord>(key);
+      if (hit && isSpentLockout(hit.value, deps.now())) {
+        await deps.store.delete(key);
+        out.lockoutsDeleted++;
+      }
+    }
+  }
   return out;
+}
+
+/** True when a lockout record no longer affects login. A malformed record never locks, so it is spent too. */
+export function isSpentLockout(r: Partial<LockoutRecord> | null | undefined, now: number): boolean {
+  if (!r || !Number.isFinite(r.lockedUntil) || !Number.isFinite(r.firstFailureAt)) return true;
+  return r.lockedUntil! <= now && now - r.firstFailureAt! > LOCKOUT.windowMs;
 }

@@ -11,7 +11,8 @@ import {
 import type { ProposalRecord } from "../../netlify/functions/_lib/proposals";
 import { handleBackground } from "../../netlify/functions/agent-job-background.mts";
 import { handleJobs } from "../../netlify/functions/console-jobs.mts";
-import { handleReaper } from "../../netlify/functions/console-reaper.mts";
+import { handleReaper, REAPER_BUDGET_MS } from "../../netlify/functions/console-reaper.mts";
+import { ipHmac, isLockedOut, LOCKOUT, recordLoginFailure } from "../../netlify/functions/_lib/auth";
 import {
   BASE_SHA, consoleReq, fakeAgent, findAgentFor, JOB_SECRET, makeKit, memoryGitHub, scriptedClaude, signedIn, SITE, text, toolUse, turn,
   type Kit, type MemoryGitHub,
@@ -539,7 +540,7 @@ describe("console-reaper", () => {
     const log = quiet();
     const result = await handleReaper(kit.deps);
     log.mockRestore();
-    expect(result).toEqual({ scanned: 5, stalled: 2, purged: 1, sessionsDeleted: 1 });
+    expect(result).toEqual({ scanned: 5, stalled: 2, purged: 1, sessionsDeleted: 1, lockoutsDeleted: 0 });
     expect(await job(kit, stalled)).toMatchObject({ status: "failed", error: "stalled" });
     expect(await job(kit, neverStarted)).toMatchObject({ status: "failed", error: "stalled" });
     expect((await events(kit, stalled)).at(-1)!.text).toMatch(/stalled/);
@@ -556,5 +557,70 @@ describe("console-reaper", () => {
     for (let i = 0; i < 3; i++) await createJob(kit.deps, agent.name, "t");
     const r = await reap(kit.deps, kit.deps.now() - 1);
     expect(r.scanned).toBe(0);
+  });
+
+  describe("login lockout records (auth/lockout/*)", () => {
+    const lockKey = (c: string) => `auth/lockout/${c.repeat(64)}`;
+    const MIN = 60_000;
+
+    it("deletes records whose lock and failure window have both ended, keeps live ones, and counts deletions", async () => {
+      const kit = makeKit();
+      const now = kit.deps.now();
+      // Spent: locked long ago, lock over, window over.
+      await kit.store.setJSON(lockKey("a"), { failures: 10, firstFailureAt: now - 60 * MIN, lockedUntil: now - 40 * MIN });
+      // Spent: a few failures, never locked, window over.
+      await kit.store.setJSON(lockKey("b"), { failures: 3, firstFailureAt: now - 16 * MIN, lockedUntil: 0 });
+      // Malformed: can never lock (isLockedOut reads it as unlocked), so it is removed too.
+      await kit.store.setJSON(lockKey("c"), { failures: 2 });
+      // Active lock.
+      await kit.store.setJSON(lockKey("d"), { failures: 10, firstFailureAt: now - 5 * MIN, lockedUntil: now + 10 * MIN });
+      // Lock over, but the failure window is still open: the count still matters.
+      await kit.store.setJSON(lockKey("e"), { failures: 4, firstFailureAt: now - 10 * MIN, lockedUntil: 0 });
+      // Window over, but a lock (e.g. from a later failure) still runs.
+      await kit.store.setJSON(lockKey("f"), { failures: 10, firstFailureAt: now - 20 * MIN, lockedUntil: now + MIN });
+      // Exactly on the window edge: recordLoginFailure still counts it (`> windowMs` starts fresh), so keep it.
+      await kit.store.setJSON(lockKey("9"), { failures: 1, firstFailureAt: now - LOCKOUT.windowMs, lockedUntil: 0 });
+
+      const log = quiet();
+      const result = await handleReaper(kit.deps);
+      log.mockRestore();
+      expect(result).toEqual({ scanned: 0, stalled: 0, purged: 0, sessionsDeleted: 0, lockoutsDeleted: 3 });
+      expect(await kit.store.list("auth/lockout/")).toEqual([lockKey("9"), lockKey("d"), lockKey("e"), lockKey("f")]);
+    });
+
+    it("a record the reaper removed behaves exactly like the record it replaced: the next failure starts a fresh count", async () => {
+      const kit = makeKit();
+      const ip = ipHmac("203.0.113.7", kit.deps); // documentation address (RFC 5737), synthetic
+      for (let i = 0; i < LOCKOUT.maxFailures; i++) await recordLoginFailure(ip, kit.deps);
+      expect(await isLockedOut(ip, kit.deps)).toBe(true);
+      kit.advance(10 * MIN);
+      expect((await reap(kit.deps, kit.deps.now() + 25_000)).lockoutsDeleted).toBe(0);
+      expect(await isLockedOut(ip, kit.deps)).toBe(true);
+      kit.advance(6 * MIN);
+      expect((await reap(kit.deps, kit.deps.now() + 25_000)).lockoutsDeleted).toBe(1);
+      expect(await isLockedOut(ip, kit.deps)).toBe(false);
+      expect(await recordLoginFailure(ip, kit.deps)).toMatchObject({ failures: 1, lockedUntil: 0 });
+    });
+
+    it("respects the deadline: nothing is touched past it, and it stops mid-scan when time runs out", async () => {
+      const kit = makeKit();
+      const now = kit.deps.now();
+      for (const c of ["a", "b", "c"]) await kit.store.setJSON(lockKey(c), { failures: 1, firstFailureAt: now - 60 * MIN, lockedUntil: 0 });
+
+      expect((await reap(kit.deps, now - 1)).lockoutsDeleted).toBe(0);
+      expect(await kit.store.list("auth/lockout/")).toHaveLength(3);
+
+      // The first delete takes the clock past the deadline; the loop must stop before the next record.
+      const deadline = now + 25_000;
+      const store = kit.store;
+      const slowStore = { ...store, delete: async (key: string) => { await store.delete(key); kit.setNow(deadline + 1); } };
+      const r = await reap({ ...kit.deps, store: slowStore }, deadline);
+      expect(r.lockoutsDeleted).toBe(1);
+      expect(await kit.store.list("auth/lockout/")).toEqual([lockKey("b"), lockKey("c")]);
+    });
+
+    it("the scheduled handler keeps its 25 s cap inside the 30 s limit", () => {
+      expect(REAPER_BUDGET_MS).toBe(25_000);
+    });
   });
 });

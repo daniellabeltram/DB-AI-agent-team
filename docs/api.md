@@ -208,7 +208,7 @@ Key builders and record types are in `netlify/functions/_lib/blobs.ts` (`keys`),
 | Key | Value | Written by | Retention |
 |---|---|---|---|
 | `auth/sessions/<sha256(sid)>` | Session record | login; logout deletes | Reaper deletes expired ones |
-| `auth/lockout/<hmac(ip)>` | Failure counter + until (login **and** approve step-up) | login, approve | 15 min lockout |
+| `auth/lockout/<hmac(ip)>` | `{ failures, firstFailureAt, lockedUntil }` (login **and** approve step-up): 10 failures in 15 min lock that IP for 15 min | login, approve; a successful login deletes it; reaper | Deleted on a successful login, or by the hourly reaper once `lockedUntil` has passed **and** the 15 min failure window (`firstFailureAt`) has ended. So a record lasts at most about 30 min plus up to 1 h until the next reaper run. HMAC only, never the raw IP |
 | `jobs/<id>` | Job record: status, lease, `cancelRequested`, `nextSeq`, `continuations`, `iterations`, `proposalId?`, `error?` | jobs, background, reaper | 30 days after it finishes |
 | `jobs/<id>/events/<seq 000000>` | `JobEvent` | background, reaper | Same as the job |
 | `jobs/<id>/checkpoint` | `{ baseCommitSha, messages }`: the Claude messages, for resume and continuation | background | Same as the job |
@@ -249,6 +249,10 @@ JSON endpoints return `{ error: { code, message } }`, where `message` is generic
 `CONTRACT_VERSION` in `contracts.ts` follows semver. Additive optional fields bump the minor version; a rename or removal bumps the major version and needs the orchestrator. Netlify Forms field names are never renamed: add a new field and stop sending the old one.
 
 ## 9. Changelog
+
+**Retention fix (2026-12-01, login-lockout records).** No contract change for clients; `CONTRACT_VERSION` stays `"1.2.0"`.
+
+- The reaper (`_lib/jobs.ts` `reap()`) now pages through `auth/lockout/` and deletes spent records (lock ended and failure window passed, or malformed). Before this, records were only deleted on a successful login, so HMAC'd IP records stayed forever. `ReapResult` gains `lockoutsDeleted`, which is logged in the `reaper` event. The 25 s cap still applies. §4.3 retention updated.
 
 **1.2.0 (2026-12-01, security fix round: H-1, H-2, M-1, I-1).** Additive for clients. Policy changes are in ADR-008 (accepted with amendments, pending the owner's final sign-off).
 
