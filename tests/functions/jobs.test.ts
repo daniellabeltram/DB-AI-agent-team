@@ -12,7 +12,7 @@ import type { ProposalRecord } from "../../netlify/functions/_lib/proposals";
 import { handleBackground } from "../../netlify/functions/agent-job-background.mts";
 import { handleJobs } from "../../netlify/functions/console-jobs.mts";
 import { handleReaper, REAPER_BUDGET_MS } from "../../netlify/functions/console-reaper.mts";
-import { ipHmac, isLockedOut, LOCKOUT, recordLoginFailure } from "../../netlify/functions/_lib/auth";
+import { ipHmac, isLockedOut, isSpentLockout, LOCKOUT, recordLoginFailure } from "../../netlify/functions/_lib/auth";
 import {
   BASE_SHA, consoleReq, fakeAgent, findAgentFor, JOB_SECRET, makeKit, memoryGitHub, scriptedClaude, signedIn, SITE, text, toolUse, turn,
   type Kit, type MemoryGitHub,
@@ -570,8 +570,10 @@ describe("console-reaper", () => {
       await kit.store.setJSON(lockKey("a"), { failures: 10, firstFailureAt: now - 60 * MIN, lockedUntil: now - 40 * MIN });
       // Spent: a few failures, never locked, window over.
       await kit.store.setJSON(lockKey("b"), { failures: 3, firstFailureAt: now - 16 * MIN, lockedUntil: 0 });
-      // Malformed: can never lock (isLockedOut reads it as unlocked), so it is removed too.
+      // Malformed, not locked (no lockedUntil): removed to heal it.
       await kit.store.setJSON(lockKey("c"), { failures: 2 });
+      // Malformed but still locked (live lockedUntil, no firstFailureAt): isLockedOut says locked, so keep it.
+      await kit.store.setJSON(lockKey("8"), { failures: 10, lockedUntil: now + 10 * MIN });
       // Active lock.
       await kit.store.setJSON(lockKey("d"), { failures: 10, firstFailureAt: now - 5 * MIN, lockedUntil: now + 10 * MIN });
       // Lock over, but the failure window is still open: the count still matters.
@@ -585,7 +587,7 @@ describe("console-reaper", () => {
       const result = await handleReaper(kit.deps);
       log.mockRestore();
       expect(result).toEqual({ scanned: 0, stalled: 0, purged: 0, sessionsDeleted: 0, lockoutsDeleted: 3 });
-      expect(await kit.store.list("auth/lockout/")).toEqual([lockKey("9"), lockKey("d"), lockKey("e"), lockKey("f")]);
+      expect(await kit.store.list("auth/lockout/")).toEqual([lockKey("8"), lockKey("9"), lockKey("d"), lockKey("e"), lockKey("f")]);
     });
 
     it("a record the reaper removed behaves exactly like the record it replaced: the next failure starts a fresh count", async () => {
@@ -600,6 +602,40 @@ describe("console-reaper", () => {
       expect((await reap(kit.deps, kit.deps.now() + 25_000)).lockoutsDeleted).toBe(1);
       expect(await isLockedOut(ip, kit.deps)).toBe(false);
       expect(await recordLoginFailure(ip, kit.deps)).toMatchObject({ failures: 1, lockedUntil: 0 });
+    });
+
+    it("equivalence: for every record it deletes, later lock checks and failures match an empty store", async () => {
+      const W = LOCKOUT.windowMs;
+      const L = LOCKOUT.lockMs;
+      const ip = ipHmac("198.51.100.23", makeKit().deps); // RFC 5737, synthetic
+      let checked = 0;
+      for (const failures of [1, 5, 9, 10, 11]) {
+        for (const age of [W - 1, W, W + 1, 2 * W, 10 * W]) {
+          for (const lockOffset of [-L, -1, 0, 1, L]) {
+            for (const later of [0, 1, LOCKOUT.maxFailures - 1, LOCKOUT.maxFailures]) {
+              const kits = [makeKit(), makeKit()];
+              const now = kits[0]!.deps.now();
+              const rec = { failures, firstFailureAt: now - age, lockedUntil: failures >= LOCKOUT.maxFailures ? now + lockOffset : 0 };
+              if (!isSpentLockout(rec, now)) continue;
+              await kits[0]!.store.setJSON(keys.lockout(ip), rec); // spent record left in place
+              const outcomes: unknown[][] = [[], []];
+              for (const [i, k] of kits.entries()) {
+                outcomes[i]!.push(await isLockedOut(ip, k.deps));
+                for (let n = 0; n < later; n++) {
+                  k.advance(1_000);
+                  await recordLoginFailure(ip, k.deps);
+                  outcomes[i]!.push(await isLockedOut(ip, k.deps));
+                }
+                k.advance(L + 1);
+                outcomes[i]!.push(await isLockedOut(ip, k.deps));
+              }
+              expect(outcomes[0], JSON.stringify({ rec, later })).toEqual(outcomes[1]);
+              checked++;
+            }
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(50);
     });
 
     it("respects the deadline: nothing is touched past it, and it stops mid-scan when time runs out", async () => {

@@ -36,7 +36,7 @@ Source of truth: `docs/api.md` §4.3 (the C-4 key list) and the key builders in 
 | Key | Value | Written by | Retention |
 |---|---|---|---|
 | `auth/sessions/<sha256(sid)>` | Session record (never the raw session id) | login; logout deletes | Reaper deletes expired ones |
-| `auth/lockout/<hmac(ip)>` | Failure counter + until (login and approve step-up) | login, approve | 15 min lockout |
+| `auth/lockout/<hmac(ip)>` | Failure counter + until (login and approve step-up) | login, approve, reaper | Deleted on a successful login, or by the hourly reaper once the lock and the 15 min failure window have both ended (see `docs/api.md` §4.3) |
 | `jobs/<id>` | `{ jobId, agent, task, status, leaseOwner, leaseUntil, continuations, iterations, nextSeq, cancelRequested, createdAt, updatedAt, proposalId?, error? }` | jobs, background, reaper | 30 days after it finishes |
 | `jobs/<id>/events/<seq 000000>` | `JobEvent` progress line for polling | background, reaper | Same as the job |
 | `jobs/<id>/checkpoint` | `{ baseCommitSha, messages }`: the Claude messages, for resume and continuation | background | Same as the job |

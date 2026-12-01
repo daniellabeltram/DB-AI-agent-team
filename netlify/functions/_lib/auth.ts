@@ -235,6 +235,21 @@ export async function recordLoginFailure(ipKey: string, deps: ConsoleDeps): Prom
   });
 }
 
+/**
+ * True when the reaper may delete a lockout record because it no longer affects any login outcome:
+ * its lock has ended (same test as isLockedOut) AND its failure window has passed (same test as the
+ * "fresh" check in recordLoginFailure, which would restart the count from it anyway). A live lockedUntil
+ * always wins, even on a malformed record. A record without a usable firstFailureAt never starts a fresh
+ * window (it would count up forever), so once it isn't locked it is deleted to heal it.
+ */
+export function isSpentLockout(r: unknown, now: number): boolean {
+  if (!r || typeof r !== "object") return true;
+  const { lockedUntil, firstFailureAt } = r as Partial<Record<keyof LockoutRecord, unknown>>;
+  if ((lockedUntil as number) > now) return false;
+  if (typeof firstFailureAt !== "number" || !Number.isFinite(firstFailureAt)) return true;
+  return now - firstFailureAt > LOCKOUT.windowMs;
+}
+
 export async function clearLoginFailures(ipKey: string, deps: ConsoleDeps): Promise<void> {
   await deps.store.delete(keys.lockout(ipKey));
 }

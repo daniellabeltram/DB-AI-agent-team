@@ -15,7 +15,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaToolResultBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { AgentDefinition } from "./agents.ts";
-import { LOCKOUT, type LockoutRecord } from "./auth.ts";
+import { isSpentLockout, type LockoutRecord } from "./auth.ts";
 import { keys, updateJSON, type ConsoleDeps } from "./blobs.ts";
 import { getBudgetStatus, recordUsage } from "./budget.ts";
 import {
@@ -626,10 +626,10 @@ export async function reap(deps: ConsoleDeps, deadline: number): Promise<ReapRes
     }
   }
   if (deps.now() < deadline) {
-    // `list` pages through the whole prefix. A record is spent once its lock has ended AND its failure
-    // window has passed: recordLoginFailure would start a fresh count from it anyway, so deleting it changes
-    // no login outcome. A concurrent failure written between our read and delete can lose that one count
-    // (a fresh window starts at 1 and can't lock in a single write); Blobs has no conditional delete.
+    // `list` pages through the whole prefix. A spent record (see isSpentLockout in auth.ts) changes no login
+    // outcome, so deleting it is safe. Blobs has no conditional delete, so this loses only failures written
+    // between our read and delete; an active lock would need 10 of them in that gap, which the per-IP rate
+    // limit (login 5/min, approve step-up 20/min) rules out.
     for (const key of await deps.store.list("auth/lockout/")) {
       if (deps.now() > deadline) break;
       const hit = await deps.store.getJSON<LockoutRecord>(key);
@@ -640,10 +640,4 @@ export async function reap(deps: ConsoleDeps, deadline: number): Promise<ReapRes
     }
   }
   return out;
-}
-
-/** True when a lockout record no longer affects login. A malformed record never locks, so it is spent too. */
-export function isSpentLockout(r: Partial<LockoutRecord> | null | undefined, now: number): boolean {
-  if (!r || !Number.isFinite(r.lockedUntil) || !Number.isFinite(r.firstFailureAt)) return true;
-  return r.lockedUntil! <= now && now - r.firstFailureAt! > LOCKOUT.windowMs;
 }
