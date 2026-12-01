@@ -68,7 +68,7 @@ mini 17500/5250/12250 · portrait 30000/9000/21000 · couples 32500/9750/22750 �
 
 `POST login` · `POST logout` · `GET agents` · `POST chat` (stream ≤ 60 s) · `POST jobs` (202 + id) · `GET jobs/:id` · `POST jobs/:id/cancel` · `GET proposals/:id` · `POST proposals/:id/approve` (CSRF + step-up password) · `POST proposals/:id/reject`. Background: `agent-job-background` (invoked with `JOB_INVOKE_SECRET`). Scheduled: `console-reaper`.
 
-Blobs store `console` (site-wide, `consistency: "strong"`): `auth/sessions/<sha256(sid)>`, `auth/lockout/<hmac(ip)>`, `jobs/<id>`, `jobs/<id>/events/<seq>`, `proposals/<id>`, `audit/<iso-ts>-<id>`, `budget/<yyyy-mm-dd>`.
+Blobs store `console` (site-wide, `consistency: "strong"`): `auth/sessions/<sha256(sid)>`, `auth/lockout/<hmac(ip)>`, `jobs/<id>`, `jobs/<id>/events/<seq>`, `proposals/<id>`, `audit/<iso-ts>-<id>`, `budget/<yyyy-mm-dd>`, plus (added in Wave 2) `jobs/<id>/checkpoint` and `ratelimit/<name>`. `docs/api.md` §4.3 is the authoritative key list.
 
 ### C-5 Locations (presets only in v1; all flagged "verify before launch")
 
@@ -80,7 +80,7 @@ Blobs store `console` (site-wide, `consistency: "strong"`): `auth/sessions/<sha2
 
 ### C-7 npm scripts (Wave 0 writes them; `qa-engineer` fills the guards)
 
-`typecheck` · `test:unit` · `guard:src` (`node tests/guards/source-guards.mjs`) · `guard:dist` (`node tests/guards/dist-guards.mjs`) · `build` = typecheck → test:unit → guard:src → `vite build` → guard:dist · `test` = unit + function tests · `test:e2e` = Playwright (`--trace off`; projects iPhone 13 with `browserName: 'chromium'` and Pixel 7; browsers at `/opt/pw-browsers`).
+`typecheck` · `test:unit` · `guard:src` (`node tests/guards/source-guards.mjs`) · `guard:dist` (`node tests/guards/dist-guards.mjs`) · `build` = typecheck → guard:src → `vite build` → guard:dist (**amended 2026-12-01, security H-1:** no tests run in the Netlify build; see ADR-008) · `test` = unit + function tests · `test:e2e` = Playwright (`--trace off`; projects iPhone 13 with `browserName: 'chromium'` and Pixel 7; browsers at `/opt/pw-browsers`).
 
 ### Owner defaults for open questions (use these; they're listed in the final report)
 

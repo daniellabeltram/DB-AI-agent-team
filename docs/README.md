@@ -6,6 +6,10 @@ These docs are the shared brief for the team of expert agents we build next (`.c
 
 Researched on **2026-11-30** from the official docs listed in each file.
 
+## Status (2026-12-01)
+
+**v1 is built** on branch `claude/keen-mayer-0yzqh8` (not yet merged to `main`): the booking wizard with the Stripe deposit, the golden-hour planner, the questionnaire, deposit-received, privacy, offline drafts and install, and the Agent Console. Gate: build green with source guards 22/22 and dist guards 11/11, 1011 unit and function tests, 252/252 end-to-end tests on iPhone 13 and Pixel 7 under the real CSP, axe 0 violations. The owner's pre-launch list is in the [release report](release-report-v1.md) §6 and the [runbook](runbook.md).
+
 ## Index
 
 | # | File | Covers | Main readers |
@@ -17,6 +21,10 @@ Researched on **2026-11-30** from the official docs listed in each file.
 | 05 | [Testing and accessibility](05-testing-and-accessibility.md) | Test pyramid, must-have tests, WCAG 2.2 AA checklist, manual device script, CI outline | QA, accessibility agent |
 | — | [Agent brains](agent-brains.md) | Each agent's name, model (opus/sonnet/haiku) and why, personality, and knowledge folder | Everyone |
 | — | [Agent knowledge](../knowledge/README.md) | Per-agent sourced notes and runnable worked examples (25/25 passing) | Every agent |
+| — | [v1 build plan](plans/v1-build-plan.md) · [acceptance criteria](plans/v1-acceptance-criteria.md) · [Wave 2 brief](plans/v1-wave2-brief.md) | How v1 was built: waves, contracts, file ownership, rulings | Orchestrator, everyone |
+| — | [API contract](api.md) · [ADR-007](adr/007-stripe-payment-links.md) · [ADR-008](adr/008-build-as-gate.md) | `/api/*` contract 1.2.0; Stripe Payment Links; what may run during the build | Everyone |
+| — | [Release report](release-report-v1.md) · [Security review](security-review-v1.md) | v1 QA verdict (GO for the code) and security verdict | Owner |
+| — | [Runbook](runbook.md) · [Stripe setup checklist](stripe-setup-checklist.md) · [Proposed CI](ci/test.yml) | Incidents, secret rotation, rollback, deposit reconciliation; Stripe setup; secrets-free CI to copy into `.github/workflows/` | Owner |
 | — | [Decision log](decisions.md) | **Owner decisions (D-001…). Wins over any other file** | Everyone |
 | — | [Expert roster](expert-roster.md) | The 14 agents (11 required + frontend engineer, photography domain expert and payments expert), one-line jobs, 27 skills and which agents share each | Everyone, meta-agent |
 
