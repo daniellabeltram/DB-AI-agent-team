@@ -56,13 +56,14 @@ Read the deploy log → reproduce with `npm ci && npm run build` → check the N
 
 ## Planned v2: Supabase Auth on Netlify (D-009, not built)
 
-The v1 rules above stay in force until the cutover commit (Q18). Full detail: `docs/03-architecture-netlify.md` §2, §5 and §6, and `knowledge/netlify-engineer/docs/supabase-auth-netlify-side.md`.
+Planned (D-009, not built). The v1 rules above stay in force until the single cutover commit (R-15; V2 build plan §7). Full detail: `docs/03-architecture-netlify.md` §2, §5 and §6, and `knowledge/netlify-engineer/docs/supabase-auth-netlify-side.md`. Rulings: `docs/plans/supabase-auth-plan.md` §5 (R-1, R-9, R-13, R-15); pinned contracts V2-C4 and V2-C6 in `docs/plans/v2-auth-build-plan.md` §3.
 
-- **New Functions env vars (names only, scope Functions, not secret):** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`. Eero may replace them with an import from the deny-listed `src/content/supabase-config.ts` (Q17). Don't tick the secret flag on them.
-- **Never in Netlify:** `sb_secret_…` or the legacy `service_role` key, in any scope.
-- **Retire at cutover:** `CONSOLE_PASSWORD_HASH`. `SESSION_SECRET` only when its three derived keys (cookie, CSRF, IP lockout) are all gone. Delete variables only in or after the cutover deploy.
-- **CSP:** add only `https://<project-ref>.supabase.co` to `connect-src`. No Google host: sign-in is a top-level navigation.
-- **Rewrites (no `force`):** `/login`, `/signup`, `/account*`, `/auth/*` → `/index.html`, status 200.
-- **Headers for `/auth/*`:** `no-store`, `noindex`, `Referrer-Policy: no-referrer` (Bastian to confirm).
-- **Supabase dashboard (owner, not Netlify):** Site URL = production; redirect URLs = exact `/auth/callback`, `/auth/reset-password`, `/auth/confirm`; no preview or branch origins.
-- **Unverified this session:** Supabase and Netlify docs could not be reached. Confirm the Supabase endpoints, JWKS path and secret-scan behaviour against the official docs before the build.
+- **No new env vars (R-1, V2-C4).** The project URL and the **publishable** key live in the deny-listed `src/content/supabase-config.ts`, not in Netlify. Banned names in any scope (`src/`, `netlify/`, `.env.example`, `netlify.toml`): `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, `VITE_SUPABASE_*`. Never a `sb_secret_…` key or the legacy `service_role` key, in any scope.
+- **Retire after the 14-day soak (R-15).** `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` stay set during the soak, so an Instant rollback still gives a working v1 console. Delete them in the post-soak cleanup. Under fallback (b) they stay. `JOB_INVOKE_SECRET` stays.
+- **CSP (R-13, V2-C6): one site-wide policy, no per-path CSP.** Add only the exact host: `connect-src 'self' https://<project-ref>.supabase.co`. No `*.supabase.co` and no Google host. Google sign-in is a top-level navigation on `auth.html`.
+- **Rewrites (V2-C6, no `force`, status 200):** `/console*` → `/console.html`; `/login`, `/signup`, `/account*`, `/auth/*` → `/auth.html`.
+- **Headers (V2-C6)** on `/console`, `/console/*`, `/login`, `/signup`, `/account*`, `/auth/*`: `Cache-Control: no-store`, `X-Robots-Tag: noindex`, `Cross-Origin-Opener-Policy: same-origin`, `Referrer-Policy: no-referrer`. Whether these win over the site-wide `/*` `Referrer-Policy` is **unverified** (docs.netlify.com was unreachable on 2026-12-01). Run `curl -I` on each path after the first deploy. If the `/*` value wins, stop and escalate to `security-expert`; don't patch it silently.
+- **Supabase dashboard (owner, not Netlify; R-9):** Site URL = `https://<production-domain>/auth/callback`. Redirect allow-list = exactly `/auth/callback`, `/auth/confirm` and `/auth/reset-password` on the production domain. No wildcards. `localhost` only in a separate dev project. No preview or branch origins (D-004).
+- **Service worker (`src/sw.ts`, human-reviewed; V2-C6):** network-only for `/console*`, `/auth/*`, `/login`, `/signup` and `/account*`. Bypass any same-origin GET carrying `code`, `token_hash`, `access_token`, `refresh_token`, `error`, `error_code` or `error_description`.
+- **Free plan (D-005):** no Netlify feature changes. Supabase bills separately: Free projects pause after 7 days of low activity (plan §5.1), which locks the owner out of the console until the project is resumed.
+- **Still to check before the build (unverified this session):** the Supabase endpoint paths (JWKS, `/auth/v1/user`, the `profiles` REST path); whether a rewrite keeps the callback's query string (`code`, `token_hash`); whether Netlify serves `/console` and `/login` from the `.html` files directly, and whether the header rules still match there.

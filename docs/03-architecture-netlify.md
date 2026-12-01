@@ -58,21 +58,25 @@ Other facts that matter:
                                                         → new build & deploy
 ```
 
-**Planned (D-009, not built): Supabase Auth arrows.** The v1 diagram above stays the live design until v2 ships. Its cutover is one human commit (Q18). The network calls it adds:
+**Planned (D-009, not built): Supabase Auth arrows.** The v1 diagram above stays the live design until the cutover commit (R-15, Q18). Two isolated entry pages replace the v1 `/console` login (R-3, V2-C5): `console.html` for `/console*` (email, password and TOTP; session in memory only) and `auth.html` for `/login`, `/signup`, `/auth/*` and `/account*` (PKCE; Google sign-in). The network calls the v2 design adds:
 
 ```
-PLANNED v2 (D-009, not built): browser and functions talk to Supabase, nothing else
-Browser ──fetch (connect-src)──▶ https://<project-ref>.supabase.co/auth/v1
-        sign-up, sign-in, token refresh, password reset, sign-out
-Browser ──top-level redirect──▶ Supabase /auth/v1/authorize ──▶ Google sign-in ──▶ Supabase callback ──▶ /auth/callback
-        (a navigation, not a fetch: the CSP needs no Google entry; see §6)
-Functions ──GET──▶ https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
-        verify the access token signature (cached); no secret key is used
-Functions ──GET──▶ https://<project-ref>.supabase.co/rest/v1/profiles?id=eq.<sub>&select=role
-        read the caller's own role, sent with the caller's token and the publishable key (RLS applies)
+PLANNED v2 (D-009, not built): the browser and the functions talk to Supabase, and to nothing else
+auth.html    ──fetch (connect-src)──▶ https://<project-ref>.supabase.co/auth/v1
+             sign-up, sign-in, token refresh, password reset, sign-out (PKCE, sessionStorage)
+auth.html    ──top-level redirect──▶ Supabase /auth/v1/authorize ──▶ Google ──▶ Supabase callback ──▶ /auth/callback
+             (a navigation, not a fetch: no Google entry in the CSP; see §6)
+console.html ──fetch (connect-src)──▶ https://<project-ref>.supabase.co/auth/v1
+             email, password and TOTP only (no Google); memory session; Bearer on each /api/console/* call
+Functions    ──GET──▶ https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
+             verify the access token locally with jose (ES256); JWKS cached ≤ 10 min (R-2)
+Functions    ──GET──▶ https://<project-ref>.supabase.co/auth/v1/user          (every POST route only)
+             the session is still live (V2-C1 step 4)
+Functions    ──GET──▶ https://<project-ref>.supabase.co/rest/v1/profiles?select=role&id=eq.<sub>
+             the caller's role, on every request, with the caller's own token and the publishable key (RLS applies; R-11)
 ```
 
-Every `/api/console/*` function does the JWKS and role check on every request. `/api/forecast`, Netlify Forms and `agent-job-background` (which uses `JOB_INVOKE_SECRET`, Q14) don't read the user's token. Sources for the Supabase side: the plan's §2 Q2, Q3 and Q14 leans. **Unverified this session:** `supabase.com` could not be reached, so these endpoints and the JWKS path must be confirmed against the Supabase docs before the build.
+Every `/api/console/*` request runs the guard (V2-C1): the local JWKS check and the role read on every request, plus `/auth/v1/user` on every POST. `/api/forecast` and Netlify Forms are public and don't read the user's token. `agent-job-background` keeps `JOB_INVOKE_SECRET` and makes no Supabase calls (R-15, V2-C1). **Unverified this session:** `docs.netlify.com` and `supabase.com` were not reachable, so the Supabase paths above come from the plan (§2 Q2, §5.1) and need a check against the official docs before the build.
 
 ### Frontend stack
 
@@ -189,23 +193,22 @@ From the Netlify docs:
 
 ### Planned v2 variables (D-009, not built)
 
-| Variable | Scope | Secret | Purpose and rule |
-|---|---|---|---|
-| `SUPABASE_URL` | Functions | **No** | `https://<project-ref>.supabase.co`. Used for the JWKS and `profiles` REST calls. Not secret, so keep it non-secret (see the note below). Q17 (Eero): it may instead be imported from the deny-listed `src/content/supabase-config.ts`, which removes the env var entirely |
-| `SUPABASE_PUBLISHABLE_KEY` | Functions | **No** | `sb_publishable_…`. Designed to be public (it is in the browser bundle too). Used only with the caller's own token, so RLS applies. Q17 as above |
+**No new environment variables (R-1, V2-C4).** The Supabase project URL and the **publishable** key live in one deny-listed file, `src/content/supabase-config.ts` (constants only, no imports). The browser auth code and the server auth module both import it, so the host is pinned in one reviewed place, the same way `payment-links.ts` works. The key isn't secret, so an env var would only add a second copy that has to match.
 
-**Retired at cutover (after v2 passes QA and security, Q18; not before):**
+**Banned names, in any scope** (checked in `src/`, `netlify/`, `.env.example` and `netlify.toml`; V2-C4): `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET` and `VITE_SUPABASE_*`. Never a `sb_secret_…` key and never the legacy `service_role` key, in Netlify or anywhere else. D-009 gives the app only the URL and the publishable key, so functions act as the signed-in user through RLS. Admin work (roles, deleting users) happens only in the Supabase dashboard.
+
+**Retired after the 14-day soak (R-15, V2-C4), not at cutover:**
 
 | Variable | Retire when | Why |
 |---|---|---|
-| `CONSOLE_PASSWORD_HASH` | At cutover | Replaced by Supabase sign-in. The step-up on Approve moves to TOTP (Q5 lean), with the password hash kept only if the fallback (b) is chosen |
-| `SESSION_SECRET` | Only once **all three** keys it derives are gone | v1 derives `k_cookie` (session cookie), `k_csrf` (CSRF) and `k_ip` (login lockout) from it (`netlify/functions/_lib/auth.ts`). The cookie and CSRF go with the Bearer-token design (Q1, Q6). `k_ip` goes only if the Approve lockout is dropped. Bastian confirms |
+| `CONSOLE_PASSWORD_HASH` | In the post-soak cleanup, 14 days after cutover | Replaced by Supabase sign-in. Kept only under fallback (b) |
+| `SESSION_SECRET` | In the post-soak cleanup, 14 days after cutover | Under the chosen design nothing derives keys from it: the cookie, CSRF and session records go with the Bearer design (R-8). Kept under fallback (b) |
 
-**Never in Netlify:** no `sb_secret_…` key and no legacy `service_role` key, in any scope. D-009 gives the app only the URL and the publishable key, so functions act as the signed-in user through RLS. Admin work (roles, deleting users) happens only in the Supabase dashboard. The env var names above don't carry the `VITE_` prefix; if the browser needs the URL and key, they come from the committed config (Q17 lean b), not from Netlify build variables.
+Both stay set during the soak, so an Instant rollback to v1 still has a working console. `JOB_INVOKE_SECRET` stays.
 
-**Secret flag note.** Don't tick *Contains secret values* on the two Supabase variables. The publishable key is designed to be public, and it also appears in `dist/` through the committed browser config. Netlify's secret scanning looks for marked secret values in build output, so a marked publishable key could fail a build. This is our reading of the secrets-controller docs and is **unverified this session** (`docs.netlify.com` could not be reached). Confirm it on the first build after the change.
+**Publishable key in the bundle.** The publishable key is public by design and appears in `dist/` through the committed browser config. It is not a leak, so the `dist/` grep checks only secret shapes (`sb_secret_`, `sk-ant-`, `github_pat_`, `ghp_`). Don't mark it as a secret, and don't put it in a Netlify variable.
 
-**Order of changes (values apply only at deploy time).** Add the new variables before the deploy that needs them. Delete the retired ones only in the cutover deploy or after it, because a rollback to a v1 deploy still needs `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET`. Keep them until v2 has been stable for an agreed period.
+**Order of changes (values apply only at deploy time).** The v2 build adds no variables, so nothing needs setting before the cutover deploy. The two retired variables are deleted only after the soak, never earlier, because a rollback needs them.
 
 **Frontend rule:** Vite exposes any variable prefixed `VITE_` to the browser bundle. **Never** prefix a secret with `VITE_`. Add a CI check that greps `dist/` for `sk-ant-` and `github_pat_`.
 
@@ -249,51 +252,75 @@ From the Netlify docs:
 
 ### Planned v2 Netlify config (D-009, not built)
 
-Applies only at the cutover commit (Q18). `netlify.toml` is deny-listed, so a human commits it with `security-expert` review. Nothing here is live.
+Applies only in the one cutover commit (R-15, no dual mode). `netlify.toml` is deny-listed, so a human commits it with `security-expert` review. Nothing here is live.
 
-- **CSP (Q7).** The only change to the current `/*` policy is adding the exact Supabase host to `connect-src`:
+- **CSP (R-13, V2-C6): one site-wide policy.** The only change to the current `/*` policy is adding the exact Supabase host to `connect-src`:
 
   `default-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'`
 
   - The exact host, never `*.supabase.co`. The guards pin the same host (Q7, Bastian/Eero).
   - **No Google host.** Google sign-in is a **top-level navigation** (Supabase `/authorize` redirects to Google, then back to Supabase and to `/auth/callback`). `connect-src` covers only fetch, XHR, WebSocket and EventSource, and `form-action` covers only form submissions. We use `fetch` and no form posts. `img-src` stays unchanged because we don't show Google avatars (PII minimisation, Q13). *Our analysis, not a quoted doc; check it against the CSP Level 3 spec (https://www.w3.org/TR/CSP3/) when reachable.*
   - No `style-src` change: no inline styles (the `web-app-security` rule).
-- **SPA rewrites (Q8), no `force`:** `/login`, `/signup`, `/account*` and `/auth/*` → `/index.html`, status 200. Real files still win, and `/api/*` is never matched.
+- **SPA rewrites (V2-C6, no `force`, status 200):** `/console*` → `/console.html`; `/login`, `/signup`, `/account*` and `/auth/*` → `/auth.html`. Real files still win, and `/api/*` is never matched. The `/console*` rule replaces the v1 rewrite to `/index.html` in the same cutover commit (Q1 is resolved by R-3).
 
   ```toml
   [[redirects]]
+    from = "/console*"
+    to = "/console.html"
+    status = 200
+  [[redirects]]
     from = "/login"
-    to = "/index.html"
+    to = "/auth.html"
     status = 200
   [[redirects]]
     from = "/signup"
-    to = "/index.html"
+    to = "/auth.html"
     status = 200
   [[redirects]]
     from = "/account*"
-    to = "/index.html"
+    to = "/auth.html"
     status = 200
   [[redirects]]
     from = "/auth/*"
-    to = "/index.html"
+    to = "/auth.html"
     status = 200
   ```
 
-- **Headers for `/auth/*`** (Q8, Bastian to confirm): `Cache-Control = "no-store"`, `X-Robots-Tag = "noindex"`, and **`Referrer-Policy = "no-referrer"`**. The callback URL carries `code` or `token_hash` in its query string, so the referrer should not carry it anywhere. The same `no-store` and `noindex` pair is proposed for `/login`, `/signup` and `/account*`. Netlify combines matching header blocks, and whether a later block overrides an earlier header of the same name is **unverified this session**. Check with `curl -I` on the first deploy.
-- **Functions set their own headers.** Custom headers don't reach function responses (see `knowledge/netlify-engineer/docs/headers.md`). Each `/api/console/*` function sets `Cache-Control: no-store` and `Referrer-Policy` on its own responses.
-- **Service worker (Kit, human-reviewed `src/sw.ts`):** `/auth/*` URLs that carry `code` or `token_hash` are never cached, and cross-origin Supabase calls are never intercepted (Q16). This doesn't change `/sw.js`'s `no-cache`.
-- **Console route (Q1, open):** if the console moves to its own `console.html` page (Q1 lean B), the `/console*` rewrite and the `/console` and `/console/*` headers need to be revisited in the same commit.
+- **Headers (V2-C6, R-13)** on `/console`, `/console/*`, `/login`, `/signup`, `/account*` and `/auth/*`, one `[[headers]]` block per path, all with the same four values:
 
-**Supabase URL configuration (owner, in the Supabase dashboard; not in Netlify).** Use the Netlify production URL, or the custom domain once it's set up.
+  | Header | Value | Why |
+  |---|---|---|
+  | `Cache-Control` | `no-store` | No cached copy of a page that handles a session or a code |
+  | `X-Robots-Tag` | `noindex` | Console and auth pages stay out of search |
+  | `Cross-Origin-Opener-Policy` | `same-origin` | Second line of defence after the `window.opener` refusal (R-3) |
+  | `Referrer-Policy` | `no-referrer` | The callback URL carries `code` or `token_hash`, which must not leak in a `Referer` |
+
+  ```toml
+  [[headers]]
+    for = "/auth/*"
+    [headers.values]
+      Cache-Control = "no-store"
+      X-Robots-Tag = "noindex"
+      Cross-Origin-Opener-Policy = "same-origin"
+      Referrer-Policy = "no-referrer"
+  ```
+
+  **Unverified, and a gate before cutover.** The site-wide `/*` block sets `Referrer-Policy: strict-origin-when-cross-origin`. Whether a more specific block overrides an earlier header with the same name is not confirmed (`docs.netlify.com` was unreachable on 2026-12-01). Run `curl -I` on all six paths after the first deploy. If the `/*` value wins, stop: the fix is a site-wide policy change, which needs a `security-expert` decision (Bastian), not a silent edit.
+- **Functions set their own headers.** Custom headers don't reach function responses (see `knowledge/netlify-engineer/docs/headers.md`). Every `/api/console/*` response stays `Cache-Control: no-store` and `X-Robots-Tag: noindex` (V2-C1), set by the function itself.
+- **Service worker (`src/sw.ts`, human-reviewed; V2-C6, R-15):** network-only for `/console*`, `/auth/*`, `/login`, `/signup` and `/account*`. Bypass any same-origin GET that carries `code`, `token_hash`, `access_token`, `refresh_token`, `error`, `error_code` or `error_description`. Never precache `console.html` or `auth.html`. Cross-origin Supabase calls are already bypassed. `/sw.js` keeps `Cache-Control: no-cache`.
+- **Console route (R-3, resolved):** `console.html` replaces the v1 `/console*` → `/index.html` rewrite in the cutover commit. Its isolation (Invariant A) is checked by `guard:src` and tested end to end (V2-C7).
+- **Deploy-day checks (unverified, run on the first deploy):** `curl -I` on each header path; a request to `/auth/callback?code=test` to confirm the rewrite passes the query string to `auth.html`; and that `/console` and `/login` (no trailing segment) get the same headers as the rewritten target.
+
+**Supabase URL configuration (owner, in the Supabase dashboard; not in Netlify; R-9, V2-C5).**
 
 | Setting | Value | Note |
 |---|---|---|
-| Site URL | `https://<production-domain>` | Used as the default redirect in auth emails. Wrong here sends confirm and reset links to the wrong place |
-| Additional redirect URLs | `https://<production-domain>/auth/callback`, `https://<production-domain>/auth/reset-password`, `https://<production-domain>/auth/confirm` | Exact paths, no wildcards in production (Q8) |
-| Local development | `http://localhost:<port>/auth/callback` only if the owner decides to allow it | Owner decision (Q8). Don't add `localhost` to production silently |
-| Deploy Previews and branch deploys | **Not added** | D-004 has no preview step for Approve, so we add no preview origins. If Netlify builds previews for pull requests, sign-in won't work there. Test sign-in on production only. Owner confirms whether previews stay on |
+| Site URL | `https://<production-domain>/auth/callback` | Used as the default redirect in auth emails (R-9). It is a page on the deny-listed `auth.html`, never `/` |
+| Redirect allow-list | Exactly `https://<production-domain>/auth/callback`, `https://<production-domain>/auth/confirm` and `https://<production-domain>/auth/reset-password` | No wildcards. The Auth server accepts any path on the Site URL's host, so the list must stay exact (R-9) |
+| Local development | `localhost` only in a **separate dev Supabase project**, never added to the production project | Owner decision (R-9) |
+| Deploy Previews and branch deploys | **None** on the allow-list | D-004 has no preview step, and R-9 adds no preview URLs. Sign-in works on production only |
 
-**Free-plan impact (D-005).** No new Netlify feature, and nothing that needs a paid plan. Each `/api/console/*` call adds an outbound JWKS lookup (cached) and, for the role, one REST read to Supabase. Function run time grows by about one network round trip per request. That is not measured, so check credit usage after cutover. The v2 browser bundle adds the Supabase client library, which uses bandwidth and is part of the app shell that the service worker precaches. Measure the bundle size before and after. Supabase has its own plan and bill (owner question, plan §4 Q2).
+**Free-plan impact (D-005).** No new Netlify feature, and nothing that needs a paid plan. Each `/api/console/*` request adds a cached JWKS lookup, a `/auth/v1/user` call on POST routes and one role read from Supabase. Function run time grows by about one network round trip per call. That is not measured, so check credit usage after cutover. The browser bundle grows by the Supabase client, which the service worker precaches; measure it before and after. **Supabase bills separately:** Free projects pause after 7 days of low activity, which locks the owner out of the console until the project is resumed. Paid plans never pause (plan §5.1). The tier is an owner decision (plan §5.4 Q2).
 
 ## 7. Deploy flow
 
