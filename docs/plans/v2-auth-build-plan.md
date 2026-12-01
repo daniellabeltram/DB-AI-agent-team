@@ -76,8 +76,8 @@ You are building PhotobookingTeam v2 (Supabase Auth, D-009) in /home/user/DB-AI-
 |---|---|---|---|
 | 1 | `Sec-Fetch-Site: same-origin`; `Origin == URL` on POST (on GET only when present) | 403 `forbidden` | all |
 | 2 | Exactly one `Authorization: Bearer`, ≤ 4 KB, three base64url segments; `alg` = ES256 and `kid` present (checked before any fetch) | 401 `unauthorized` | all |
-| 3 | `jose` `jwtVerify` with the local JWKS (V2-C9), `algorithms: ["ES256"]`, `issuer` = `<SUPABASE_URL>/auth/v1`, `audience` = `authenticated`, `clockTolerance` 30 s. Then: `role === "authenticated"`, `sub` is a UUID, `session_id` present, `is_anonymous !== true` | 401 `unauthorized` | all |
-| 3b | 8 h absolute: now − the oldest `amr` timestamp ≤ 8 h | 401 `session_expired` | all |
+| 3 | `jose` `jwtVerify` with the local JWKS (V2-C9), `algorithms: ["ES256"]`, `issuer` = `<SUPABASE_URL>/auth/v1`, `audience` = `authenticated`, `clockTolerance` 30 s, `requiredClaims: ["exp","iat","sub","session_id"]` (N-6: jose checks `exp` only when present and a future `iat` only with `maxTokenAge`). Then: `iat ≤ now + 30 s`, `role === "authenticated"`, `sub` and `session_id` are UUIDs, `is_anonymous !== true` | 401 `unauthorized` | all |
+| 3b | 8 h absolute: now − the oldest `amr` timestamp ≤ 8 h. An `amr` that is not a non-empty array of `{method, timestamp}` fails here (Bastian B2 item 3) | 401 `session_expired` | all |
 | 4 | `GET /auth/v1/user` (publishable `apikey` + the user's Bearer) → 200 with `id == sub` | 401 `unauthorized` | every POST (`write`, `approve`) |
 | 5 | Role read (R-11): exactly one row, `super_admin` | 403 `role_required` | all |
 | 6 | `aal === "aal2"` | 403 `mfa_required` | all |
@@ -337,7 +337,8 @@ export function guardConsoleRequest(req: Request, deps: ConsoleDeps, opts: { lev
    - `role` = `anon` or `service_role`
    - a non-UUID `sub`, no `session_id`, `is_anonymous`
    - a duplicate, oversize or missing Bearer
-   - past 8 h → `session_expired`
+   - past 8 h → `session_expired`; a malformed or `string[]` `amr` → `session_expired`
+   - **Step-up (N-7):** an `amr` whose only second factor is `mfa/phone`, `mfa/webauthn` or `mfa/recovery_code` → 403 `step_up_required` on Approve (only TOTP counts, R-5)
    - a JWKS outage → 503 `auth_unavailable`
 2. **Role reader.** One super_admin row passes; zero rows, a `user` row or several rows give 403; a REST 401 gives 401; a 5xx or timeout gives 503; only the user token and the publishable key are sent.
 3. **Route matrix.** Every `/api/console/*` route × {no token, malformed, bad signature, expired, wrong `iss`, wrong `aud`, `user`, no row, super_admin aal1, super_admin aal2, Supabase down}. On every non-200 cell, zero calls to the handler, Claude, GitHub or Blobs writes. A completeness test fails if a `console-*.mts` route is missing from the matrix.

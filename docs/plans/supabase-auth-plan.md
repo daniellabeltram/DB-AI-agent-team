@@ -284,7 +284,7 @@ The owner asked for a push to `main`. One commit on the current branch (`claude/
 
 ### 4.2 Open questions for the owner (to answer before the build)
 
-1. **Accept D-009** as drafted (§1.3), with **D-008 reserved** for your sign-off on ADR-008?
+1. **Confirm D-009** as recorded in `docs/decisions.md` (recorded 2026-12-01 as accepted at your request, with the open items listed there), with **D-008 reserved** for your sign-off on ADR-008? ADR-009 stays Proposed until you confirm.
 2. **Supabase plan:** Free or Pro? Wave A verifies the details. My understanding to check: Free projects **pause after about a week of inactivity**, which would lock you out of the console until you un-pause; Pro costs about $25/month and adds backups and some session controls.
 3. **Who registers?** No client feature needs an account today. Launch with sign-ups **off** (owner only) or **on** for clients? On means client emails (and Google names and photos) live in Supabase: a privacy-notice update, deletion requests handled in the Supabase dashboard, and more monthly users.
 4. **Auth emails:** the default Supabase sender likely reaches only your team's addresses at a few emails per hour. Clients' confirm and reset emails need a **custom SMTP** provider (set up in Supabase; may cost money). Which provider, and which sender address?
