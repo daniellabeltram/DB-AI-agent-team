@@ -21,7 +21,7 @@ import type { Confidence, SunSummary } from "./golden-hour";
 import type { LocationId } from "./locations";
 import type { ScoreResult, ScoreSample } from "./score";
 
-export const CONTRACT_VERSION = "1.0.0";
+export const CONTRACT_VERSION = "1.1.0";
 
 /* ------------------------------------------------------------------ */
 /* Booking enums and limits (C-1 values not owned elsewhere)              */
@@ -195,30 +195,60 @@ export interface ForecastErrorBody {
 /* ------------------------------------------------------------------ */
 
 /**
- * As built in netlify/functions/_lib/errors.ts (Wave 1). Every console error is
- * `{ error: { code, message } }` with a generic message.
+ * As built in netlify/functions/_lib/errors.ts (Wave 1 + 2). Every console error is
+ * `{ error: { code, message } }` with a generic message. Only the approve route adds a list
+ * (`StaleErrorBody`, `UnprocessableErrorBody`).
  */
 export type ConsoleErrorCode =
   | "invalid_request" // 400
   | "unauthorized" // 401: no or expired session
-  | "login_failed" // 401: every login failure, including lockout
+  | "login_failed" // 401: every login failure, including lockout; also a wrong step-up password on approve
   | "forbidden" // 403: Origin or Sec-Fetch-Site check
   | "csrf_failed" // 403
   | "not_found" // 404
   | "method_not_allowed" // 405
-  | "conflict" // 409
-  | "stale" // 409: main moved under the proposal's files
+  | "conflict" // 409: proposal not pending or already being approved; job already finished
+  | "stale" // 409: main changed under the proposal's files (body carries `files`)
   | "payload_too_large" // 413
   | "unsupported_media_type" // 415
-  | "unprocessable" // 422: e.g. path policy refused
-  | "rate_limited" // 429
+  | "unprocessable" // 422: path policy or content scan refused (body carries `details`)
+  | "rate_limited" // 429: more than 5 job starts a minute. Also the code of a chat `error` frame when Claude is busy
   | "budget_exhausted" // 429: CLAUDE_DAILY_TOKEN_BUDGET spent (0 = always)
   | "server_error" // 500
-  | "upstream_error"; // 502: Claude or GitHub failed
+  | "upstream_error"; // 502/503/504: Claude or GitHub failed
 
 export interface ConsoleErrorBody {
   error: { code: ConsoleErrorCode; message: string };
 }
+
+/**
+ * 409 from approve. `files`: paths that changed on main since `baseCommitSha` and that the proposal
+ * also changes, sorted. It can be empty (the compare failed, or main moved twice while committing).
+ * The branch ref was not moved. The proposal becomes `stale` and keeps `staleFiles`.
+ */
+export interface StaleErrorBody {
+  error: { code: "stale"; message: string; files: string[] };
+}
+
+/**
+ * 422 from approve. `details`: at most 20 lines such as `"src/x.ts": deny-listed`. Each quotes the path
+ * as JSON and never includes file content. The proposal becomes `failed`.
+ */
+export interface UnprocessableErrorBody {
+  error: { code: "unprocessable"; message: string; details: string[] };
+}
+
+/**
+ * Every error POST /api/console/proposals/:id/approve can return:
+ * 400 invalid_request · 401 unauthorized | login_failed (wrong step-up password or lockout; counts toward
+ * the login lockout) · 403 forbidden | csrf_failed · 404 not_found · 409 conflict | stale · 413/415 ·
+ * 422 unprocessable · 500 server_error · 502/503 upstream_error (GitHub; the proposal stays pending).
+ * A 429 from Netlify's rate limiter has no JSON body.
+ */
+export type ApproveErrorBody =
+  | { error: { code: Exclude<ConsoleErrorCode, "stale" | "unprocessable">; message: string } }
+  | StaleErrorBody
+  | UnprocessableErrorBody;
 
 /*
  * Request rules for every console route: the `__Host-session` cookie (except login),
@@ -252,11 +282,20 @@ export interface ConsoleAgent {
   /** Markdown of the `## Personality` section. Render it sanitized, never as raw HTML */
   personality: string;
 }
+/** Today's Claude token use (input + output + cache_read + cache_creation, S-6) against CLAUDE_DAILY_TOKEN_BUDGET */
+export interface ConsoleBudget {
+  /** YYYY-MM-DD in Florida time (America/New_York); the budget resets at local midnight */
+  day: string;
+  used: number;
+  /** 0 = chat and jobs refused (the default when the env var is missing) */
+  limit: number;
+}
 export interface AgentsResponse {
   agents: ConsoleAgent[];
+  budget: ConsoleBudget;
 }
 
-/* ---- Wave 2 (agent-console-engineer part B): pinned shapes ---- */
+/* ---- Wave 2 (agent-console-engineer part B): as built ---- */
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -294,7 +333,14 @@ export interface JobEvent {
   text: string;
 }
 
-/** GET /api/console/jobs/:id?after=<seq>: events with seq > after, oldest first */
+/**
+ * Generic reason for a failed job: "too long" (25 steps, 3 continuations or the context window),
+ * "stalled" (the reaper found an expired lease), "budget" (daily budget spent), "refused" (the model
+ * declined; no tools ran), "error" (anything else).
+ */
+export type JobErrorReason = "too long" | "stalled" | "budget" | "refused" | "error";
+
+/** GET /api/console/jobs/:id?after=<seq>: events with seq > after, oldest first, at most 100 per poll */
 export interface JobView {
   jobId: string;
   agent: string;
@@ -304,9 +350,11 @@ export interface JobView {
   events: JobEvent[];
   /** Pass it as `after` on the next poll */
   lastSeq: number;
+  /** True once Cancel was pressed. A running job stops at its next check, so the status can lag */
+  cancelRequested: boolean;
   proposalId?: string;
-  /** Generic reason when failed: "too long" | "stalled" | "budget" | "error" */
-  error?: string;
+  /** Only when `status` is "failed" */
+  error?: JobErrorReason;
 }
 
 /** POST /api/console/jobs/:id/cancel → 200 */
@@ -320,11 +368,16 @@ export interface JobInvokePayload {
   jobId: string;
 }
 
+/** "stale": approve found main changed under the files (409). "failed": approve's re-check refused the files (422) */
 export type ProposalStatus = "pending" | "approved" | "rejected" | "stale" | "failed";
 export type ProposedFileAction = "create" | "update" | "delete";
 
-/** S-8: computed on the server from the paths, never by the agent */
-export type ProposalBanner = "booking_payment_flow" | "agent_team";
+/**
+ * S-8: computed on the server from the paths (`proposalRiskFlags` in _lib/paths.ts), never by the agent.
+ * "server_runtime" (Wave 2 ruling 2b): the proposal changes a src/lib file that a Netlify Function imports
+ * at run time (`SERVER_RUNTIME_SOURCES`), so the code runs next to the secrets.
+ */
+export type ProposalBanner = "booking_payment_flow" | "agent_team" | "server_runtime";
 
 /** GET /api/console/proposals/:id */
 export interface ProposalView {
@@ -332,16 +385,22 @@ export interface ProposalView {
   agent: string;
   summary: string;
   files: Array<{ path: string; action: ProposedFileAction; bytes: number }>;
-  /** Unified diff. Show it as escaped text only */
+  /** Unified diff (cut at 2,500,000 characters with a note). Show it as escaped text only */
   diff: string;
   baseCommitSha: string;
   status: ProposalStatus;
   banners: ProposalBanner[];
+  /** Server-written warning sentence for `banners`; null when `banners` is empty. Plain text, never HTML */
+  bannerText: string | null;
   createdAt: string;
   commitSha?: string;
+  /** With `commitSha`, when GITHUB_OWNER and GITHUB_REPO are set: https://github.com/<owner>/<repo>/commit/<sha> */
+  commitUrl?: string;
+  /** When `status` is "stale" and the overlap was known: the files that changed on main since the base */
+  staleFiles?: string[];
 }
 
-/** POST /api/console/proposals/:id/approve: CSRF + step-up password (owner default: on) */
+/** POST /api/console/proposals/:id/approve: CSRF + step-up password (owner default: on). Errors: `ApproveErrorBody` */
 export interface ApproveRequest {
   password: string;
 }
@@ -360,3 +419,18 @@ export interface RejectRequest {
 export interface RejectResponse {
   status: "rejected";
 }
+
+/*
+ * C-4 Blobs keys (documentation only; the source of truth is `keys` in netlify/functions/_lib/blobs.ts).
+ * Store "console", site-wide, consistency "strong". Ids match ^[A-Za-z0-9_-]{1,128}$.
+ *   auth/sessions/<sha256(sid)>        session record
+ *   auth/lockout/<hmac(ip)>            login and step-up failure counter
+ *   jobs/<id>                          job record (lease, status, cancelRequested, nextSeq)
+ *   jobs/<id>/events/<seq 000000>      JobEvent
+ *   jobs/<id>/checkpoint               { baseCommitSha, messages }: Claude messages for resume/continuation
+ *   proposals/<id>                     proposal record (files with content, diff, status)
+ *   audit/<iso-ts>-<id>                approve/reject record, kept forever
+ *   budget/<YYYY-MM-DD Florida>        token counters for the day
+ *   ratelimit/<name>                   { starts: number[] } sliding 60 s window (v1: "job-starts")
+ * Never booking or questionnaire data, secrets, raw session ids or raw IPs.
+ */

@@ -1,8 +1,8 @@
 # PhotobookingTeam API and data contracts, v1
 
-Owner: `software-architect` (Eero) · Version **1.0.0** · 2026-11-30 · Types: `src/lib/contracts.ts` · Schemas: `src/lib/booking-schema.ts`
+Owner: `software-architect` (Eero) · Version **1.1.0** · 2026-12-01 · Types: `src/lib/contracts.ts` · Schemas: `src/lib/booking-schema.ts`
 
-This file is the prose version of plan §3 (C-1…C-7) as built in Wave 1, plus the orchestrator rulings of 2026-11-30 (§9). Where a Wave 1 implementation already existed, the contract describes what was built (orchestrator ruling) rather than an earlier sketch. `docs/decisions.md` wins over this file.
+This file is the prose version of plan §3 (C-1…C-7) as built in Waves 1 and 2, plus the orchestrator rulings of 2026-11-30 (§9). Where a Wave 1 implementation already existed, the contract describes what was built (orchestrator ruling) rather than an earlier sketch. `docs/decisions.md` wins over this file.
 
 **Change rule:** a contract change updates the browser, the function, the tests **and** the pinned copy in `tests/guards/` in one change, and bumps the version here. Field names in Netlify Forms are permanent in practice: a rename hides old submissions' values in the Netlify UI.
 
@@ -141,37 +141,82 @@ Every route: rate limited; `Sec-Fetch-Site: same-origin` and `Origin == URL` (40
 
 Sessions: 30 min idle, 8 h absolute (S-3).
 
-### 4.2 Pinned for Wave 2 (agent-console-engineer part B)
+`GET /api/console/agents` also returns `budget: { day, used, limit }` (since 1.1.0): today's tokens (input + output + cache_read + cache_creation, S-6) against `CLAUDE_DAILY_TOKEN_BUDGET`. `day` is `YYYY-MM-DD` in Florida time. `limit: 0` means chat and jobs are refused.
+
+### 4.2 Built in Wave 2 (agent-console-engineer part B)
 
 | Route | Request | Success | Errors |
 |---|---|---|---|
-| `POST /api/console/chat` | `{ agent, messages: [{ role, content }] }` (≤ 20 messages, ≤ 8,000 chars each, last one `user`) | `text/event-stream`: `text` (string), `done` `{ stopReason, fallbackModel? }`, `error` `{ code, message }`; must finish within **60 s** | 404 unknown agent, 429 `budget_exhausted` |
-| `POST /api/console/jobs` | `{ agent, task }` (task ≤ 4,000) | **202** `{ jobId }` | 429 `budget_exhausted` |
-| `GET /api/console/jobs/:id?after=<seq>` | – | `{ jobId, agent, status, createdAt, updatedAt, events: [{ seq, t, type, text }], lastSeq, proposalId?, error? }` | 404 |
-| `POST /api/console/jobs/:id/cancel` | – | 200 `{ jobId, cancelRequested: true }` | 404, 409 if finished |
-| `GET /api/console/proposals/:id` | – | `{ id, agent, summary, files: [{ path, action, bytes }], diff, baseCommitSha, status, banners[], createdAt, commitSha? }` | 404 |
-| `POST /api/console/proposals/:id/approve` | `{ password }` (step-up, owner default on) | 200 `{ status: "approved", commitSha, commitUrl }` | 401 `login_failed`, 409 `stale` (no commit calls made), 409 `conflict` (not pending), 422 `unprocessable` (path policy or content scan) |
-| `POST /api/console/proposals/:id/reject` | `{ reason? }` (≤ 500) | 200 `{ status: "rejected" }` | 409 `conflict` |
+| `POST /api/console/chat` | `{ agent, messages: [{ role, content }] }` (≤ 20 messages, ≤ 8,000 chars each, alternating, last one `user`) | `text/event-stream`: `text` (string), `done` `{ stopReason, fallbackModel? }`, `error` `{ code, message }` (`rate_limited` or `upstream_error`). The Claude call is aborted at 50 s to stay inside **60 s** | Before the stream: 400, 404 unknown agent, 429 `budget_exhausted` |
+| `POST /api/console/jobs` | `{ agent, task }` (task ≤ 4,000) | **202** `{ jobId }` | 400, 404 unknown agent, 429 `budget_exhausted`, 429 `rate_limited` (more than 5 job starts in a rolling minute, JSON body), 502 `upstream_error` (the background function couldn't be started; the job is marked `failed`) |
+| `GET /api/console/jobs/:id?after=<seq>` | – | `{ jobId, agent, status, createdAt, updatedAt, events: [{ seq, t, type, text }], lastSeq, cancelRequested, proposalId?, error? }`, at most 100 events per poll | 404 |
+| `POST /api/console/jobs/:id/cancel` | – | 200 `{ jobId, cancelRequested: true }`. A job no run holds is `cancelled` at once; a running one at its next check | 404, 409 `conflict` if finished |
+| `GET /api/console/proposals/:id` | – | `{ id, agent, summary, files: [{ path, action, bytes }], diff, baseCommitSha, status, banners[], bannerText, createdAt, commitSha?, commitUrl?, staleFiles? }` | 404 |
+| `POST /api/console/proposals/:id/approve` | `{ password }` (step-up, owner default on) | 200 `{ status: "approved", commitSha, commitUrl }` | See §4.2.1 |
+| `POST /api/console/proposals/:id/reject` | `{ reason? }` (≤ 500) | 200 `{ status: "rejected" }` | 409 `conflict` (not pending, or an approve is in progress) |
 
-- `status` is one of `queued | running | continuing | done | failed | cancelled`. `banners` is a subset of `booking_payment_flow | agent_team`, computed on the server (S-8). ADR-008 proposes adding a third banner for `src/lib` files that functions import.
-- Background: `POST /.netlify/functions/agent-job-background`, header `x-job-secret`, body `{ jobId }` only (256 KB limit, retried at +1 and +2 min, so it's idempotent). Scheduled: `console-reaper` (30 s, paged).
+- Job `status` is one of `queued | running | continuing | done | failed | cancelled`. `cancelRequested` is `true` from the moment Cancel is pressed, so the UI can say "cancel requested" while `status` catches up.
+- Job `error` (only when `failed`) is one of `too long` (25 steps, 3 continuations, or the model's context window) · `stalled` (the reaper found a lease expired more than 10 min ago) · `budget` · `refused` (the model declined; no tools ran, nothing was proposed) · `error`.
+- Proposal `banners` is a subset of `booking_payment_flow | agent_team | server_runtime`, computed on the server from the paths (S-8). `server_runtime` (Wave 2 ruling 2b) marks a change to a `src/lib` file that a Netlify Function imports at run time (`SERVER_RUNTIME_SOURCES` in `_lib/paths.ts`; v1: `golden-hour.ts`, `locations.ts`, `score.ts`). A test walks the function import graph and fails when the list misses a file.
+- `bannerText` is the server-written warning sentence for those banners, `null` when there are none. It's plain text: render it with `textContent`.
+- `commitUrl` appears with `commitSha` when `GITHUB_OWNER` and `GITHUB_REPO` are set. `staleFiles` appears on a `stale` proposal when the overlapping files are known.
+- `diff` is cut at 2,500,000 characters with a note; the file list is always complete. Proposals are at most 20 files, 200 KB each, 1 MB in total.
+- Background: `POST /.netlify/functions/agent-job-background`, header `x-job-secret`, body `{ jobId }` only (256 KB limit, retried at +1 and +2 min, so it's idempotent). Scheduled: `console-reaper` (`@hourly`, 30 s, paged).
+
+#### 4.2.1 Approve errors
+
+Approve runs in this order, and each step has its own error: request guards → step-up password → proposal state → a 60 s approve lock → the path policy and content scan re-run on the **stored** files → the GitHub commit.
+
+| Status | Body `error` | When | Proposal after |
+|---|---|---|---|
+| 400 / 413 / 415 | `invalid_request` \| `payload_too_large` \| `unsupported_media_type` | Bad JSON, a missing or over-long password, a body over 4 KB, or not `application/json` | unchanged |
+| 401 | `unauthorized` | No or expired session | unchanged |
+| 401 | `login_failed` | Wrong step-up password, or the IP is locked out. Counts toward the login lockout (S-5) | unchanged |
+| 403 | `forbidden` \| `csrf_failed` | Origin, Sec-Fetch-Site or CSRF check | unchanged |
+| 404 | `not_found` | Unknown id | – |
+| 409 | `conflict` | Not `pending`, or another Approve holds the lock | unchanged |
+| 409 | `stale` + **`files: string[]`** | Main changed one of the proposal's files since `baseCommitSha`. `files` is the sorted overlap. It can be **empty** when GitHub's compare failed or main moved twice during the commit | `stale`, with `staleFiles` |
+| 422 | `unprocessable` + **`details: string[]`** | The re-check refused the stored files. At most 20 lines like `"src/x.ts": deny-listed`, with the path JSON-quoted and never any content | `failed` |
+| 500 | `server_error` | Missing config (e.g. `CONSOLE_PASSWORD_HASH`) | unchanged |
+| 502 / 503 | `upstream_error` | GitHub refused the token, couldn't find the repo, rate limited (503), or another failure | still `pending`; lock released |
+
+```json
+{ "error": { "code": "stale", "message": "Main changed under this proposal's files. Nothing was committed. Run the job again.", "files": ["src/pages/book.ts"] } }
+{ "error": { "code": "unprocessable", "message": "This proposal breaks the file rules, so it can't be committed.", "details": ["\"netlify.toml\": deny-listed"] } }
+```
+
+Types: `ApproveErrorBody`, `StaleErrorBody` and `UnprocessableErrorBody` in `contracts.ts`. Main moving is fine when it didn't touch the proposal's files: the commit then goes on top of the new head (one tree, one commit, one ref update with `force: false`). On `stale` the branch ref is never moved. In the rare race case, GitHub may keep an unreferenced commit object, which does nothing.
 
 ### 4.3 Blobs: store `console`, site-wide, `consistency: "strong"`
 
-Key builders and record types are in `netlify/functions/_lib/blobs.ts` (`keys`), `auth.ts` and `budget.ts`, which are deny-listed and the source of truth. Keys: `auth/sessions/<sha256(sid)>`, `auth/lockout/<hmac(ip)>`, `jobs/<id>`, `jobs/<id>/events/<seq 000000>`, `jobs/<id>/checkpoint` (added to C-4: the long-running-jobs pattern needs it), `proposals/<id>`, `audit/<iso-ts>-<id>`, `budget/<YYYY-MM-DD Florida>`. Ids match `^[A-Za-z0-9_-]{1,128}$`. **Never** booking or questionnaire data, secrets, raw session ids or IPs.
+Key builders and record types are in `netlify/functions/_lib/blobs.ts` (`keys`), `auth.ts`, `budget.ts`, `jobs.ts` and `proposals.ts`, which are deny-listed and the source of truth. Ids match `^[A-Za-z0-9_-]{1,128}$`.
+
+| Key | Value | Written by | Retention |
+|---|---|---|---|
+| `auth/sessions/<sha256(sid)>` | Session record | login; logout deletes | Reaper deletes expired ones |
+| `auth/lockout/<hmac(ip)>` | Failure counter + until (login **and** approve step-up) | login, approve | 15 min lockout |
+| `jobs/<id>` | Job record: status, lease, `cancelRequested`, `nextSeq`, `continuations`, `iterations`, `proposalId?`, `error?` | jobs, background, reaper | 30 days after it finishes |
+| `jobs/<id>/events/<seq 000000>` | `JobEvent` | background, reaper | Same as the job |
+| `jobs/<id>/checkpoint` | `{ baseCommitSha, messages }`: the Claude messages, for resume and continuation | background | Same as the job |
+| `proposals/<id>` | Proposal record (files with content, diff, status, `staleFiles?`) | background (`onlyIfNew`), approve, reject | Kept |
+| `audit/<iso-ts>-<id>` | `{ action, proposalId, jobId, agent, at, commitSha?, files[] }` | approve, reject | Kept |
+| `budget/<YYYY-MM-DD Florida>` | Token counters for the day | every Claude call | Kept |
+| `ratelimit/<name>` | `{ starts: number[] }`, a sliding 60 s window for limits Netlify's per-function `rateLimit` can't express. v1 has one name, `job-starts` (5 per minute) | jobs | Overwritten |
+
+**Never** booking or questionnaire data, secrets, raw session ids or IPs. A checkpoint holds the owner's task text, repository file contents and the model's replies. The task text is the only way client data could get in, so the console UI tells the owner not to paste any (privacy-pii skill).
 
 ---
 
 ## 5. Errors
 
-JSON endpoints return `{ error: { code, message } }`, where `message` is generic and safe to show. Never upstream bodies, secrets, request bodies or PII. Forecast codes are in §3; console codes are `ConsoleErrorCode` in `contracts.ts` (as built in `_lib/errors.ts`).
+JSON endpoints return `{ error: { code, message } }`, where `message` is generic and safe to show. Never upstream bodies, secrets, request bodies or PII. Forecast codes are in §3; console codes are `ConsoleErrorCode` in `contracts.ts` (as built in `_lib/errors.ts`). The only extra fields are approve's `files` (409 `stale`) and `details` (422 `unprocessable`), §4.2.1. A 429 from Netlify's own rate limiter has no JSON body, so clients must not assume one.
 
 ## 6. Limits check (Free plan, D-005)
 
 | Path | Type | Limit | Design |
 |---|---|---|---|
 | `/api/forecast` | sync | 60 s, 6 MB | One Open-Meteo call (one retry on 5xx), small JSON, 15 min CDN cache |
-| login, logout, agents, jobs, proposals | sync | 60 s | Blobs reads and writes; approve makes 3–4 GitHub writes |
+| login, logout, agents, jobs, proposals | sync | 60 s | Blobs reads and writes. Approve: 2–3 GitHub reads (head, compare, base commit) and 3 writes (tree, commit, ref), repeated once if main moves mid-commit |
 | chat | sync, streamed | 60 s, 20 MB | `effort: "low"`, modest `max_tokens`, trimmed history; long work → job |
 | `agent-job-background` | background | 15 min, 256 KB in | `{ jobId }` only; lease, checkpoint, continuation at 13 min, at most 3 continuations |
 | `console-reaper` | scheduled | 30 s | Paged `list` |
@@ -186,6 +231,16 @@ JSON endpoints return `{ error: { code, message } }`, where `message` is generic
 `CONTRACT_VERSION` in `contracts.ts` follows semver. Additive optional fields bump the minor version; a rename or removal bumps the major version and needs the orchestrator. Netlify Forms field names are never renamed: add a new field and stop sending the old one.
 
 ## 9. Changelog
+
+**1.1.0 (2026-12-01, Wave 3 contract sync to the Wave 2 build).** Additive for clients.
+
+- `ProposalBanner` gains `server_runtime` (ruling 2b).
+- `ProposalView` gains `bannerText` (string or null), `commitUrl?` and `staleFiles?`.
+- `JobView` gains `cancelRequested`, and `error` is now the typed `JobErrorReason`, which adds `refused`.
+- `AgentsResponse` gains `budget: { day, used, limit }` (`ConsoleBudget`).
+- Approve errors pinned (§4.2.1): 401 `login_failed`; 409 `conflict` or `stale` with `files[]`; 422 `unprocessable` with `details[]`; 502/503 `upstream_error`. New types `ApproveErrorBody`, `StaleErrorBody`, `UnprocessableErrorBody`.
+- Jobs: 429 `rate_limited` for more than 5 starts a minute, 502 when the background start fails, and at most 100 events per poll.
+- C-4 Blobs keys gain `ratelimit/<name>`. `jobs/<id>/checkpoint`, documented here since 1.0.0, is now also in the plan's C-4 list. §4.3 is now a table with values and retention.
 
 **1.0.0 (2026-11-30, Wave 1)**
 
