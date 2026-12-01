@@ -61,6 +61,8 @@ export const keys = {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("invalid budget day");
     return `budget/${day}`;
   },
+  /** Wave 2: sliding-window counters for limits Netlify's per-function rateLimit can't express (e.g. job starts). */
+  rateWindow: (name: string) => `ratelimit/${assertId(name, "rate window name")}`,
 };
 
 // ---- the real store (lazy, one per warm instance) ----

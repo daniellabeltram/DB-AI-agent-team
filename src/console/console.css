@@ -1,0 +1,111 @@
+/* Agent Console layout. Uses Sable's tokens (tokens.css) and base classes (base.css); only console-specific
+   pieces live here. Loaded with the lazy console chunk as a same-origin stylesheet (CSP style-src 'self'). */
+
+.console { max-width: 48rem; }
+
+.console-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+}
+.console-header__title h1 { margin-bottom: var(--space-1); }
+.console-budget { margin: 0; }
+.console-view { display: flex; flex-direction: column; gap: var(--space-4); }
+.console-view > .btn:first-child { align-self: flex-start; }
+.console-footer { padding-block: var(--space-6); }
+
+.console-login__row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.console-login__row .input { flex: 1 1 14rem; }
+.console-login__toggle { flex: 0 0 auto; min-height: var(--target-min); }
+
+.console-agents { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.console-agent { display: flex; flex-direction: column; gap: var(--space-2); }
+.console-agent__open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.console-agent__open:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: var(--radius-control); }
+.console-agent__name { text-decoration: underline; text-underline-offset: 0.2em; }
+.console-agent__personality p:last-child { margin-bottom: 0; }
+.console-badge {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--text-footnote);
+  font-weight: 600;
+}
+
+.console-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 60vh;
+  min-height: 8rem;
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-solid);
+}
+.console-log:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.console-msg { padding: var(--space-3); border-radius: var(--radius-card); background: var(--surface); overflow-wrap: anywhere; }
+.console-msg--user { border-inline-start: 4px solid var(--accent); white-space: pre-wrap; }
+.console-msg--assistant { border-inline-start: 4px solid var(--twilight); }
+.console-msg--error { border-inline-start-color: var(--error); }
+.console-msg__who { margin: 0 0 var(--space-1); color: var(--text-secondary); font-weight: 600; }
+.console-msg__body > :last-child { margin-bottom: 0; }
+.console-msg pre, .console-event pre {
+  overflow-x: auto;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  white-space: pre;
+}
+
+.console-status { font-weight: 600; margin: 0; }
+.console-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.console-event { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2); align-items: baseline; overflow-wrap: anywhere; }
+.console-event--error .console-event__body { color: var(--error); }
+.console-event--tool .console-event__body { color: var(--text-secondary); }
+.console-event__body > :last-child { margin-bottom: 0; }
+
+.console-summary { white-space: pre-wrap; overflow-wrap: anywhere; }
+.console-files { margin: 0; padding-inline-start: var(--space-4); overflow-wrap: anywhere; }
+.console-diff {
+  max-height: 70vh;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-solid);
+  font-size: var(--text-footnote);
+  line-height: 1.45;
+}
+.console-diff:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.console-diff__line { display: block; white-space: pre; }
+/* Colour is never the only cue: every line keeps its +/- prefix. */
+.console-diff__line--add { border-inline-start: 3px solid var(--score-great); }
+.console-diff__line--del { border-inline-start: 3px solid var(--error); }
+.console-diff__line--hunk { color: var(--text-secondary); }
+.console-diff__line--meta { font-weight: 600; }
+
+.console-dialog { max-width: 32rem; }
+.console-dialog::backdrop { background: rgb(0 0 0 / 0.4); }

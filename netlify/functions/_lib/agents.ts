@@ -30,6 +30,8 @@ export interface AgentDefinition {
   personality: string;
   /** Whole Markdown body: the system prompt (server-only; never sent by GET /agents). */
   systemPrompt: string;
+  /** `skills:` from the frontmatter (directory names under .claude/skills). Server-only. */
+  skills: string[];
 }
 
 /** What GET /api/console/agents returns per agent: name, persona, model and personality only. */
@@ -107,7 +109,71 @@ export function parseAgentFile(text: string, file: string): AgentDefinition {
   if (personality.length > 2000) throw new AgentFileError(`${file}: personality section too long`);
 
   const persona = /^You are \*\*([A-Z][A-Za-z' -]{0,39})\*\*/.exec(personality)?.[1] ?? null;
-  return { name, persona, model, effort: effortRaw as Effort, personality, systemPrompt: body };
+  const skillsRaw = fm.get("skills");
+  const skills = Array.isArray(skillsRaw) ? skillsRaw.filter((s) => SKILL_NAME.test(s)).slice(0, MAX_SKILLS) : [];
+  return { name, persona, model, effort: effortRaw as Effort, personality, systemPrompt: body, skills };
+}
+
+// ---------------------------------------------------------------- skills (preloaded into the system prompt)
+
+const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** Claude Code preloads at most 32 skills per agent. */
+const MAX_SKILLS = 32;
+const MAX_SKILL_BYTES = 64 * 1024;
+/** Upper bound for all of one agent's skills together (keeps the cached system prompt reasonable). */
+export const MAX_SKILLS_TOTAL_BYTES = 160 * 1024;
+
+export function skillsDirCandidates(): string[] {
+  const here = dirname(fileURLToPath(import.meta.url));
+  return [resolve(process.cwd(), ".claude/skills"), resolve(here, "../../../.claude/skills")];
+}
+
+/** The body of one SKILL.md without its frontmatter, or null when it's missing, too large or misnamed. */
+export async function loadSkill(name: string, dir?: string): Promise<string | null> {
+  if (!SKILL_NAME.test(name)) return null;
+  const root = dir ?? skillsDirCandidates().find((d) => existsSync(d));
+  if (!root) return null;
+  try {
+    const text = (await readFile(join(root, name, "SKILL.md"), "utf8")).replace(/\r\n/g, "\n");
+    if (Buffer.byteLength(text, "utf8") > MAX_SKILL_BYTES) return null;
+    return text.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+  } catch {
+    return null;
+  }
+}
+
+const skillCache = new Map<string, Promise<string | null>>();
+
+/**
+ * The agent body plus its preloaded skills, as Claude Code does for subagents (`skills:` field).
+ * Missing skills are skipped (Claude Code does the same) and logged by name.
+ */
+export async function buildAgentSystemText(agent: AgentDefinition, dir?: string): Promise<string> {
+  const parts = [agent.systemPrompt];
+  let total = Buffer.byteLength(agent.systemPrompt, "utf8");
+  for (const name of agent.skills) {
+    const key = `${dir ?? ""}|${name}`;
+    let p = skillCache.get(key);
+    if (!p) {
+      p = loadSkill(name, dir);
+      skillCache.set(key, p);
+    }
+    const body = await p;
+    if (body === null) {
+      logEvent("skill_missing", { agent: agent.name, skill: name });
+      continue;
+    }
+    const block = `<skill name="${name}">\n${body}\n</skill>`;
+    const size = Buffer.byteLength(block, "utf8");
+    if (total + size > MAX_SKILLS_TOTAL_BYTES) {
+      logEvent("skill_skipped_size", { agent: agent.name, skill: name });
+      continue;
+    }
+    total += size;
+    parts.push(block);
+  }
+  if (parts.length === 1) return agent.systemPrompt;
+  return `${parts[0]}\n\n# Preloaded skills (team knowledge)\n\n${parts.slice(1).join("\n\n")}`;
 }
 
 /**

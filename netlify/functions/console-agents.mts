@@ -1,8 +1,9 @@
-// GET /api/console/agents → 200 { agents: [{ name, persona, model, personality }] }
+// GET /api/console/agents → 200 { agents: [{ name, persona, model, personality }], budget: { day, used, limit } }
 // Session + same-origin required. The system prompt, tools and skills never leave the server here.
 import type { Config, Context } from "@netlify/functions";
 import { getAgents, toPublicAgent, type AgentDefinition } from "./_lib/agents";
 import { defaultDeps, type ConsoleDeps } from "./_lib/blobs";
+import { getBudgetStatus } from "./_lib/budget";
 import { guardConsoleRequest } from "./_lib/csrf";
 import { json, methodNotAllowed, toErrorResponse } from "./_lib/errors";
 
@@ -16,7 +17,9 @@ export async function handleAgents(
     const auth = await guardConsoleRequest(req, deps);
     if (!auth.ok) return auth.response;
     const agents = (await load()).map(toPublicAgent);
-    return json({ agents });
+    // Today's token use for the console header (llm-cost-control skill: "tokens used versus the budget").
+    const { day, used, limit } = await getBudgetStatus(deps);
+    return json({ agents, budget: { day, used, limit } });
   } catch (err) {
     return toErrorResponse(err, "console-agents");
   }

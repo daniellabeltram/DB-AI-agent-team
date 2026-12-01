@@ -129,7 +129,7 @@ describe("GET /api/console/agents", () => {
     expect(res.status).toBe(200);
     for (const [k, v] of Object.entries(CONSOLE_RESPONSE_HEADERS)) expect(res.headers.get(k)).toBe(v);
     const body = (await res.json()) as { agents: Record<string, unknown>[] };
-    expect(Object.keys(body)).toEqual(["agents"]);
+    expect(Object.keys(body)).toEqual(["agents", "budget"]);
     expect(body.agents).toHaveLength(14);
     for (const a of body.agents) expect(Object.keys(a).sort()).toEqual(["model", "name", "persona", "personality"]);
     const text = JSON.stringify(body);

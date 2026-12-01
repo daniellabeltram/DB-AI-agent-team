@@ -188,7 +188,18 @@ export function checkProposalFiles(files: unknown): ProposalCheck {
 
 // ---------------------------------------------------------------- server-computed banner (S-8)
 
-export type RiskFlag = "booking" | "payment" | "agent-team";
+export type RiskFlag = "booking" | "payment" | "agent-team" | "server-runtime";
+
+/**
+ * Proposable files that a Netlify Function imports at run time (ADR-008 residual risk; Wave 2 ruling 2b).
+ * Code in these files runs inside functions, next to the secrets in env. A test walks the real import
+ * graph of netlify/functions/** and fails when this list misses a file.
+ */
+export const SERVER_RUNTIME_SOURCES: readonly string[] = [
+  "src/lib/golden-hour.ts",
+  "src/lib/locations.ts",
+  "src/lib/score.ts",
+];
 
 const PAYMENT: readonly RegExp[] = [
   /^src\/lib\/(pricing|booking-ref|reschedule)\.ts$/, /^src\/content\/policy\.ts$/,
@@ -210,12 +221,16 @@ export function proposalRiskFlags(paths: readonly string[]): { flags: RiskFlag[]
     if (PAYMENT.some((r) => r.test(p))) flags.add("payment");
     if (BOOKING.some((r) => r.test(p))) flags.add("booking");
     if (AGENT_TEAM.some((r) => r.test(p))) flags.add("agent-team");
+    if (SERVER_RUNTIME_SOURCES.includes(p)) flags.add("server-runtime");
   }
-  const list = (["payment", "booking", "agent-team"] as const).filter((f) => flags.has(f));
+  const areas = (["payment", "booking", "agent-team"] as const).filter((f) => flags.has(f));
+  const server = flags.has("server-runtime");
+  const list: RiskFlag[] = server ? [...areas, "server-runtime"] : [...areas];
   if (list.length === 0) return { flags: [], banner: null };
   const words = { payment: "the deposit and payment flow", booking: "the booking flow", "agent-team": "the agent team's instructions" };
-  return {
-    flags: list,
-    banner: `This change touches ${list.map((f) => words[f]).join(", ")}. Read every line before you approve; Approve deploys to the live site.`,
-  };
+  const sentences: string[] = [];
+  if (areas.length) sentences.push(`This change touches ${areas.map((f) => words[f]).join(", ")}.`);
+  if (server) sentences.push("Runs on the server, next to secrets: it changes code that a server function runs.");
+  sentences.push("Read every line before you approve; Approve deploys to the live site.");
+  return { flags: list, banner: sentences.join(" ") };
 }
