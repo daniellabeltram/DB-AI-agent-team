@@ -106,7 +106,7 @@ Each skill is a project skill at `.claude/skills/<folder>/SKILL.md`, and agents 
 | S25 | Client-facing copywriting and tone | | | | | | | | ● | ● | | | ○ | ★ |  |  |
 | S26 | Stripe Payment Links (deposit links, URL params, redirect, refunds) |  |  | ○ |  |  | ● |  |  | ○ | ● | ○ | ● | ○ | ★ |  |
 | S27 | Pricing and deposit policy (prices, 30% in cents, reschedule rules) | ○ |  |  | ○ |  |  |  | ○ | ● | ● |  | ● | ★ | ● |  |
-| S28 | Supabase Auth (planned, D-009): keys, sign-in, PKCE, redirects, token checks, MFA | ○ |  | ● |  | ○ | ● | ● |  | ○ | ● | ○ | ● |  |  | ★ |
+| S28 | Supabase Auth (planned, D-009 A1): keys, sign-in, PKCE, redirects, token checks, the console-password unlock, two sites | ○ |  | ● |  | ○ | ● | ● |  | ○ | ● | ○ | ● |  |  | ★ |
 | S29 | Supabase RLS and the profiles table (planned, D-009) |  |  | ● |  |  | ● | ○ |  |  | ● | ○ |  |  |  | ★ |
 | S30 | Google sign-in with Supabase (planned, D-009) |  |  |  |  | ○ | ● |  | ○ | ○ |  |  | ● |  |  | ★ |
 
@@ -170,11 +170,11 @@ Each entry gives what the skill covers, the owner (★), and who shares it.
 
 **S27 · Pricing and deposit policy.** The D-007 price list, 30% deposit and balance in whole cents (Event $200/h, 2 h minimum → $60/h deposit), the non-refundable rule, one move with ≥ 48 h notice, the free weather move for outdoor shoots, and the client wording. Owner: DOM · Shared: PAY, WREN, QA, FE (●) · ORC, API, SABLE (○).
 
-**S28 · Supabase Auth.** *Planned (D-009, not built).* Only the project URL and the publishable key in the app (never the secret or `service_role` key). Sign up, log in, log out and password reset with PKCE and exact-match redirect URLs. Where the browser keeps tokens. Verifying the access token in a function (`getClaims` does not check `iss` or `aud`, so we do), `getUser` for sensitive actions, JWKS and claims. Email confirmation, custom SMTP, rate limits, TOTP MFA and session limits. Owner: AUTH · Shared: ARCH, SEC, CON, FE, QA (●) · ORC, PWA, WREN, NET (○).
+**S28 · Supabase Auth.** *Planned (D-009 amendment A1, not built).* Only the project URL and the publishable key in the app (never the secret or `service_role` key). The console and the sign-in pages run on their own Netlify site (the auth site), which serves only deny-listed code; the console signs in with Google only. Sign up, log in, log out and password reset with exact-match redirect URLs (the Site URL on the auth host plus four exact URLs); memory-only sessions and our own PKCE leg, so nothing is stored or broadcast. Verifying the access token in a function (`getClaims` does not check `iss` or `aud`, so we do), `GET /auth/v1/user` on POST routes, JWKS and claims. The guard order ends in the console-password unlock (no TOTP or other MFA; the unlock and Approve password belong to the console engineer). Email confirmation, custom SMTP, rate limits and the Free-plan limits. Owner: AUTH · Shared: ARCH, SEC, CON, FE, QA (●) · ORC, PWA, WREN, NET (○).
 
 **S29 · Supabase RLS and the profiles table.** *Planned (D-009, not built).* `public.profiles` with `role` (`user` or `super_admin`), RLS with one select policy, revoked grants, the role-guard trigger, the security-definer sign-up trigger with an empty `search_path` that ignores user metadata, reading the role with the user's own token, and the owner's first-`super_admin` dashboard step. Owner: AUTH · Shared: ARCH, SEC, QA (●) · CON, NET (○).
 
-**S30 · Google sign-in with Supabase.** *Planned (D-009, not built).* `signInWithOAuth` with provider `google` and PKCE, the Google Cloud Web client and consent screen, the Supabase callback as the authorized redirect URI, the three scopes, the "Continue with Google" button rules, and installed-PWA caveats. Owner: AUTH · Shared: SEC, FE (●) · PWA, SABLE, WREN (○).
+**S30 · Google sign-in with Supabase.** *Planned (D-009 amendment A1, not built).* Continue with Google on both entries of the auth site through our own PKCE leg (`src/auth/oauth.ts`, memory-only sessions; the console is Google only), the Google Cloud Web client and consent screen, the Supabase callback as the authorized redirect URI, the three scopes, the "Continue with Google" button rules, and installed-PWA caveats. Owner: AUTH · Shared: SEC, FE (●) · PWA, SABLE, WREN (○).
 
 ## 3. Skills per agent (quick view)
 

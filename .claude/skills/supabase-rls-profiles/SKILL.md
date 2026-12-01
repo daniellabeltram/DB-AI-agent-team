@@ -6,7 +6,7 @@ user-invocable: false
 
 # Supabase RLS and the profiles table (S29)
 
-**Planned (D-009, not built).** No SQL runs anywhere yet. The tested SQL is `knowledge/supabase-auth-engineer/examples/fixtures/profiles.sql`; `examples/02-profiles-rls.mjs` runs it in an embedded Postgres and proves the rules below, except that the execute revoke on `private.handle_new_user()` has no test of its own yet and the dashboard role name is a stub. Rulings R-11 and R-12 (`docs/plans/supabase-auth-plan.md` §5) and contract V2-C3 (`docs/plans/v2-auth-build-plan.md` §3; the build copies the SQL to `supabase/migrations/0001_profiles.sql`) override older notes.
+**Planned (D-009, not built).** No SQL runs anywhere yet. The tested SQL is `knowledge/supabase-auth-engineer/examples/fixtures/profiles.sql`; `examples/02-profiles-rls.mjs` runs it in an embedded Postgres and proves the rules below, except that the execute revoke on `private.handle_new_user()` has no test of its own yet and the dashboard role name is a stub. Rulings R-11 and R-12 (`docs/plans/supabase-auth-plan.md` §5; both stand after Wave D, §7.2), R-32 (§7, the first `super_admin` order) and contract V2-C3 (`docs/plans/v2-auth-build-plan.md` §3; **unchanged** by Wave D; the build copies the SQL to `supabase/migrations/0001_profiles.sql`) override older notes. **The SQL is unchanged, but with client sign-ups on (D-009 amendment A1) the sign-up trigger runs for every client, so the "always `'user'`" rule and the metadata-escalation tests in example 02 carry more weight.** The console is Google only: the profiles role is the only app role, and there is no MFA.
 
 Owner: `supabase-auth-engineer`. Shared by `security-expert`, `qa-engineer` and `software-architect`.
 
@@ -36,18 +36,32 @@ Column privileges: `grant update (col)` is separate from a table-level grant, an
 
 ## Reading the role (Planned, R-11, R-2)
 
-On every `/api/console/*` request, after the token is verified (`readRole` in `_lib/auth-supabase.ts`): `GET <url>/rest/v1/profiles?select=role&id=eq.<sub>` with `apikey: <publishable key>` and `Authorization: Bearer <the user's access token>`, through the injected `deps.fetch`. **No supabase-js in functions.** `sub` is UUID-checked before it goes into the URL. RLS also limits the read to the caller's own row. **Exactly one row with `super_admin` passes.** Zero rows, several rows or a `user` row give 403 `role_required`; a REST 401 gives 401 `unauthorized`; a 5xx or a timeout gives 503 `auth_unavailable` (fail closed). Do not trust the JWT `role` claim (it is `authenticated` for everyone) or `user_metadata`. **No Custom Access Token hook, and no JS-side role cache**: a role change (including removal) must take effect on the next request, and the role-revoked test only works with a per-request read. Only the user's token and the publishable key are sent.
+On every `/api/console/*` request on the auth site, after the token is verified (`readRole` in `_lib/auth-supabase.ts`; guard step 5, which runs before the console-password unlock, so a client account never reaches the password or the lockout): `GET <url>/rest/v1/profiles?select=role&id=eq.<sub>` with `apikey: <publishable key>` and `Authorization: Bearer <the user's access token>`, through the injected `deps.fetch`. **No supabase-js in functions.** `sub` is UUID-checked before it goes into the URL. RLS also limits the read to the caller's own row. **Exactly one row with `super_admin` passes.** Zero rows, several rows or a `user` row give 403 `role_required`; a REST 401 gives 401 `unauthorized`; a 5xx or a timeout gives 503 `auth_unavailable` (fail closed). Do not trust the JWT `role` claim (it is `authenticated` for everyone) or `user_metadata`. **No Custom Access Token hook, and no JS-side role cache**: a role change (including removal) must take effect on the next request, and the role-revoked test only works with a per-request read. Only the user's token and the publishable key are sent.
 
 ## First super_admin, the owner step (Planned)
 
-The owner's account must exist and be confirmed first. Sign-ups are **off at launch** (R-14), so how her account is created (sign-ups on for a moment, or added in the dashboard) is *Unverified* and goes into the build's owner checklist (`docs/supabase-setup-checklist.md`). She signs in on `/console` with email, password and TOTP (no Google there, R-3), so if she first signed up with Google she sets a password once. Then, in the Supabase dashboard **SQL editor**:
+Order (R-32, Planned): sign-ups stay **off** until the owner is `super_admin` and the R-31 launch gates pass.
+
+1. With sign-ups off, she creates her user in the Supabase dashboard (Add user, auto-confirmed) with her Google address. The sign-up trigger gives it role `user`.
+2. In the dashboard **SQL editor** she runs:
 
 ```
 update public.profiles set role = 'super_admin'
 where id = (select id from auth.users where email = '<her email>');
 ```
 
-This is the only way to grant the role, and also how she removes it (set it back to `user`). The app has no secret key and users cannot change roles. A person must run it. An agent never does.
+3. At the cutover she signs in with **Google** on `/console` (the console has no email and password form), which links to that user. *Unverified:* that this linking works while sign-ups are off (plan §7.6, dev-project check). If it does not, she opens sign-ups for that minute, signs in, sets the role, then continues.
+4. Only then do sign-ups go on.
+
+An earlier unconfirmed password identity for her address is removed by her Google sign-in (Auth server source, `external.go` around l.441), and could never unlock the console anyway, because the unlock requires an `oauth` `amr` entry (R-25). "Allow new users to sign up = off" blocks a first-time Google sign-in (`signup_disabled`), which is why step 1 comes first.
+
+The statement is the only way to grant the role, and also how she removes it (set it back to `user`). The app has no secret key and users cannot change roles. A person must run it. An agent never does. Granting the role is not enough to use the console: she also needs the console password (`CONSOLE_PASSWORD_HASH`) to unlock it.
+
+## What sign-ups on means for the table (Planned; Wave D, plan §7, Jana's report §3)
+
+- **No session:** a caller with the publishable key can call the Auth endpoints. `signUp` and `/otp` (with `create_user` true) create `auth.users` rows, and our trigger inserts a `profiles` row with role `user` even before confirmation. That counts against the 500 MB Free database limit, and each call can send email. The Data API gives such a caller nothing: `anon` has no grants on `profiles`, `private` is not exposed, and execute is revoked.
+- **Confirmed clients** can read their own `profiles` row; update their own email, password and `user_metadata` (we never read it); and sign out. Console routes answer 403 `role_required`. Anonymous sign-ins would get the `authenticated` role (`auth-anonymous`), so keep them off; the verifier also rejects `is_anonymous`.
+- *Unverified:* whether unconfirmed users are ever cleaned up automatically. Treat it as an owner retention task (12 months inactive is recommended).
 
 ## Never
 

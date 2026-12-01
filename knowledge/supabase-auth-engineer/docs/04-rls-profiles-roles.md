@@ -1,6 +1,6 @@
 # RLS, the profiles table and role escalation
 
-**Planned (D-009, not built).** Answers plan Q3 (reading the role through RLS) and Q4 (preventing role escalation). The SQL is in `examples/fixtures/profiles.sql` and is proven by `examples/02-profiles-rls.mjs`. Updated in Wave B2: rulings **R-11** (the role read) and **R-12** (the profiles SQL) are applied below. Pinned contract: V2-C3 in `docs/plans/v2-auth-build-plan.md` §3.
+**Planned (D-009, not built).** Answers plan Q3 (reading the role through RLS) and Q4 (preventing role escalation). The SQL is in `examples/fixtures/profiles.sql` and is proven by `examples/02-profiles-rls.mjs`. Updated in Wave B2: rulings **R-11** (the role read) and **R-12** (the profiles SQL) are applied below. Pinned contract: V2-C3 in `docs/plans/v2-auth-build-plan.md` §3. **Wave D2 (2026-12-01): the SQL and R-11, R-12 are unchanged.** With client sign-ups on (D-009 amendment A1) the sign-up trigger runs for every client, so the "always `'user'`, never read the metadata" rule and example 02's escalation tests matter more. The first `super_admin` follows R-32's order (a dashboard-created user, the role update, then her Google sign-in on `/console`; sign-ups stay off until then). Anonymous callers with the publishable key can still create `auth.users` and `profiles` rows through the Auth endpoints (Jana's Wave D report §3), but get nothing from the Data API. Role check precedes the console-password unlock, so a client account never reaches the password.
 
 ## Sources (all accessed 2026-12-01)
 

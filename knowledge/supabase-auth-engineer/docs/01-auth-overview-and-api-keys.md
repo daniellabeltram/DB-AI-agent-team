@@ -2,7 +2,7 @@
 
 **Planned (D-009, not built).** Nothing here describes v1 behaviour. v1 uses the console password gate.
 
-Updated in Wave B2 for the rulings in `docs/plans/supabase-auth-plan.md` §5 (R-1 to R-18). Where this note and a ruling differ, the ruling wins.
+Updated in Wave B2 for the rulings in `docs/plans/supabase-auth-plan.md` §5 (R-1 to R-18) and in Wave D2 (2026-12-01) for the owner's answers and the Wave D rulings R-19 to R-40 (§6, §6.1, §7): Free plan, client sign-ups on, no TOTP, Google-only console, two Netlify sites. Where this note and a ruling differ, the ruling wins.
 
 ## Sources (all accessed 2026-12-01)
 
@@ -41,7 +41,7 @@ Updated in Wave B2 for the rulings in `docs/plans/supabase-auth-plan.md` §5 (R-
 
 ## Account settings that matter (read, general-configuration source)
 
-- **Allow new users to sign up**: "If this config is disabled, only existing users can sign in." *Unverified: whether this also blocks a first-time Google sign-in.* Test on the real project before relying on it for the "owner only" launch.
+- **Allow new users to sign up**: "If this config is disabled, only existing users can sign in." **Verified in Wave D (Auth server source, `external.go` l.366, `signup_disabled`): it also blocks a first-time Google sign-in.** So the owner's user is created in the dashboard first (R-32). *Unverified: that linking her Google sign-in to that dashboard-created user works while sign-ups are off (dev-project check).* *Unverified: that hosted Supabase runs exactly the server source Jana and Bastian read (the commit SHA could not be fetched).*
 - **Confirm email**: "Users will need to confirm their email address before signing in for the first time." On by default for hosted projects (passwords page).
 
 ## Plan facts (read unless marked)
@@ -49,8 +49,17 @@ Updated in Wave B2 for the rulings in `docs/plans/supabase-auth-plan.md` §5 (R-
 - Free projects with low activity over a 7-day period are paused; a paused project can be restored from the dashboard. Paid plans are not paused. The page text says restore within 1 year (its heading says 90 days: the two disagree, so confirm in the dashboard).
 - MAU quota: Free 50,000; Pro 100,000, then $0.00325 per MAU. Social sign-ins count. A user is counted once per billing cycle.
 - *Unverified (search summary only):* Pro costs about $25 per month.
-- Session time-boxing, inactivity timeout and single-session-per-user are **Pro plan and up** (sessions page, note 06). Leaked-password protection is **Pro plan or above** (note 06).
+- Session time-boxing, inactivity timeout and single-session-per-user are **Pro plan and up** (sessions page, note 06). Leaked-password protection is **Pro plan or above** (note 06). The owner chose **Free** (plan §6), so these are unavailable and dropped.
+
+## Wave D facts for the Free plan (read 2026-12-01 from the saved official pages in the session scratchpad, per Jana's Wave D report §4)
+
+- **Projects:** 2 free projects (billing page). That fits one dev project plus production, so a second Supabase project for the console is not available (plan X2).
+- **Limits:** 500 MB database, 5 GB egress, 50,000 MAU. A user is counted once per cycle when they sign in or refresh, Google included (MAU page).
+- **Pausing:** after 7 days of low "user database activity", with a warning email about a week before; restorable within 1 year; paid plans never pause (billing and pausing pages). With sign-ups on, a pause also blocks client sign-in and sign-up, and the console answers 503 `auth_unavailable`; booking is unaffected. *Unverified: whether Auth traffic counts as activity.*
+- **Log retention:** API and database logs keep **1 day** on Free, 7 days on Pro (`observability/logs.mdx`); log drains are Pro and above. *Unverified: that Auth logs follow the same 1 day.* Auth audit logs can optionally be written to `auth.audit_log_entries`, which uses database storage and records IPs for some events.
+- **JWT expiry:** 10 minutes is allowed; the docs recommend 5 to 60 minutes and name no plan limit.
+- **Pro-only or paid:** time-box, inactivity timeout, single session, leaked-password check, Advanced MFA (non-TOTP factors such as passkeys), log drains. The custom-domain add-on's price and Free availability are *Unverified*.
 
 ## Owner questions this note feeds
 
-Supabase plan tier (a paused Free project locks the owner out of the console); sign-ups on or off at launch; MAU cost.
+The pause now also locks clients out of their accounts (owner question 9, plan §7.5); MAU cost; which SMTP provider (note 06).

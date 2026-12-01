@@ -1,6 +1,6 @@
 # JWT signing keys, JWKS and claims
 
-**Planned (D-009, not built).** Answers plan Q2 (verifying the token in a function with only the publishable key). Updated in Wave B2: ruling **R-2** replaces the `getClaims` lean below with `jose` plus our own checks (see "Q2 answer"). Pinned contract: V2-C1 and V2-C9 in `docs/plans/v2-auth-build-plan.md` §3.
+**Planned (D-009, not built).** Answers plan Q2 (verifying the token in a function with only the publishable key). Updated in Wave B2: ruling **R-2** replaces the `getClaims` lean below with `jose` plus our own checks (see "Q2 answer"). Pinned contract: V2-C1 and V2-C9 in `docs/plans/v2-auth-build-plan.md` §3. Updated in Wave D2 (2026-12-01): there is no TOTP or `aal2` any more; guard step 6 is the console-password unlock (R-25, V2-C1), and `aal` is parsed at most and **never authorized on**.
 
 ## Sources (all accessed 2026-12-01)
 
@@ -35,8 +35,8 @@
 | `exp`, `iat` | Unix seconds. Required |
 | `sub` | the user id (UUID) |
 | `role` | the **Postgres role** used for RLS: `authenticated`, `anon`, `service_role`. **It is not our app role** |
-| `aal` | `aal1` (conventional sign-in) or `aal2` (a second factor was verified) |
-| `amr` | optional array, most recent first: `[{ "method": "totp", "timestamp": 1666086056 }, { "method": "password", "timestamp": ... }]`. Methods include `password`, `oauth`, `otp`, `totp` |
+| `aal` | `aal1` (conventional sign-in) or `aal2` (a second factor was verified). We have no MFA, so every token is `aal1`; we never authorize on it |
+| `amr` | optional array, most recent first: `[{ "method": "oauth", "timestamp": 1666086056 }]`. Methods (Auth server `models/factor.go`, Wave D): `password`, `oauth`, `otp`, `totp`, `recovery`, `magiclink`, `email/signup`. **Every sign-in creates a new session with an `amr` holding only that method**, so the oldest `amr` timestamp is the sign-in time (used for the 8 h limit) and the unlock requires an `oauth` entry (R-25). `POST /verify` always issues `otp`, whatever the type (`verify.go` l.285). Only MFA verify adds a claim to an existing session (`token.go` l.377+), and we have none |
 | `session_id` | the session this token belongs to |
 | `email`, `phone`, `is_anonymous` | present on user tokens |
 | `app_metadata` | not editable by the user |
@@ -58,7 +58,7 @@ A Custom Access Token hook can add claims; the required claims (`iss`, `aud`, `e
 - `getClaims` is a local signature check (fast, no Auth call per request) but it cannot see a signed-out session or a deleted user until the token expires.
 - `getUser(jwt)` calls `GET /user`. In the Auth server code (`api.go`), that route uses `requireAuthenticationAllowOAuthClient`, and `auth.go` (`maybeLoadUserOrSession`) returns **403 `session_not_found`** ("Session from session_id claim in JWT does not exist") when the session row is gone, and `user_not_found` when the user is gone, and `user_banned` for banned users. So `getUser` **does** catch a signed-out or deleted-user token. *Unverified: that the middleware that loads the session runs on this exact route (I read both files but did not trace the call chain). Test against the real project once.* The official sessions page says the same in other words: check `session_id` against `auth.sessions`.
 - Neither the server code read nor the library checks `aud` or `iss` for you.
-- *Unverified:* whether `GET /user` is rate limited per IP. The route list in `api.go` shows a limiter on `PUT /user` and none on `GET /user`.
+- *Unverified:* whether `GET /user` is rate limited per IP. The route list in `api.go` shows a limiter on `PUT /user` and none on `GET /user` (l.293-294), but the docs rate-limit table lists `/auth/v1/user`. It matters because our functions call it from Netlify's shared egress IPs: check on the dev project (W-8); if it counts, step 4 narrows to unlock, approve and job start (R-35).
 
 **Ruling R-2 (replaces the earlier `getClaims` lean; the older text said `getClaims` per request and `getUser` only on Approve and job start)**
 
@@ -67,7 +67,7 @@ A Custom Access Token hook can add claims; the required claims (`iss`, `aud`, `e
 3. **`jose` (exact pin):** `jwtVerify(token, createLocalJWKSet(jwks), { algorithms: ["ES256"], issuer: "<url>/auth/v1", audience: "authenticated", clockTolerance: 30 })`. The JWKS is fetched with the injected `deps.fetch`, cached module-wide for at most 10 minutes, with at most **one refetch per 60 s** for an unknown `kid` and a 5 s timeout.
 4. **Post-checks:** `role === "authenticated"`, `sub` is a UUID, `session_id` is present, `is_anonymous !== true`, and the **8 h absolute limit** from the oldest `amr` timestamp (401 `session_expired`). Never trust `role` as the app role, `user_metadata` or `getSession()`.
 5. **`GET /auth/v1/user`** (publishable `apikey` + the user's Bearer, through `deps.fetch`) on **every POST route**, so a signed-out session or a deleted user is refused (401 `unauthorized`). It was "Approve and job start only" before.
-6. Then read the app role from `public.profiles` with the user's own token through a plain `fetch` (note 04, R-11): exactly one `super_admin` row passes, otherwise 403 `role_required`. Then `aal2` (403 `mfa_required`).
+6. Then read the app role from `public.profiles` with the user's own token through a plain `fetch` (note 04, R-11): exactly one `super_admin` row passes, otherwise 403 `role_required`. Then (step 6, R-25) the console-password unlock record `auth/unlock/<sha256(session_id)>` (403 `unlock_required`); the earlier `aal2` / `mfa_required` check is **gone** (Wave D). The role check runs before the unlock, so a client account never reaches the password.
 7. Fail closed: if the JWKS, the Auth server or REST is unreachable, a 5xx or a timeout, answer 503 `auth_unavailable`, never "allow".
 8. Cold start cost: one JWKS fetch per function instance (the cache is in memory).
 
