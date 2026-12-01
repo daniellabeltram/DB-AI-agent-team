@@ -102,6 +102,29 @@ netlify.toml
 
 The Netlify docs say: *keep the functions directory outside the publish directory*. `netlify/functions` is outside `dist`, which is correct.
 
+### Planned (D-009 amendment A1, not built): two Netlify sites from one repo
+
+Planned only. The v1 diagram above stays the truth until the cutover commit (R-29). The auth site is a second Netlify site built from the same repo and branch `main` (R-20). Source of the Netlify facts: `knowledge/netlify-engineer/docs/two-sites-one-repo.md`.
+
+```
+Main site  <main-host>  (public PWA, Forms, forecast)
+  index.html, main bundle, sw.js, manifest     NO supabase-js, NO Supabase host, NO console secret
+  POST /  (Netlify Forms: booking, questionnaire, detection on)
+  GET  /api/forecast
+  /login /signup /account* /console*  -> 301 to <auth-host> (query string kept)
+  /auth/*                            -> 404
+
+Auth site  <auth-host>  (console and sign-in; deny-listed code only)
+  /console, /console/*  -> console.html (Google sign-in, console password unlock, Approve)
+  /login /signup /account /auth/* and any unknown path -> auth.html (Google, sign-up, reset)
+  /api/console/*, agent-job-background, console-reaper  (functions-auth directory)
+  console secrets: ANTHROPIC_API_KEY, GITHUB_TOKEN, CONSOLE_PASSWORD_HASH, SESSION_SECRET, JOB_INVOKE_SECRET
+  Blobs: its own `console` store (strong reads). Forms detection off. No service worker, no manifest.
+
+Browser on <auth-host> ── https://<project-ref>.supabase.co (Auth, the only Supabase host)
+Browser on <main-host> ── never talks to Supabase
+```
+
 ## 3. Where booking requests are stored → **Netlify Forms** (decision D-002)
 
 The comparison we made (kept for the record):
@@ -197,18 +220,22 @@ From the Netlify docs:
 
 **Banned names, in any scope** (checked in `src/`, `netlify/`, `.env.example` and `netlify.toml`; V2-C4): `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET` and `VITE_SUPABASE_*`. Never a `sb_secret_…` key and never the legacy `service_role` key, in Netlify or anywhere else. D-009 gives the app only the URL and the publishable key, so functions act as the signed-in user through RLS. Admin work (roles, deleting users) happens only in the Supabase dashboard.
 
-**Retired after the 14-day soak (R-15, V2-C4), not at cutover:**
+**Per-site variables with two sites (R-28, R-29, V2-C4; verified scope facts in `knowledge/netlify-engineer/docs/two-sites-one-repo.md` item 4):**
 
-| Variable | Retire when | Why |
-|---|---|---|
-| `CONSOLE_PASSWORD_HASH` | In the post-soak cleanup, 14 days after cutover | Replaced by Supabase sign-in. Kept only under fallback (b) |
-| `SESSION_SECRET` | In the post-soak cleanup, 14 days after cutover | Under the chosen design nothing derives keys from it: the cookie, CSRF and session records go with the Bearer design (R-8). Kept under fallback (b) |
+| Variable | Main site | Auth site | Why |
+|---|---|---|---|
+| `CONSOLE_PASSWORD_HASH` | None. Deleted from the main site after the soak | Functions, secret. **Permanent** | Unlocks the console and checks every Approve (R-25, R-26). Changing it cancels every unlock |
+| `SESSION_SECRET` | None. Deleted from the main site after the soak | Functions, secret. **Permanent** | Derives the lockout key and the `pwv` key (R-28). The cookie and CSRF keys retire |
+| `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER/REPO/BRANCH`, `JOB_INVOKE_SECRET`, `CLAUDE_DAILY_TOKEN_BUDGET` | None (v1 copies deleted after the soak) | Functions (as in the table above). New key and new PAT recommended | Console variables live on the auth site only, never team-shared |
+| `OPEN_METEO_API_KEY` | Optional, if bought | None | Only `/api/forecast` needs it |
 
-Both stay set during the soak, so an Instant rollback to v1 still has a working console. `JOB_INVOKE_SECRET` stays.
+The soak keeps the main site's v1 console variables, so an Instant rollback of the main site to a v1 deploy still has a working console. The main-site copies are removed in the post-soak cleanup, after the soak, never at cutover (R-29).
+
+On Free, scopes are not available (Pro only), so every variable a site holds is visible to that site's build and functions. That is why no console variable goes on the main site (verified: `environment-variables-overview`, "Scopes").
 
 **Publishable key in the bundle.** The publishable key is public by design and appears in `dist/` through the committed browser config. It is not a leak, so the `dist/` grep checks only secret shapes (`sb_secret_`, `sk-ant-`, `github_pat_`, `ghp_`). Don't mark it as a secret, and don't put it in a Netlify variable.
 
-**Order of changes (values apply only at deploy time).** The v2 build adds no variables, so nothing needs setting before the cutover deploy. The two retired variables are deleted only after the soak, never earlier, because a rollback needs them.
+**Order of changes (values apply only at deploy time).** The v2 build adds no variables, so nothing needs setting before the cutover deploy. The main site's copies of the console variables are deleted only after the 14-day soak, never earlier, because a rollback needs them. The auth site's `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` are not deleted at any point.
 
 **Frontend rule:** Vite exposes any variable prefixed `VITE_` to the browser bundle. **Never** prefix a secret with `VITE_`. Add a CI check that greps `dist/` for `sk-ant-` and `github_pat_`.
 
@@ -252,9 +279,26 @@ Both stay set during the soak, so an Instant rollback to v1 still has a working 
 
 ### Planned v2 Netlify config (D-009, not built)
 
-Applies only in the one cutover commit (R-15, no dual mode). `netlify.toml` is deny-listed, so a human commits it with `security-expert` review. Nothing here is live.
+Applies only in the one cutover commit (R-29, no dual mode). `netlify.toml` files are deny-listed, so a human commits them with `security-expert` review. Nothing here is live.
 
-- **CSP (R-13, V2-C6): one site-wide policy.** The only change to the current `/*` policy is adding the exact Supabase host to `connect-src`:
+**Two-site layout (R-20, R-38, V2-C11; "Proposal P", `knowledge/netlify-engineer/docs/two-sites-one-repo.md`).** Each site has a package directory set in the Netlify UI (the only place it can be set, per monorepos). The configuration file lives there. Both sites build from the repo root, so base stays unset.
+
+| | Main site `<main-host>` | Auth site `<auth-host>` |
+|---|---|---|
+| Package directory (UI) | `/sites/main` | `/sites/auth` |
+| Config file | `sites/main/netlify.toml` | `sites/auth/netlify.toml` |
+| Build command | `npm run build` | `npm run build:auth` |
+| Publish directory | `dist` | `dist-auth` |
+| Functions directory | `/netlify/functions` (`forecast` only) | `/netlify/functions-auth` (every console function, `agent-job-background`, `console-reaper`) |
+| Ignore | `./scripts/ignore-main-build.sh`: skip only when every changed path is auth-only | `./scripts/ignore-auth-build.sh`: skip only when every changed path is main-only. Never skip on `.claude/**` |
+| `included_files` | none | `/.claude/agents/*.md`, `/.claude/skills/*/SKILL.md` |
+
+- **No root `netlify.toml`.** A root file would apply to every site in the repo (monorepos: "Settings in a root configuration will apply to all sites"). The root file moves to `sites/main/netlify.toml` in the cutover commit. Fallback, if the owner won't move it: keep the root file and check whether it reaches the auth site. *Unverified until checked.*
+- **Ignore rules are needed on both sites.** With base as root, the default builds every site on every push. The ignore command runs from the base directory, exit 0 skips, exit 1 builds (ignore-builds). The script builds on any doubt (missing refs, git errors, an empty diff).
+- **Not yet verified:** whether a static import from outside the functions directory (`src/lib`) is bundled; whether a header block overrides the site-wide `/*` value; HSTS on the second site. These are in the gaps list of `two-sites-one-repo.md`.
+- **Redirects and headers are global per site** (file-config), so each site's own config file sets its own CSP and headers.
+
+- **CSP (R-13 as amended, V2-C6): one policy per site.** The auth site's policy adds the exact Supabase host to `connect-src`. The main site keeps the v1 policy with no Supabase host. The auth site's policy is:
 
   `default-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'`
 
@@ -305,26 +349,27 @@ Applies only in the one cutover commit (R-15, no dual mode). `netlify.toml` is d
       Referrer-Policy = "no-referrer"
   ```
 
-  **Unverified, and a gate before cutover.** The site-wide `/*` block sets `Referrer-Policy: strict-origin-when-cross-origin`. Whether a more specific block overrides an earlier header with the same name is not confirmed (`docs.netlify.com` was unreachable on 2026-12-01). Run `curl -I` on all six paths after the first deploy. If the `/*` value wins, stop: the fix is a site-wide policy change, which needs a `security-expert` decision (Bastian), not a silent edit.
+  **Unverified, and a gate before cutover.** The site-wide `/*` block sets `Referrer-Policy: strict-origin-when-cross-origin`. Whether a more specific block overrides an earlier header with the same name is not confirmed (the 2026-12-01 Netlify pages do not cover header precedence). On the two-site layout, these blocks sit in `sites/auth/netlify.toml`. Run `curl -I` on all six paths after the first deploy. If the `/*` value wins, stop: the fix is a site-wide policy change, which needs a `security-expert` decision (Bastian), not a silent edit.
 - **Functions set their own headers.** Custom headers don't reach function responses (see `knowledge/netlify-engineer/docs/headers.md`). Every `/api/console/*` response stays `Cache-Control: no-store` and `X-Robots-Tag: noindex` (V2-C1), set by the function itself.
 - **Service worker (`src/sw.ts`, human-reviewed; V2-C6, R-15):** network-only for `/console*`, `/auth/*`, `/login`, `/signup` and `/account*`. Bypass any same-origin GET that carries `code`, `token_hash`, `access_token`, `refresh_token`, `error`, `error_code` or `error_description`. Never precache `console.html` or `auth.html`. Cross-origin Supabase calls are already bypassed. `/sw.js` keeps `Cache-Control: no-cache`.
 - **Console route (R-3, resolved):** `console.html` replaces the v1 `/console*` → `/index.html` rewrite in the cutover commit. Its isolation (Invariant A) is checked by `guard:src` and tested end to end (V2-C7).
 - **Deploy-day checks (unverified, run on the first deploy):** `curl -I` on each header path; a request to `/auth/callback?code=test` to confirm the rewrite passes the query string to `auth.html`; and that `/console` and `/login` (no trailing segment) get the same headers as the rewritten target.
 
-**Supabase URL configuration (owner, in the Supabase dashboard; not in Netlify; R-9, V2-C5).**
+**Supabase URL configuration (owner, in the Supabase dashboard; not in Netlify; R-22, V2-C5).**
 
 | Setting | Value | Note |
 |---|---|---|
-| Site URL | `https://<production-domain>/auth/callback` | Used as the default redirect in auth emails (R-9). It is a page on the deny-listed `auth.html`, never `/` |
-| Redirect allow-list | Exactly `https://<production-domain>/auth/callback`, `https://<production-domain>/auth/confirm` and `https://<production-domain>/auth/reset-password` | No wildcards. The Auth server accepts any path on the Site URL's host, so the list must stay exact (R-9) |
-| Local development | `localhost` only in a **separate dev Supabase project**, never added to the production project | Owner decision (R-9) |
-| Deploy Previews and branch deploys | **None** on the allow-list | D-004 has no preview step, and R-9 adds no preview URLs. Sign-in works on production only |
+| Site URL | `https://<auth-host>/auth/callback` | Used as the default redirect in auth emails only if the code doesn't pass `redirectTo` (R-22). It is a page on the deny-listed `auth.html` on the auth host, never `/`. `<main-host>` appears nowhere |
+| Redirect allow-list | Exactly `https://<auth-host>/auth/callback`, `https://<auth-host>/auth/confirm`, `https://<auth-host>/auth/reset-password` and `https://<auth-host>/console/callback` | No wildcards. The Auth server accepts any path on the Site URL's host, so the list must stay exact, and R-21 makes that safe (R-22) |
+| Local development | `localhost` only in a **separate dev Supabase project**, never added to the production project | Owner decision (R-9, unchanged) |
+| Deploy Previews and branch deploys | **None** on the allow-list | D-004 has no preview step. Sign-in works on the production auth host only |
 
-**Free-plan impact (D-005).** No new Netlify feature, and nothing that needs a paid plan. Each `/api/console/*` request adds a cached JWKS lookup, a `/auth/v1/user` call on POST routes and one role read from Supabase. Function run time grows by about one network round trip per call. That is not measured, so check credit usage after cutover. The browser bundle grows by the Supabase client, which the service worker precaches; measure it before and after. **Supabase bills separately:** Free projects pause after 7 days of low activity, which locks the owner out of the console until the project is resumed. Paid plans never pause (plan §5.1). The tier is an owner decision (plan §5.4 Q2).
+**Free-plan impact (D-005).** Two Netlify sites are documented as allowed on Free (500-project limit), but the 300-credit monthly allowance is shared, and running out pauses **every** project, including the booking site (credits-how). Production deploys cost 15 credits each, so a push that builds both sites costs 30. Without ignore rules that is about 9 pushes a month; with them, single-site pushes cost 15. The planning cap and the budget are in `knowledge/netlify-engineer/docs/two-sites-one-repo.md` ("Credit budget"). Each `/api/console/*` request adds a cached JWKS lookup, a `/auth/v1/user` call on POST routes and one role read from Supabase. Function run time grows by about one network round trip per call, which is not measured. The browser bundle grows only on the auth site, because the main site loads no Supabase client. **Supabase bills separately:** Free projects pause after 7 days of low activity, which locks out the console and client sign-in (booking still works). Paid plans never pause (plan §5.1). The tier is an owner decision (plan §5.4 Q2).
 
 ## 7. Deploy flow
 
 1. Connect the GitHub repo to Netlify with continuous deployment on `main`.
 2. Every push to `main` (human or Agent-Console approval) triggers a build and an atomic deploy. Failed builds don't replace the live site.
 3. Agent Console approvals commit straight to `main` (D-004), so every approval is a production deploy. Batch changes to save Free-plan credits (D-005).
-4. Use instant rollback in the Netlify UI if an approved change breaks production.
+4. Use instant rollback in the Netlify UI if an approved change breaks production. Rollback is per site and free of credits, but the next Git-triggered production deploy overwrites it unless that site's auto publishing is locked (verified: deploys page).
+5. **Two sites (planned, D-009 amendment A1):** each push to `main` offers the build to both sites. Each site's ignore script skips its build when none of its inputs changed. A production deploy costs 15 credits and the Free plan allows 300 a month, shared by both sites, so the budget is about 9 pushes a month if both sites always build, or about 18 if only one does. Running out pauses every project, including the booking site. Stop builds on the auth site (stop-builds) if its builds must pause. Lock auto publishing (deploys) if a build should not publish.

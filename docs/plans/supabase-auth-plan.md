@@ -815,3 +815,13 @@ Base: your Wave D report and Dawn's Wave D report in the scratchpad (D-wren.md, 
 - **R-41 (Bastian N-11, Low):** if `<auth-host>` is a subdomain of the main domain, the two sites are same-site. Backstop: `document.domain` joins the V2-C7 isolation forbidden list, and the auth site sends `Origin-Agent-Cluster: ?1` on every response (V2-C6). A `*.netlify.app` or other unrelated auth host is also acceptable; the owner picks (plan §7.5 question 1).
 - **R-42 (Bastian N-10 follow-up):** `<auth-host>` must be the auth site's **primary** domain. Netlify's automatic redirects (domain alias or `*.netlify.app` → primary, HTTP → HTTPS) must stay on the auth site's own hosts; Nell confirms in R-38, and Tess's `curl -I` test checks every auth-site host answers without a cross-origin redirect.
 - **R-43:** the main site's `npm run build` stays as ADR-008 H-1 (typecheck, `guard:src`, `vite build`, `guard:dist`; no tests in the Netlify build). V2-C11 corrected.
+
+### 7.10 R-38 result: two sites on Netlify Free (Nell, D2)
+
+Answered from 22 official Netlify pages (`knowledge/netlify-engineer/docs/two-sites-one-repo.md`). **Viable but tight.**
+
+- **Credits:** Free is 300 credits a month, a hard limit; running out pauses **every** project, booking included. A production deploy costs 15 credits per site; failed deploys, rollbacks, previews and forms cost nothing. A push that builds both sites costs 30. With per-site `ignore` rules from day one, docs-only pushes cost 0 and most Approves build one site.
+- **Planning cap (owner decision, D-005):** about 150 deploy credits a month (about 10 single-site or 5 two-site pushes), leaving room for bandwidth. If exceeded: batch more, or move to a paid credit plan (price unverified). Batching approvals (CLAUDE.md rule) matters more than before.
+- **Layout P (proposed, Eero re-pins V2-C7, V2-C9 and V2-C11 in build Wave 0):** no root `netlify.toml`; package directories `sites/main` and `sites/auth`, set in the Netlify UI; functions split into `netlify/functions/` (main: forecast only) and `netlify/functions-auth/` (console, job runner, reaper); per-site ignore scripts that fail toward building. New deny paths for Bastian: `sites/**`, the ignore scripts, `vite.config.auth.ts`, `netlify/functions-auth/**`.
+- **Verified:** env vars are per site on Free (scopes and shared variables are paid), Blobs are per site, query strings survive redirects, Forms detection is per site, rollback is per site, custom subdomains work on Free, background and scheduled functions run on Free (scheduled only on published deploys).
+- **Still unverified:** whether a root `netlify.toml` also applies to the second site (so it must move), bundling of imports from outside a functions directory, header precedence, HSTS, exact prices.
