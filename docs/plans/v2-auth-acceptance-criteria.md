@@ -1,27 +1,41 @@
 # PhotobookingTeam v2 auth: flows and acceptance criteria (Wren)
 
-**Planned (D-009, not built).** Nothing here is v1 behaviour. The v1 console password gate (`docs/plans/v1-acceptance-criteria.md` section C) runs until v2 ships and passes QA and security. These criteria are for Piper (build) and Tess (tests) later.
+**Planned (D-009, not built).** Nothing here is v1 behaviour. The v1 console password gate (`docs/plans/v1-acceptance-criteria.md` section C) is the only gate in production until the v2 cutover (R-29), after QA GO and security APPROVE. These criteria are for Piper (build) and Tess (tests) later.
 
-Status: **Wave B2 applied, 2026-12-01.** Rulings R-3, R-6, R-7, R-8, R-14 and R-18 from `docs/plans/supabase-auth-plan.md` §5.2 and the pinned contracts V2-C1, C2, C5, C6 in `docs/plans/v2-auth-build-plan.md` §3 are applied. Dawn's copy (A6) and Kit's copy (A8) are in §7. Where this file and V2-C1…C10 disagree, the contract wins.
+Status: **Wave D2 applied, 2026-12-01.** Rewritten for the owner's answers (plan §6, §6.1) and the Wave D rulings R-19 to R-40 (plan §7), cited as "D-009 amendment A1 (Wave D)". Until Eero's amendment A1 is committed, `docs/decisions.md` still shows the old D-009 (TOTP, no Google on the console, sign-ups off); the decision text wins on paper until then (R-19), and **no build wave starts before A1 is committed**. Where this file and V2-C1 to V2-C11 (`docs/plans/v2-auth-build-plan.md` §3) disagree, **the contract wins**.
 
-Sources read: `knowledge/ux-designer-apple-hig/` (Apple HIG Entering data, Accessibility, WCAG 2.2 notes, read 2026-11-30 and 2026-12-01), plan §1, §2, §5, build plan §3, Dawn's report A6, Kit's report A8, and the saved Supabase MFA TOTP page (`auth-mfa-totp.md`) and Google branding page (`google-branding-guidelines.md`, page dated 2026-07-07).
+Sources read: `knowledge/ux-designer-apple-hig/` (Apple HIG Entering data, Accessibility, WCAG 2.2 notes, read 2026-11-30 and 2026-12-01), plan §6, §6.1 and §7, build plan §3 (V2-C1, C2, C5, C6), my Wave D report, Dawn's Wave D report, and (from Wave B2) Kit's report A8, the saved Google branding page (dated 2026-07-07).
 
-*Verified from the saved pages:* Google allows the button texts "Sign in with Google", "Sign up with Google" and "Continue with Google"; the "G" must keep its standard colours; the button may be scaled but not stretched. Supabase's TOTP flow is: sign in (aal1), `listFactors`, no factor means enrol (QR plus a plain-text secret for people who can't scan), a factor means verify.
-*Unverified (each gets a build-time check, build plan §6):* what Supabase returns for a duplicate sign-up and for an unconfirmed log in; whether "Allow new users to sign up = off" also blocks a first Google sign-in; whether Supabase refuses a password change from an aal1 recovery session when the account has a verified factor (this decides the reset mechanism, AR-4); installed-PWA Google return on iOS and Android (Kit's device checklist); the Google button's exact padding and size rules (Piper checks the live page).
+*Verified from the saved Google page:* Google allows the button texts "Sign in with Google", "Sign up with Google" and "Continue with Google"; the "G" keeps its standard colours; the button may be scaled but not stretched.
+*Unverified (each has a build-time check; plan §7.6):* what Supabase returns for a duplicate sign-up and for an unconfirmed sign-in; whether the Auth server checks the password before it reports "email not confirmed" (AL-3b); whether a first Google sign-in works while sign-ups are off (R-32); where the main app's cross-origin Sign in link opens on an iPhone Home Screen app, and where a Google return and Mail links land (Kit, a real iPhone); whether a password manager scopes the console password to the exact host (AU-3); whether `sessionStorage` is copied into a tab opened with `noopener` (Tess); the Google button's exact padding rules (Piper checks the live page); the RFC 9110 fragment rule behind R-21 (*unverified: rfc-editor.org not reachable from this session*).
 
-Prefixes: **AG** auth-global, **AS** sign up, **AL** sign in (AL-1…AL-12 the public `/login`; **AL-C** the console sign-in), **AO** sign out, **AR** reset, **AC** callback and confirm, **AE** console entry states (new in B2), **AN** not-owner, **AM** authenticator (TOTP) and Approve step-up, **AF** offline, **AP** installed PWA, **AX** account page. "44" means at least 44×44 CSS px with a hard floor of 24 (SC 2.5.8). All sample values are synthetic (`owner@example.com`).
+Prefixes: **AG** auth-global, **PL** public links (main site), **AS** sign up, **AL** sign in (AL-1 to AL-13 the public `/login`; **AL-C** the console sign-in), **AU** the unlock screen, **AO** sign out, **AR** reset, **AC** callback and confirm, **AE** console entry states, **AN** not-owner, **AM** the Approve sheet, **AF** offline, **AP** the installed iPhone app, **AX** account page. "44" means at least 44×44 CSS px with a hard floor of 24 (SC 2.5.8). All sample values are synthetic (`owner@example.com`, "Test Client").
 
-**Wording rule from Dawn (A6):** the verb on screen is **"Sign in" / "Sign out"**, never "Log in" / "Log out". Route names (`/login`) and test ids keep "login".
+**Wording rule from Dawn (A6):** the verb on screen is **"Sign in" / "Sign out"**, never "Log in" / "Log out". Route names (`/login`) and test ids keep "login". The public link labels are **"Sign in"** and **"Create account"** (R-31).
 
 ## Rulings applied in this wave
 
-| Ruling | What changed in this file |
+| Ruling | What it does to this file |
 |---|---|
-| **R-3** | Console sign-in is **email, password, then authenticator code**, inside `console.html` (AL-C, AM). **No Google button on `/console`**, and no Google wording or hint there. Google appears only on `/login` and `/signup` (`auth.html`). The console session lives in memory: a reload or a new tab means signing in again (AL-C-4). Idle sign-out after 30 min (AO-6, R-6). `/login/verify` is gone, and **no MFA prompt ever appears on `/auth/*`** (AG19). A TOTP user's password reset finishes in the studio area or in the Supabase dashboard (AR-4). |
-| **R-6** | 30 min idle sign-out in the console UI, with a warning (a Wren addition for SC 2.2.1, AO-6). Sign out is global, local when offline (AO-2, AO-3). 8 h absolute session (AE-3). |
-| **R-7, R-8** | The console screen comes from the result of `GET /api/console/agents` (section AE). No `/me` route. Role is checked before MFA, so a non-owner never learns that MFA exists. |
-| **R-14** | Sign-ups closed at launch, no public Sign in or Sign up link, `/signup` shows a closed state. **Confirmed: this matches the Wave A text** (Q13 below, AS-9, AL-1). |
-| **R-18** | Every `auth.*` string lives in deny-listed `src/auth/copy.ts`; console-only strings live in `src/console/**`. Neither may be a proposable file (§7). |
+| **R-19** | Cite "D-009 amendment A1 (Wave D)". No build before A1 is committed. Everything below is Planned (D-009, not built) |
+| **R-20, R-21** | **Two sites.** Main site `<main-host>` (public PWA, Forms, forecast). Auth site `<auth-host>` serves `console.html` (`/console`, `/console/*`) and `auth.html` (`/login`, `/signup`, `/auth/*`, `/account`). The auth site never redirects to another origin and strips any `#...` before anything else. Main site `/login`, `/signup`, `/account*`, `/console*` answer 301 to the auth site, `/auth/*` answers 404 (screen map, PL, AP) |
+| **R-22** | Redirect allow-list is four exact URLs on `<auth-host>`: `/auth/callback`, `/auth/confirm`, `/auth/reset-password`, `/console/callback`. The console's Google return lands on **`/console/callback`**, inside `console.html` (AL-C-11) |
+| **R-23** | **Memory-only sessions on both auth-site entries.** A reload, a new tab, or moving between `auth.html` and `console.html` means signing in again. Our own PKCE leg keeps only the verifier in that tab's `sessionStorage` (AL-C-11, AC). Reload notes on `/account` and the console (AG21) |
+| **R-24** | **Console sign-in is Continue with Google only.** No email or password fields, no "Forgot your password?", no MFA views. "Studio sign-in" is the `/console` `<h1>` only; `/login` has no studio line (PL-5, AL-C) |
+| **R-25** | The console password unlocks the console once per sign-in session: `POST /api/console/unlock`, 204. **New section AU.** Sign-out and idle sign-out call `POST /api/console/lock` first (AO) |
+| **R-26** | Approve asks for the console password every time (AM). The sheet is always empty on open. Errors: AM-R-5 |
+| **R-27** | Error codes, contract 2.0.0. The AE table uses `unlock_required` and `password_failed`; the two MFA codes are gone |
+| **R-31** | Sign-ups ON. Public links are footer anchors on home, the planner and About only, **not** on the wizard or Deposit received. Confirm and reset run on a tap. No CAPTCHA at launch. Seven gates before sign-ups open (AS) |
+| **R-32** | The owner's account exists and is `super_admin` before sign-ups open (gate 4) |
+| **R-33** | MFA is off for every factor type in the dashboard. No code calls `mfa.*` (AG19) |
+| **R-34** | Moot and removed here: the authenticator enrol and verify screens, the step-up code, the TOTP-user reset case, `auth.mfa.*` and the studio-reset copy |
+| **R-35** | Rate limits: unlock 5 per 60 s per IP. Many authenticated clients now reach `/api/console/*` and stop at 403 `role_required`; AN is the common case (AN-1) |
+| **R-36** | Privacy: Dawn's "Your account" section; `{privacyEmail}` and `{deletionDays}` are owner answers and launch gates (AS gates, AX-7) |
+| **R-37** | The auth site has no service worker, no manifest and is not installable. The main app's Sign in link leaves the app's scope. AP is rewritten; AF-5 changes |
+| **R-39** | Copy: Dawn's Wave D keys are pasted; the unlock and Approve slots say "your console password" and are marked "Dawn confirms at build" (section 7) |
+| R-6, R-7, R-8, R-13, R-14, R-18 | Stand as amended by plan §7.2: 30 min idle sign-out and 8 h limit; the console reads its state from `GET /api/console/agents` (401 before 403, role before unlock); one CSP per site; all `auth.*` strings live in deny-listed `src/auth/copy.ts`; console-only strings in `src/console/**` |
+
+R-28 (env), R-29 (cutover), R-30 (Blobs), R-38 (Netlify) and R-40 (path policy) change no screen. The unlock record never appears in the UI.
 
 ---
 
@@ -29,299 +43,367 @@ Prefixes: **AG** auth-global, **AS** sign up, **AL** sign in (AL-1…AL-12 the p
 
 ### Q9 (UX part): reset and confirmation messages
 
-**Recommendation (unchanged, confirmed by R-14):** every response that could reveal whether an account exists is **one identical message with identical timing and layout**.
+Every response that could reveal whether an account exists is **one identical message with identical timing and layout**.
 
-1. **Forgot password:** always `{copy.auth.resetSent}` ("If an account exists for that email, we sent a link..."), whether or not the account exists, whether or not sign-ups are open.
-2. **Sign up with an email that already has an account** (only while sign-ups are open): the same "Check your email" screen as a new sign-up. Dawn's body already starts "If this email can be used". Jana verifies Supabase's own response is uniform; if not, the client code must not branch on the difference.
-3. **Sign in failure** (public `/login` and the console): one message for "wrong password", "no such account", "Google-only account" and "not confirmed": `{copy.auth.errors.badCredentials}`. It carries a "Reset your password" link. **Dawn's `auth.errors.emailNotConfirmed` is deliberately not used**: a separate "please confirm your email" message would show that the account exists. While sign-ups are open, the same message also carries `{copy.auth.login.resendConfirm}`; while they are closed that link is not rendered (the flag is site-wide, so it reveals nothing about any account).
-4. **Resend and reset buttons** have a visible cool-down (follow Supabase's real limit). Show it as static text ("You can ask again in 1 minute") and announce **once** when it ends. Never a per-second live countdown.
-5. Never show raw provider errors, error codes, user ids or role names. Support needs only a short reference string, `{copy.auth.errors.reference}`, not derived from the account.
+1. **Forgot password:** always `{copy.auth.resetSent}`, whether or not the account exists.
+2. **Sign up with an email that already has an account:** the same "Check your email" screen as a new sign-up (needs Confirm email **and** Confirm phone on, R-31). Jana verifies Supabase's own response is uniform; if not, the client code must not branch on the difference.
+3. **Sign-in failure on `/login`:** one message, `{copy.auth.errors.badCredentials}`, for wrong password, no such account, Google-only account and (by default) not confirmed. It carries a "Reset your password" link and `{copy.auth.login.resendConfirm}` (sign-ups are on). **AL-3b (conditional):** if Jana confirms the Auth server verifies the password **before** it reports "email not confirmed", a correct password on an unconfirmed account may show `{copy.auth.errors.emailNotConfirmed}` plus the resend button. That reveals nothing, because the caller already holds the password, and real clients will hit it often. If it doesn't verify first, keep the single message.
+4. **Resend and reset buttons** have a visible cool-down (follow Supabase's real limit). Show it as static text and announce **once** when it ends. Never a per-second countdown.
+5. Never show raw provider errors, error codes, user ids or role names. A short reference string `{copy.auth.errors.reference}` is allowed, not derived from the account.
+6. **The console has no such message.** It signs in with Google only, so there is no credential error to hide (AL-C-6).
 
-### Q13 (UX part): what a client gains from an account, and should the public site show "Sign up"?
+### Q13 (UX part): what a client gains from an account, and the public links (reversed by the owner and R-31)
 
-**Today a client gains nothing.** Booking is request-based in Netlify Forms (D-002), payment is Stripe's hosted page (D-007), and there is no "my bookings" view because Supabase holds no bookings.
+**Honest limit (stays in the product and the owner's briefing).** A client gains nothing from an account today. Bookings stay in Netlify Forms (D-002), payment is Stripe's hosted page (D-007), and there is no "my bookings" view. The `/signup` intro must keep saying "You don't need one to request a session" (Dawn's text, section 7). I can't prescribe a benefit. Sign-ups cost support time and abuse exposure without a client benefit; the owner chose to open them anyway.
 
-**Confirmed against R-14 (no change needed):**
+- A later candidate is prefilling the booking email. It needs a new Eero decision because it breaks V2-C5 (the main bundle never imports supabase-js).
+- Booking **never** requires an account or a Supabase call. The wizard has no "sign in to book" wording, and it works if Supabase is down, paused or blocked.
 
-1. The public site shows no "Sign in" or "Sign up" anywhere: not in the header, tab bar (Book, Planner), footer, home, wizard or Deposit received page. Same rule as the Console in v1 (never in the tab bar, manifest shortcuts or footer).
-2. `/login` is reached by typing the address or from a bookmark. `/signup` is built (the owner asked for it) but **closed at launch**: it shows only the closed state (AS-9).
-3. When a client-facing feature exists, re-open this question with a real reason. Booking must **never require** an account or a Supabase call (the wizard works if Supabase is down, paused or blocked). The main bundle never imports supabase-js (V2-C5).
-4. `/account` is mainly the owner's page, and is built for any signed-in user (AX).
+The public links are specified in section PL.
 
 ---
 
 ## 2. Screen map
 
-| Route | Entry | Screen | Who sees it | In tab bar, footer or manifest |
+| Route | Site and entry | Screen | Who sees it | In tab bar, header or manifest |
 |---|---|---|---|---|
-| `/login` | `auth.html` | Sign in (Google, email and password). **No code step.** | Anyone who types the address | No |
-| `/signup` | `auth.html` | Create account, or the closed state | Anyone who types the address | No |
-| `/auth/confirm` | `auth.html` | Email link landing (`token_hash` + `verifyOtp`, confirm and recovery) | Link from an email | No |
-| `/auth/callback` | `auth.html` | Google callback (loading, error, cancelled) | Redirect from Google through Supabase | No |
-| `/auth/forgot-password` | `auth.html` | Ask for a reset link | Anyone | No |
-| `/auth/reset-password` | `auth.html` | Set a new password | After the email link | No |
-| `/account` | `auth.html` | Email, Sign out, delete-request note | Signed-in users | No |
-| `/console`, `/console/*` | `console.html` | Studio sign-in, then (from the `GET /agents` result, AE) the console, enrol, verify, not-owner, or a failure screen | Anyone who types the address sees the sign-in form only | No |
+| `/login` | auth, `auth.html` | Sign in (Google, email and password). Clients only | Anyone | No |
+| `/signup` | auth, `auth.html` | Create account (live), or the closed state if the flag is off | Anyone | No |
+| `/auth/confirm` | auth, `auth.html` | Email link landing: tap "Confirm my email" (AC-10) | Link from an email | No |
+| `/auth/callback` | auth, `auth.html` | Google callback for `/login` and `/signup` | Redirect from Google through Supabase | No |
+| `/auth/forgot-password` | auth, `auth.html` | Ask for a reset link | Anyone | No |
+| `/auth/reset-password` | auth, `auth.html` | Set a new password | After the email link | No |
+| `/account` | auth, `auth.html` | Email, Book a session, Sign out, deletion request | Signed-in users | No |
+| `/console`, `/console/*` | auth, `console.html` | Google sign-in, then (from the `GET /agents` result, AE) the unlock screen, the console, not-owner, or a failure screen | Anyone who types the address sees only the sign-in | No |
+| `/console/callback` | auth, `console.html` | The console's Google return (AL-C-11) | Redirect from Google | No |
+| `/login`, `/signup`, `/account*`, `/console*` on `<main-host>` | main | 301 to the same path on `<auth-host>` (query kept) | Anyone typing the old address | n/a |
+| `/auth/*` on `<main-host>` | main | 404 | Anyone | n/a |
 
 ```mermaid
 flowchart TD
+  M["Main site: footer links on home, planner, About"] -->|"absolute link"| L
   L["/login (auth.html)"] -->|email + password| D["/account"]
   L -->|Continue with Google| G["Google, then Supabase"] --> C["/auth/callback"]
   C -->|ok| D
   C -->|cancelled or error| L
-  L -->|Forgot your password?| F["/auth/forgot-password"] --> M["Check your email"] --> K["/auth/confirm"] --> R["/auth/reset-password"] --> D
-  S["/signup"] -->|open| E["Check your email"] --> K
-  S -->|closed| X["Closed state"]
-  CO["/console (console.html)"] --> SI["Studio sign-in: email + password"]
-  SI --> GA{"GET /agents"}
+  L -->|Forgot your password?| F["/auth/forgot-password"] --> E1["Check your email"] --> K["/auth/confirm: tap to continue"] --> R["/auth/reset-password"] --> D
+  S["/signup"] -->|open| E2["Check your email"] --> K2["/auth/confirm: Confirm my email"] --> D
+  S -->|flag off| X["Closed state"]
+  CO["/console (console.html)"] --> SI["Continue with Google"]
+  SI --> CB["/console/callback"] --> GA{"GET /agents"}
   GA -->|200| O["Console"]
   GA -->|403 role_required| N["Not-owner (AN)"]
-  GA -->|403 mfa_required| LF{"listFactors"}
-  LF -->|verified factor| V["Enter code (AM verify)"] --> GA
-  LF -->|none| EN["Set up second check (AM enrol)"] --> GA
+  GA -->|403 unlock_required| U["Unlock screen (AU)"] -->|"POST unlock: 204"| GA
   GA -->|401 session_expired| T["Signed out after 8 hours"]
-  GA -->|503 auth_unavailable| U["Server-failure screen"]
-  O -->|Approve| AP["Confirm sheet + fresh code (AM)"]
+  GA -->|503 auth_unavailable| V["Server-failure screen"]
+  O -->|Approve| AP["Confirm sheet + console password (AM)"]
 ```
 
-The two entries never share a session. A session made on `/login` (aal1, in `sessionStorage`) is **not** a console session; the owner signs in again on `/console`.
+The two entries and the main site never share a session (R-23). A session made on `/login` is **not** a console session: the owner signs in on `/console` with Google, then unlocks. A client who signs in on `/login` and then types `/console` signs in again and lands on AN.
 
 ---
 
 ## 3. Global rules for every auth screen (AG)
 
 1. All rules in `docs/plans/v1-acceptance-criteria.md` G1-G14 apply (lang, one `<h1>`, landmarks, skip link, focus ring, zoom and reflow, error pattern, live regions, motion, never "Booked" or "Confirmed" about a session).
-2. **Titles:** "{Screen} · Daniella Beltram Photography", for example "Sign in · Daniella Beltram Photography". **Every `/console` state** (sign-in, enrol, verify, not-owner, failure, the real console) uses the single title "Studio owner area · Daniella Beltram Photography", so a tab title never signals the user's role.
-3. **Consistent help (SC 3.2.6):** "Contact Daniella" (a `mailto:` link) is in the footer at the same place as on every public page. This **changes** v1's exception for the console login: a locked-out owner needs help most there. The auth pages and every console screen before the console itself carry the normal footer, built inside their own entry (no import from the main bundle).
-4. **One primary action per screen.** The filled button is the form's submit ("Sign in", "Create account", "Send reset link", "Save new password", "Verify"). The Google button follows Google's button specification (AL-4) and is the only other prominent control. "Forgot your password?" and "New here? Create an account" are text links.
-5. **No CAPTCHA, no puzzle, no timed challenge, no "type the characters", no image selection** anywhere (SC 3.3.8). Throttling is Supabase's job (no CAPTCHA at launch, R-14).
-6. **Paste and password managers always work.** Never `onpaste` blocking, never `autocomplete="off"` on credential fields, never a custom keyboard, never a split code box.
+2. **Titles:** "{Screen} · Daniella Beltram Photography", for example "Sign in · Daniella Beltram Photography". **Every `/console` state** (Google sign-in, callback, unlock, not-owner, failure, the real console) uses the single title "Studio owner area · Daniella Beltram Photography", so a tab title never signals the user's role.
+3. **Consistent help (SC 3.2.6):** "Contact Daniella" (a `mailto:` link) is in the footer at the same place as on every public page. The auth pages and every console screen before the console itself carry the normal footer, built inside their own entry (no import from the main bundle; R-21 closed import list).
+4. **One primary action per screen.** The filled button is the form's submit ("Sign in", "Create account", "Send reset link", "Save new password", "Unlock", "Approve and deploy"). The Google button follows Google's button specification (AL-4) and is the only other prominent control. "Forgot your password?" and "New here? Create an account" are text links.
+5. **No CAPTCHA at launch** (R-31). **No puzzle, no timed challenge, no "type the characters", no image selection** ever (SC 3.3.8). A non-interactive check may be turned on later only after a Bastian ruling, because a third-party script on the auth origin breaks R-21's "only our code there". If it is ever on:
+   - It shows no puzzle and needs no user action.
+   - `role="status"` says `{copy.auth.check.running}` once. On failure the summary says `{copy.auth.check.failed}`, the input is kept, and the screen offers Try again and "Contact Daniella". It is never a dead end.
+   - It never appears on the console (the console's import list stays closed) or the Approve sheet.
+   - Tess runs axe, keyboard and VoiceOver on it.
+   - Cheaper checks come first: email confirmation, a raised email quota, Supabase's per-IP limits. Bastian's triggers: the email limit is hit, sign-up bursts appear, or a complaint arrives.
+6. **Paste and password managers always work.** Never `onpaste` blocking, never `autocomplete="off"` on credential fields, never a custom keyboard.
 7. **Field attributes (exact):**
 
 | Field | `type` | `autocomplete` | Other |
 |---|---|---|---|
 | Email | `email` | `username` on sign in (so managers pair it with the password), `email` on sign up and forgot password (Piper tests with a manager) | `inputmode="email"`, `autocapitalize="off"`, `spellcheck="false"`, `required` |
-| Password (sign in, console) | `password` | `current-password` | `required` |
+| Password (sign in, `/login`) | `password` | `current-password` | `required` |
 | New password (sign up, reset) | `password` | `new-password` | `required`, `aria-describedby` points at the rules text |
-| Authenticator code | `text` | `one-time-code` | `inputmode="numeric"`, `pattern="[0-9]*"`, `maxlength="6"`, `autocapitalize="off"`, `spellcheck="false"`, **one field, not six boxes** |
-| Console password (fallback b) | `password` | `current-password` | `required` |
+| Console password (unlock screen and Approve sheet) | `password` | `current-password` | `required`, `autocapitalize="off"`, `spellcheck="false"`, body ≤ 1,024 characters (V2-C2). Asked in the console only (AU-3 on the hidden username field) |
 
-8. **Show password:** every password field has a text button "Show password" / "Hide password" (visible text, `aria-pressed`, at least 44), right after the field in the DOM. Because a reveal exists, there is **no "confirm password" field** (SC 3.3.7). Dawn's `auth.errors.passwordMismatch` is therefore unused. Toggling never clears the value or moves focus.
-9. **Password rules are shown before typing**, in text under the label: `{copy.auth.signUp.password.hint}` with `{minLength}` = **12** (V2-C10), read from one constant, never hard-coded twice. Tied to the input with `aria-describedby`. Never colour-only, never validated per keystroke.
-10. **Errors** follow v1 G9: inline message per field (`aria-describedby`, `aria-invalid="true"`) **and** a summary at the top (`tabindex="-1"`, `<h2>`, list of links) that takes focus on a failed submit. Failures that belong to no field (wrong credentials, rate limit, outage) use **only** the summary, with `role="alert"` on first appearance. Input is never cleared, including the password after a failed sign in (SC 3.3.7). The one exception is a single-use authenticator code after a failed Approve (AM-13), where clearing is required for security.
-11. **Submit button states:** never disabled to enforce validity. Disabled only while a request is in flight (label becomes `{copy.auth.login.working}` "Signing you in…", `aria-busy="true"` on the form, a `role="status"` line says the same) and while offline (AF).
+8. **Show password:** every password field has a text button "Show password" / "Hide password" (visible text, `aria-pressed`, at least 44), right after the field in the DOM. Because a reveal exists, there is **no "confirm password" field** (SC 3.3.7). Toggling never clears the value or moves focus.
+9. **Password rules are shown before typing**, in text under the label: `{copy.auth.signUp.password.hint}` with `{minLength}` = **12** (V2-C10), read from one constant. Tied to the input with `aria-describedby`. Never colour-only, never validated per keystroke.
+10. **Errors** follow v1 G9: inline message per field (`aria-describedby`, `aria-invalid="true"`) **and** a summary at the top (`tabindex="-1"`, `<h2>`, list of links) that takes focus on a failed submit. Failures that belong to no field (wrong credentials, a wrong console password on the unlock screen, rate limit, outage) use **only** the summary, with `role="alert"` on first appearance. Input is never cleared (SC 3.3.7). The one exception is a console password after a failed commit on the Approve sheet (AM-R-5), cleared for security.
+11. **Submit button states:** never disabled to enforce validity. Disabled only while a request is in flight (the label changes, `aria-busy="true"` on the form, a `role="status"` line says the same) and while offline (AF).
 12. **Targets:** every button, link in a form, toggle and input is at least 44 px tall. Text links in running text have at least 44 px of vertical hit area.
 13. **Focus management:** when the screen changes inside the app, focus moves to the new `<h1>` (`tabindex="-1"`). On a full page load, don't steal focus.
-14. **No PII in the URL, titles, logs or analytics.** The email may be shown on screen (SC 3.3.7) but is never put in a query string. `next` is a same-origin relative path (`src/auth/redirects.ts`, `safeNext`); anything else is dropped silently and the default destination (`/account`) is used. **`next` is never used for the console**: it has its own sign-in.
-15. **Never cache or index:** the service worker is network-only for `/console*`, `/auth/*`, `/login`, `/signup`, `/account*` and bypasses any same-origin GET carrying `code`, `token_hash`, `access_token`, `refresh_token`, `error`, `error_code` or `error_description` (V2-C6). Criteria check only visible behaviour: reloading `/auth/callback` after use shows the used state (AC-7), not a blank page.
-16. **Status line vs alert:** progress and success use `role="status"` (polite). `role="alert"` is for failures only, once per failure. Never announce per keystroke.
+14. **No PII in the URL, titles, logs or analytics.** The email may be shown on screen (SC 3.3.7) but never goes in a query string. `next` is a same-origin relative path (`safeNext(raw, origin, entry)`, scoped per entry); anything else is dropped silently. **`next` is never used for the console**: it has its own sign-in.
+15. **Never cache or index.** The auth site has no service worker (R-37). The main site's service worker serves no shell for `/login`, `/signup`, `/account*`, `/console*` and `/auth/*`, and bypasses any same-origin GET carrying `code`, `token_hash`, `access_token`, `refresh_token`, `error`, `error_code` or `error_description` (V2-C6). Criteria check only visible behaviour: reloading `/auth/callback` after use shows the used state (AC-7), not a blank page.
+16. **Status line vs alert:** progress and success use `role="status"`. `role="alert"` is for failures only, once per failure. Never announce per keystroke.
 17. **Reduced motion and transparency:** v1 G12 plus `prefers-reduced-transparency` (Sable's solid fallback). Auth cards never use glass behind text that carries a password rule or error.
 18. **No JavaScript:** the pages need JS. Show `{copy.auth.noscript}` in a `<noscript>`.
-19. **No MFA outside the console (R-3).** `auth.html` never calls `mfa.*`, `listFactors`, `getAuthenticatorAssuranceLevel` or `/auth/v1/factors` and never shows a code field. Tess asserts this by intercepting network calls on every `auth.html` route.
-20. **Time limits (SC 2.2.1):** the only time limits are the console's 30 min idle sign-out (with a warning, AO-6) and the 8 h session (announced on return, AE-3). Nothing else expires while the user is typing.
+19. **No MFA anywhere (R-24, R-33).** No file calls `mfa.*`, `listFactors` or `getAuthenticatorAssuranceLevel`, no route calls `/auth/v1/factors`, and no screen shows a code field. Tess asserts it by intercepting network calls on every route of both entries.
+20. **Time limits (SC 2.2.1):** the only time limits are the console's 30 min idle sign-out (with a warning, AO-6) and the 8 h session (explained on return, AE-3). Nothing else expires while the user is typing. There is no countdown for the unlock or the Approve password: they have no time window.
+21. **Reload note (R-23):** sessions live in memory, so a reload or new tab means signing in again. `/account` and the console sign-in say so in plain words *before* it happens (AX-5, AL-C-4). The wizard, planner and other main-site pages are unaffected.
+22. **Origin and opener (R-21):** both entries refuse to run unless `location.origin === AUTH_ORIGIN` and `window.opener === null`. A link into the auth site from the main site never uses `target="_blank"`.
 
 ---
 
 ## 4. Screens
 
+### PL. Public links on the main site (replaces Q13 points 1 to 4, R-31, R-37)
+
+- **PL-1.** Home, the planner and About each have a footer `<nav aria-label="Account">` with two text links in this order, at least 44 px high: `{copy.nav.login}` ("Sign in") to `AUTH_ORIGIN + "/login"` and `{copy.nav.signUp}` ("Create account") to `AUTH_ORIGIN + "/signup"`.
+  - They are plain absolute anchors, with the origin imported from deny-listed `src/content/site-origins.ts`. No `target="_blank"` (AG22).
+  - They sit next to "Contact Daniella" in the same place on all three pages (SC 3.2.3, 3.2.6).
+  - They are **not** on the booking wizard or Deposit received. Dawn's reason: they must never look like a booking step or a confirmation, so nobody reads an account as a booking. **This narrows my Wave D PL-1, which had them on every page.**
+- **PL-2.** The links are static. The main bundle never imports supabase-js (V2-C5), so it can't know who is signed in. Sessions are memory-only, so a visitor who follows a link always sees the form.
+- **PL-3.** The links are not in the tab bar (Book, Planner, About), not in manifest shortcuts, not in the header, and not in Deposit received. No banner, prompt or upsell about accounts appears anywhere in page content. One primary action per screen holds.
+- **PL-4.** Booking never needs an account or a Supabase call. The wizard has no "sign in to book" wording.
+- **PL-5.** Nothing public links to `/console`. `/login` is the client page and carries **no "Studio sign-in" line** (R-24). "Studio sign-in" is only the `<h1>` on `/console`.
+- **PL-6.** Success on `/login` or `/signup` ends at `/account`, or at a safe relative `next`. Never at `/console`.
+- **PL-7.** The labels are "Sign in" and "Create account" (R-31). The visible text is the accessible name: Dawn's `nav.*.aria` strings are **not used** ("Create an account" does not contain the visible words "Create account", SC 2.5.3). The footer nav's `aria-label` is `{copy.nav.account.label}` ("Account").
+- **PL-8.** The main app's links leave the app's scope for another origin. Where they open in an installed iPhone app is unverified (AP-1).
+
 ### AS. Sign up (`/signup`)
 
-States: **closed (launch default, AS-9)**, open, submitting, check-your-email, error.
+States: open (the launch state, R-31), submitting, check-your-email, error, **closed (only when the config flag is off, or Supabase answers "sign-ups not allowed")**.
 
-1. Open state focus order: skip link, header, `<h1>` `{copy.auth.signUp.title}`, `{copy.auth.signUp.intro}`, the Google button (AL-4), "or", Email, New password, show-password button, "Create account" (primary), `{copy.auth.signUp.haveAccount}` link to `/login`, footer. In standalone mode the Google block moves after the form, as in AL-1.
+1. Focus order: skip link, header, `<h1>` `{copy.auth.signUp.title}`, `{copy.auth.signUp.intro}`, the Google button (AL-4), "or", Email, New password, show-password button, "Create account" (primary), `{copy.auth.signUp.haveAccount}` link to `/login`, footer.
 2. **Email** and **New password** only. No name, phone, birth date or marketing checkbox. The sentence `{copy.auth.signUp.consent}` (with the link `{copy.auth.signUp.privacyLink}`) sits under the button. It is a notice, not a checkbox.
-3. Validation runs on submit. Email format is also checked on blur. Errors per AG10, using `auth.errors.emailRequired`, `emailInvalid`, `passwordRequired`, `passwordShort`.
+3. Validation runs on submit. Email format is also checked on blur. Errors per AG10 (`emailRequired`, `emailInvalid`, `passwordRequired`, `passwordShort`).
 4. **On success the screen replaces itself** with **Check your email**. Same screen for a new email and one that already has an account.
-5. **Check your email:** `<h1>` `{copy.auth.confirmEmail.title}`; `{copy.auth.confirmEmail.body}` with the typed address shown as text; secondary button `{copy.auth.confirmEmail.resend}` with the cool-down text; text link `{copy.auth.confirmEmail.change}` (returns to the form with the email still filled in, SC 3.3.7); `role="status"` announces `{copy.auth.confirmEmail.resent}` once per send. The resend button is this screen's primary action because it is the only thing the user might need.
+5. **Check your email:** `<h1>` `{copy.auth.confirmEmail.title}`; `{copy.auth.confirmEmail.body}` with the typed address shown as text; secondary button `{copy.auth.confirmEmail.resend}` with the cool-down text; text link `{copy.auth.confirmEmail.change}` (back to the form, email kept, SC 3.3.7); `role="status"` announces `{copy.auth.confirmEmail.resent}` once per send. Under the body, two lines that are the same for everyone, so they reveal nothing and a client who never gets an email isn't stranded:
+   - `{copy.auth.confirmEmail.noEmail}`, with "signing in" and "reset your password" as links.
+   - `{copy.auth.confirmEmail.tabNote}`: the link may open in a new tab or another browser, and that is fine.
 6. **Resend** stays disabled for the cool-down; when it ends, one polite announcement. Rate-limit failures use `{copy.auth.errors.tooManyAttempts}`.
 7. Leaving and coming back does **not** restore the email from storage (no PII in storage); the browser's own form restore is fine.
 8. Offline: AF.
-9. **Closed state (R-14, the launch state):** `<h1>` `{copy.auth.signUp.closedTitle}`; one sentence `{copy.auth.signUp.closedBody}`; primary link-styled button `{copy.auth.common.book}` to `/book`; secondary link "Sign in" (`{copy.auth.login.title}`) to `/login`. **No form.** This copy must not tell a visitor how to get access: no "invite", no "later", no "ask Daniella".
-10. If the owner turns sign-ups on later, the same route shows the open state with no other code change. The closed state is selected by a build-time or config flag (Eero and Piper decide), and a failed sign-up response of "signups not allowed" must also show AS-9, never a raw error.
-11. Google sign-up on a closed project: AC-6.
+9. **Closed state (flag off):** `<h1>` `{copy.auth.signUp.closedTitle}`; one sentence `{copy.auth.signUp.closedBody}`; primary `{copy.auth.common.book}` (absolute link to the main site's booking page); secondary link "Sign in" to `/login`. **No form.** It must not tell a visitor how to get access: no "invite", no "later", no "ask Daniella". The flag lets the owner close sign-ups later.
+10. Google sign-up with the flag off: AC-6.
+11. **AS-14.** A user who is signed in **in this tab** and navigates to `/signup` inside the app goes to `/account` with no form flash. A cold load has no session (R-23), so it always shows the form.
+12. **Gates before sign-ups open (R-31, R-32; Tess and Conrad confirm each, in this order):**
+    1. Custom SMTP is set and its email limit raised (Supabase's default sender reaches only team members, at 2 per hour).
+    2. The privacy notice "Your account" section is published (Dawn drafts it, a professional reviews it).
+    3. `{privacyEmail}` and `{deletionDays}` have owner answers. No placeholder may ship.
+    4. The owner's account exists and is `super_admin` (R-32). This guards against someone pre-registering her address.
+    5. "Confirm email" **and** "Confirm phone" are on.
+    6. The iPhone device check (AP-8) is recorded.
+    7. The owner has chosen what happens to accounts that never confirm.
+13. **Abuse risk to tell the owner.** Custom SMTP defaults to about 30 emails an hour. A bot flooding sign-ups could use that up and block her own reset or confirmation emails. Nell and Jana raise the quota. The Free plan's pause (after about 7 days of low activity, *unverified*) now blocks client sign-in too. Booking is unaffected, and `auth.unavailable` links to Book.
 
-### AL. Sign in (public `/login`, `auth.html`)
+### AL. Sign in (public `/login`, `auth.html`; clients only)
 
-States: idle, submitting, error, signed-in redirect. **There is no code step on this page (R-3).**
+States: idle, submitting, error, signed-in redirect.
 
-1. Focus order in a **normal browser tab:** skip link, header, `<h1>` `{copy.auth.login.title}` ("Sign in"), the line `{copy.auth.login.studio}` ("Studio sign-in"), the Google button, `{copy.auth.login.or}`, Email, Password, "Show password", `{copy.auth.login.forgot}` (text link), "Sign in" (primary), `{copy.auth.login.noAccount}` (**rendered only while sign-ups are open**, hidden when closed), footer.
-   Focus order in the **installed app (standalone)**: Email, Password, "Show password", forgot link, "Sign in", `{copy.auth.login.or}`, the Google button, its hint (AP-2), footer (R-15: email and password first, Google second). DOM order equals visual order in both cases (SC 1.3.2, 2.4.3); never reorder with CSS alone.
+1. Focus order: skip link, header, `<h1>` `{copy.auth.login.title}` ("Sign in"), the Google button, `{copy.auth.login.or}`, Email, Password, "Show password", `{copy.auth.login.forgot}`, "Sign in" (primary), `{copy.auth.login.noAccount}` (always rendered while sign-ups are on, hidden when the flag is off), footer. **No "Studio sign-in" line** (PL-5). DOM order equals visual order (SC 1.3.2, 2.4.3); never reorder with CSS alone. The auth site cannot be installed (R-37), so there is no separate "standalone" order.
 2. Email and password per AG7. A password manager fills both with one action.
-3. **Failure** → summary `{copy.auth.errors.badCredentials}` plus the "Reset your password" link (`{copy.auth.reset.title}`). Focus goes to the summary. The email stays filled in.
-4. **Continue with Google.** The visible text is exactly `{copy.auth.login.google}` = **"Continue with Google"**, one of the three texts Google allows (saved branding page). Official style and logo as published by Google: standard-colour "G", no recolouring, no re-drawn logo, no stretching. Sable does not restyle it; Piper builds it from Google's spec. Our rules on top: height at least 44 px (Google allows scaling that keeps the aspect ratio); the accessible name is its visible text; the logo is `aria-hidden`; a normal `:focus-visible` ring (3 px, 3:1) outside Google's own border. Under `prefers-contrast: more` only the surrounding ring and spacing change.
-5. Tapping it starts a **top-level navigation**. Show `role="status"` text `{copy.auth.google.opening}` and disable the button for the round trip. If the user returns with Back, the button is enabled again (`pageshow` with `persisted`).
-6. `{copy.auth.login.forgot}` goes to `/auth/forgot-password` with the typed email carried over in memory (not in the URL, SC 3.3.7).
-7. A signed-in user who opens `/login` is sent to `next` (if a safe relative path) or `/account`, with no flash of the form.
-8. **Session-ended variant:** when `/account` loses its session, send the user to `/login?next=/account` with the status line `{copy.auth.session.expired}` above the form.
-9. **No second step.** Sign in on `/login` always ends at `/account` (or `next`), whether or not the account has an authenticator. A user with a verified factor is **not** asked for a code here, and the page makes no MFA call (AG19). The studio area is a separate sign-in (AL-C).
-10. Rate limit (429 or Supabase's equivalent): `{copy.auth.errors.tooManyAttempts}`; the submit re-enables with no timer.
-11. Provider outage or a paused project: `{copy.auth.unavailable}`, with a link `{copy.auth.common.book}` (booking never depends on Supabase). Not a dead end.
-12. Targets, keyboard (Enter submits from either field, Esc does nothing), 200% text and 320 px reflow per AG.
-13. **Google button while sign-ups are closed:** R-3 puts Google on `/login`, so it stays. It can only work for an account that already exists (AC-6 covers a new Google user). *Open item for Conrad and the owner: hide it while closed?* The criteria are written so one flag can hide the button, the "or" divider and the AP-2 hint together.
+3. **Failure** → summary `{copy.auth.errors.badCredentials}` plus the "Reset your password" link and `{copy.auth.login.resendConfirm}`. Focus on the summary. The email stays filled in. See Q9 point 3 for AL-3b.
+4. **Continue with Google.** The visible text is exactly `{copy.auth.login.google}` = **"Continue with Google"**. Official style and logo as published by Google: standard-colour "G", no recolouring, no stretching. Sable does not restyle it; Piper builds it from Google's spec. Our rules on top: height at least 44 px; the accessible name is its visible text; the logo is `aria-hidden`; a `:focus-visible` ring (3 px, 3:1) outside Google's own border.
+5. Tapping it starts a **top-level navigation**. Show `role="status"` text `{copy.auth.google.opening}` and disable the button for the round trip. On Back, `pageshow` with `persisted` enables it again.
+6. `{copy.auth.login.forgot}` goes to `/auth/forgot-password` with the typed email carried over **in memory** (not in the URL, SC 3.3.7).
+7. A user signed in **in this tab** who opens `/login` inside the app goes to `next` or `/account` with no form flash.
+8. **Session-ended variant:** when `/account` loses its session during a visit (a failed refresh, a sign-out elsewhere), go to `/login?next=/account` with the status `{copy.auth.session.expired}` above the form. A **cold load or reload** of `/account` shows the sign-in with **no** reason line, because the visitor didn't lose anything they had.
+9. Sign in always ends at `/account` (or `next`). There is no second step, no code and no unlock on this page.
+10. Rate limit: `{copy.auth.errors.tooManyAttempts}`; the submit re-enables with no timer.
+11. Provider outage or a paused project: `{copy.auth.unavailable}`, then `{copy.auth.unavailable.booking}`, then a link `{copy.auth.common.book}`. The same on `/signup`. Never mention the pause or the plan to clients. Not a dead end.
+12. Keyboard (Enter submits from either field, Esc does nothing), targets, 200% text and 320 px reflow per AG.
+13. If the sign-ups flag is ever off, the Google button, "or" divider and "New here?" line stay for existing accounts. A new Google user gets the closed state (AC-6).
 
-### AL-C. Studio sign-in (`/console`, `console.html`; R-3)
+### AL-C. Console sign-in (`/console`, `console.html`; R-24)
 
-States: idle, submitting, error, checking, signed out for a reason (idle, 8 h).
+States: idle, opening Google, returning, error, signed out for a reason (idle, 8 h, signed out elsewhere).
 
-1. **Where:** `/console` and `/console/*` with no session in memory show this form **in place**. No redirect to `/login`, and the URL does not change. The page makes no Supabase call until the user submits.
-2. **Content, in focus order:** skip link, header, `<h1>` `{copy.auth.login.studio}` ("Studio sign-in"), a `role="status"` slot (empty, or the reason of AL-C-8), Email, Password, "Show password", `{copy.auth.login.forgot}`, "Sign in" (primary), `{copy.auth.console.reloadNote}`, footer. In standalone mode the line `{copy.auth.pwa.ownerUseBrowser}` is added under the note (AP-9).
-3. **No Google button, no "or", no "Create an account", no hint that Google exists** (R-3). An owner who first signed up with Google sets a password with "Forgot your password?" (owner question 7). Tess asserts the string "Google" is absent from the rendered DOM of every console state.
-4. **Reload and new tab sign in again.** The session is memory only, so a reload, a new tab or a restored tab always shows this form. `{copy.auth.console.reloadNote}` says so in plain words before the user submits, so it is not a surprise. Back and forward navigation show the form too. Nothing sensitive is in the page history (V2-C5).
-5. **Submit:** email and password, AG7 and AG11. On success show `role="status"` `{copy.auth.callback.loading}` and call `GET /api/console/agents`. The screen then follows section AE. A signed-in user at aal1 gets 403 `mfa_required` and goes to AM verify or enrol without the console ever being shown.
-6. **Failure:** summary `{copy.auth.errors.badCredentials}`, focus on the summary, email and password kept. Rate limit: `{copy.auth.errors.tooManyAttempts}`. Outage: AE (`auth.unavailable`). Offline: AF.
-7. `{copy.auth.login.forgot}` opens `/auth/forgot-password` (a full page load on `auth.html`). Leaving the console loses nothing (nothing is held). After the reset the user comes back to `/console` and signs in with the new password (AR-4).
-8. **Reason line:** after an idle sign-out, an 8 h limit or a global sign-out elsewhere, the form shows the reason in the status slot (AO-6, AE-3) and focus goes to the `<h1>`. The reason is only a status line, not an alert.
-9. **Refuses to run in a window opened from another page (`window.opener` set):** show only the screen `{copy.auth.console.openerBlockedTitle}` and `{copy.auth.console.openerBlockedBody}`. No form, no Supabase call. This is a rare state and never shown to a normal visit.
-10. Keyboard, targets, 200% text and 320 px as AG. Paste and password managers work (SC 3.3.8). The Authenticator code is on the next screen (AM), never on this one.
+1. **AL-C-1.** `/console` and `/console/*` with no session in memory show this screen **in place**. The URL doesn't change, and no Supabase call happens until the user taps Google.
+2. **AL-C-2. Content, in focus order:** skip link, header, `<h1>` `{copy.auth.login.studio}` ("Studio sign-in"), a `role="status"` slot (empty, or the reason of AL-C-8), the Google button, `{copy.auth.console.reloadNote}`, the link `{copy.auth.console.notStudio}` ("Not the studio owner? Go to the home page"), footer. **There are no email or password fields, no "or", no "Forgot your password?", no "Create an account" and no MFA words.** The Google button spec is the same as AL-4, so muscle memory carries over (SC 3.2.4).
+3. **AL-C-3.** The accessible name of the button is `{copy.auth.login.google}`. Tess's check: the Google button appears **only** in the signed-out state of the console, never on any screen after sign-in (unlock, not-owner, console, sheets).
+4. **AL-C-4. Reload and new tab sign in again.** The session is memory only (R-23), so a reload, a new tab or a restored tab always shows this screen, and with Google it means a round trip, then the unlock (AU). `{copy.auth.console.reloadNote}` says so before the user taps. Back and forward show this screen too. Nothing sensitive is in the page history.
+5. **AL-C-5.** After the Google return the console calls `GET /api/console/agents`. The result is 200 (the console), 403 `role_required` (AN), 403 `unlock_required` (AU) or a failure row (AE).
+6. **AL-C-6.** There is no credential error here. Failures belong to Google or to the exchange (AL-C-11). Rate limit: `{copy.auth.errors.tooManyAttempts}`. Outage: AE. Offline: AF.
+7. **AL-C-7.** There is no "Forgot your password?" on this screen. If she forgets the **console** password, no screen can fix it: the owner changes `CONSOLE_PASSWORD_HASH` in the auth site's environment, following the runbook (Nell and Quinn name the steps). Changing it cancels every unlock (R-25 `pwv`).
+8. **AL-C-8. Reason line:** after an idle sign-out, the 8 h limit or a global sign-out elsewhere, the screen shows the reason in the status slot and focus goes to the `<h1>`. The reason is a status line, not an alert.
+9. **AL-C-9.** Refuses to run in a window opened from another page (`window.opener` set): show only `{copy.auth.console.openerBlockedTitle}` and `{copy.auth.console.openerBlockedBody}`. No Google button, no Supabase call.
+10. **AL-C-10.** Keyboard, targets, 200% text and 320 px as AG.
+11. **AL-C-11. Google return on the console (`/console/callback`, inside `console.html`).**
+    - Tapping Google shows the status `{copy.auth.google.opening}`, disables the button, and re-enables it on `pageshow` with `persisted`.
+    - The return states reuse the AC strings and keep the single console title: loading, cancelled, error, slow, used, missing verifier. Each ends in this same sign-in screen (no navigation) with a primary "Try again". The cancelled and error texts here have **no "email" fallback**: `{copy.auth.console.callback.cancelled}`.
+    - The PKCE verifier is the only thing stored (tab `sessionStorage`, key `pb-pkce-console`). It is read and deleted before the exchange, and refused if older than 5 min (R-23). A fragment token is refused and cleared.
+    - Success calls `GET /api/console/agents` and follows the AE table. There is no intermediate page, and it never goes to `/login`.
+    - Never display the Google name, photo or email.
+    - A signed-in user who is not the owner lands on AN, never on an error.
+    - If the sign-ups flag is off and the Google user is new, show the closed state with `callback.closedTitle`. Don't say the account wasn't recognised.
+
+### AU. Unlock screen (`/console`, `console.html`; R-25)
+
+Shown when `GET /api/console/agents` returns 403 `unlock_required`: the owner is signed in with Google and is `super_admin`, and has not typed the console password in this session (or the record is older than 8 h, or the password hash changed).
+
+1. **Who sees it.** Only an already-verified `super_admin`. The role check runs before the unlock check (V2-C1 step 5 before 6), so **a client account never sees this screen**: it gets AN. Nothing from the console is shown, loaded or announced before a 200 (AE-6). The page title is the single console title.
+2. **Content, in focus order:** skip link, header, `<h1>` `{copy.auth.unlock.title}`, a `role="status"` slot, `{copy.auth.unlock.body}`, **one field** `{copy.auth.unlock.label}` ("Console password"), the hint `{copy.auth.unlock.hint}` (tied with `aria-describedby`), "Show password", primary **"Unlock"** (`{copy.auth.unlock.submit}`), secondary "Sign out" (`{copy.auth.logout.button}`), footer. One primary action.
+3. **Field.** `type="password"`, `autocomplete="current-password"`, `required`, paste and managers allowed (SC 3.3.8), a Show password toggle, no `maxlength` below 1,024. **Hidden username field (my call):** include one visually hidden, `readonly`, `tabindex="-1"`, `aria-hidden="true"` text input with `autocomplete="username"` and the fixed value "Studio console". It gives password managers a stable item to save and fill, and it holds no personal data. It is never read aloud and never reachable by keyboard. *Unverified:* whether managers pair it correctly and whether they scope the item to the exact host (owner and Bastian check at setup, plan §7.6). If a manager offers a client login here, remove the field and accept a password-only item.
+4. **Submit** (`POST /api/console/unlock` with `{ password }`): the button reads `{copy.auth.unlock.working}` ("Unlocking…"), `aria-busy="true"`, and a polite status says the same. A **204** is followed by `GET /agents` again. A 200 shows the console and moves focus to the console `<h1>`. The password is never stored, logged, put in a URL or kept after the screen unmounts.
+5. **Wrong password, lockout, and "not signed in with Google" are one outcome.** 403 `password_failed` shows **one** message, `{copy.auth.unlock.failed}`, in the summary (`role="alert"` once, focus on the summary). The input is **kept** (SC 3.3.7) and focus returns to the field from the summary link. The text never says whether the cause was a wrong password or a lockout. *Optional, Bastian confirms:* after the third failure in a row, add `{copy.auth.unlock.failedRepeat}` ("Still not working? Wait a few minutes before you try again.").
+6. **Other results:**
+   - 429 (unlock is 5 per 60 s per IP): `{copy.auth.errors.tooManyAttempts}`; the button re-enables with no timer.
+   - 503 `auth_unavailable`: stay on this screen with `{copy.auth.unavailable}`, button re-enabled (the fault is ours, not the password).
+   - 401 `session_expired`: the 8 h screen. 401 `unauthorized`: the Google sign-in with `{copy.auth.session.expired}`. 403 `role_required`: AN.
+   - 403 `unlock_required` **again** after a 204 (AE-4): the server-failure screen, not a second prompt.
+7. **Sign out** calls `POST /api/console/lock` first (best effort), then a **global** sign-out (local when offline), and shows AL-C with `{copy.auth.logout.done}` (AO-2).
+8. The 30 min idle timer (AO-6) runs on this screen as on the console. The warning dialog and sign-out apply here too.
+9. Offline: AF (the Unlock button is disabled with the reason in text, the typed value is kept).
+10. Keyboard: Enter submits, Esc does nothing. 44 px targets. 200% text and 320 px as AG.
 
 ### AO. Sign out
 
-1. Sign out is a button (not a link) named `{copy.auth.logout.button}` ("Sign out"), at least 44 px, in these places only: `/account`, the console header, the not-owner screen (AN) and the verify and enrol screens (AM). No confirmation dialog.
-2. On tap: clear the session on this device immediately, then request a **global** sign-out (`signOut({ scope: "global" })`, R-6).
+1. Sign out is a button (not a link) named `{copy.auth.logout.button}` ("Sign out"), at least 44 px, in these places only: `/account`, the console header, the unlock screen (AU) and the not-owner screen (AN). No confirmation dialog.
+2. On tap: clear the session in this tab immediately, call `POST /api/console/lock` first **when on the console** (best effort), then request a **global** sign-out (`signOut({ scope: "global" })`). A lock that fails (offline, 5xx) never blocks sign-out; the reaper deletes unlock records older than 8 h.
    - **From `/account`:** go to `/login` with status `{copy.auth.logout.done}` ("You're signed out."), focus on the `<h1>`.
-   - **From the console:** the same page shows the studio sign-in (AL-C) with the same status line. No navigation, so the console's in-memory data is gone by construction.
+   - **From the console:** the same page shows the Google sign-in (AL-C) with the same status line. No navigation, so the console's in-memory data is gone by construction.
 3. **Offline, or the global request fails:** the local session is still cleared, and the status line is `{copy.auth.logout.local}` ("You're signed out on this device."), never a false "everywhere". Sign out works offline locally.
-4. After sign out on `/account`, Back must not show a signed-in page: protected pages re-check the session on `pageshow`. The console has no stored session, so there is nothing to show.
-5. **Silent expiry mid-task (console):** a refresh failure or 401 while the console is open shows `role="alertdialog"` with focus trapped and one action, "Sign in again", which shows the studio sign-in on the same page. The **unsent chat draft, the open job id and the open proposal id are kept in page memory** and restored after the next successful sign-in **on that page** (SC 3.3.7). A reload, a new tab or a closed tab loses them (AL-C-4).
+4. After sign-out on `/account`, Back must not show a signed-in page: protected pages re-check the session on `pageshow`.
+5. **Silent expiry mid-task (console):** a refresh failure or 401 while the console is open shows `role="alertdialog"` with focus trapped and one action, "Sign in again", which shows the Google sign-in on the same page. The **unsent chat draft, the open job id and the open proposal id are kept in page memory** and restored after the next successful sign-in **and unlock on that page** (SC 3.3.7). A reload, a new tab or a closed tab loses them (AL-C-4).
 6. **Idle sign-out (R-6).** "Idle" means no pointer, key, touch or scroll in the console for 30 min. Automatic polling and streaming don't count as activity.
-   - At **28 min** show `role="alertdialog"` `{copy.auth.console.idleWarnTitle}` / `{copy.auth.console.idleWarnBody}` with a primary "Stay signed in" (`{copy.auth.console.idleStay}`) and a secondary "Sign out". Focus goes to the dialog heading. Any use of "Stay signed in" resets the timer. This warning is a Wren addition so the limit can be extended (SC 2.2.1); Bastian confirms it adds no risk.
-   - At **30 min** the memory client is wiped and the console is replaced by AL-C with the status `{copy.auth.console.idleSignedOut}`. Unsent draft text and open ids stay in page memory as in AO-5. Transcript and proposal content are removed from the DOM (nobody sees them over the owner's shoulder). A job already running keeps running on the server; after signing in again the console shows its current state if the job id is in memory.
-7. If the console holds unsent draft text, `beforeunload` shows the browser's own leave-page confirmation (the text is the browser's). Never when nothing is unsent.
+   - At **28 min** show `role="alertdialog"` `{copy.auth.console.idleWarnTitle}` / `{copy.auth.console.idleWarnBody}` with a primary "Stay signed in" (`{copy.auth.console.idleStay}`) and a secondary "Sign out". Focus goes to the dialog heading. "Stay signed in" resets the timer. This warning is a Wren addition so the limit can be extended (SC 2.2.1); Bastian confirms it adds no risk.
+   - At **30 min** the console calls `POST /api/console/lock` (best effort), wipes the memory client and replaces the console with AL-C and the status `{copy.auth.console.idleSignedOut}`. Unsent draft text and open ids stay in page memory as in AO-5. Transcript and proposal content are removed from the DOM. A job already running keeps running on the server; after signing in and unlocking again the console shows its current state if the job id is in memory.
+7. If the console holds unsent draft text, `beforeunload` shows the browser's own leave-page confirmation. Never when nothing is unsent.
 
-### AR. Forgot password, email, reset
+### AR. Forgot password, email, reset (clients, public pages)
 
-1. **`/auth/forgot-password`:** `<h1>` `{copy.auth.reset.title}`; `{copy.auth.reset.intro}`; Email (prefilled if known); primary `{copy.auth.reset.submit}` ("Send reset link"); text link "Back to sign in" (`{copy.auth.callback.backToLogin}`).
-2. On submit the screen shows **Check your email** with `{copy.auth.resetSent}`, identical for every address, plus a resend button (cool-down per Q9 point 4). It says nothing about whether the address is registered. It also works for an account created with Google, which is how its owner sets a first password.
-3. **The email link** opens `/auth/confirm` (`token_hash` + `verifyOtp`, works in any browser context): skeleton and `role="status"` `{copy.auth.confirm.checking}`. On success it moves to **`/auth/reset-password`** with no flash. On a valid recovery session: `<h1>` `{copy.auth.reset.new.title}`; one field `{copy.auth.reset.new.label}` (autocomplete `new-password`, rules text AG9, show-password button); primary `{copy.auth.reset.new.submit}`.
-4. **Success and the TOTP rule (R-3).** The recovery session is aal1 and **`/auth/*` never asks for an authenticator code** (AG19). Two cases, and the build picks the mechanism for the second:
-   - **Account without an authenticator, or the save is accepted:** the user is signed in on `auth.html`; go to `/account` with status `{copy.auth.reset.done}`.
-   - **Account with an authenticator, where the save needs a second step (build-time check, see the unverified note):** the page shows **no code field and no MFA wording**. It shows `<h1>` `{copy.auth.reset.studioTitle}` and `{copy.auth.reset.studioBody}` with a primary link "Open the studio area" to `/console`, **or** (if the build chooses the dashboard route) the owner resets in the Supabase dashboard and this page never needs the case. Either way the old password stays unchanged until the change is finished. The chosen mechanism and its tests are Bastian's ruling in Wave 4 (build plan §6 item 7).
-   - **Tests:** no request to an MFA endpoint on any `auth.html` route; after the finished reset the owner signs in on `/console` with the new password and a code.
-5. **Expired, used or invalid link** (at `/auth/confirm` or `/auth/reset-password`): `<h1>` `{copy.auth.reset.expiredTitle}`; `{copy.auth.reset.linkExpired}`; primary `{copy.auth.reset.requestNew}` (to forgot-password, email carried over in memory); no technical detail.
+1. **`/auth/forgot-password`:** `<h1>` `{copy.auth.reset.title}`; `{copy.auth.reset.intro}`; Email (prefilled if known, in memory); primary `{copy.auth.reset.submit}` ("Send reset link"); text link "Back to sign in" (`{copy.auth.callback.backToLogin}`).
+2. On submit the screen shows **Check your email** with `{copy.auth.resetSent}`, identical for every address, plus a resend button (cool-down per Q9 point 4). It also works for an account created with Google, which is how its owner sets a first password.
+3. **The email link** opens `/auth/confirm` or `/auth/reset-password` on `<auth-host>` (Jana picks the call order; both are on the redirect allow-list, R-22). **Nothing is consumed on page load**, because mail scanners can burn a one-time link (AC-10). The new-password form shows at once: `<h1>` `{copy.auth.reset.new.title}`; one field `{copy.auth.reset.new.label}` (`new-password`, rules text AG9, show-password button); primary `{copy.auth.reset.new.submit}`. The verify and the password update both run on submit.
+4. **Success (R-34).** The recovery session is a normal one. A reset always ends on `/account` with `{copy.auth.reset.done}`, in this tab. There is no authenticator case and no "studio" step. The owner has no Supabase password for the console, so she never needs a reset to reach it.
+5. **Expired, used or invalid link:** `<h1>` `{copy.auth.reset.expiredTitle}`; `{copy.auth.reset.linkExpired}`; primary `{copy.auth.reset.requestNew}` (email carried over in memory); no technical detail.
 6. A weak or rejected password shows the rule text in the summary, keeps the input, and focuses the field: `{copy.auth.errors.passwordShort}` for length, `{copy.auth.errors.passwordRejected}` for any other Supabase refusal.
-7. The reset email's link opens in whatever browser the mail app uses; token_hash links work there, and the done and expired states show `{copy.auth.pwa.emailLinkElsewhere}` under the primary action (AP-4).
+7. Every done and expired screen offers an in-page way out (AP-5): "Back to sign in" or "Book a session".
 
-### AC. Google callback and email confirm (`/auth/callback`, `/auth/confirm`)
+### AC. Google callback and email confirm (`/auth/callback`, `/auth/confirm`; the console's own return is AL-C-11)
 
 1. **Loading:** title "Signing you in · Daniella Beltram Photography"; `<h1>` `{copy.auth.callback.loading}` ("Finishing sign-in…"); spinner `aria-hidden` plus a `role="status"` sentence. No layout shift. Maximum wait before the timeout state: 10 seconds.
-2. **Success:** no intermediate page. Go straight to `next` (safe relative) or `/account`. Focus on the new `<h1>`. **Never to `/console`** (the console has its own sign-in).
-3. **Cancelled** (user closed Google's screen; an access-denied style return): `<h1>` `{copy.auth.callback.cancelledTitle}`; `{copy.auth.callback.cancelled}`; primary `{copy.auth.callback.retry}` (to `/login`). `role="status"`, not red, not an alert. The sentence already offers the email route, so it is plain text, not a second button.
-4. **Error** (state mismatch, code exchange failed, missing code verifier, network): `<h1>` `{copy.auth.callback.errorTitle}`; `{copy.auth.callback.error}`; primary `{copy.auth.callback.backToLogin}`; the reference (`{copy.auth.errors.reference}`). `role="alert"` once. In standalone mode a missing verifier or failed exchange shows the installed-app panel instead (AP-3). Never show provider error text. Never auto-retry.
+2. **Success:** no intermediate page. Go straight to `next` (safe relative) or `/account`. Focus on the new `<h1>`. **Never to `/console`.**
+3. **Cancelled** (user closed Google's screen): `<h1>` `{copy.auth.callback.cancelledTitle}`; `{copy.auth.callback.cancelled}`; primary `{copy.auth.callback.retry}` (to `/login`). `role="status"`, not an alert.
+4. **Error** (state mismatch, code exchange failed, missing verifier, network): `<h1>` `{copy.auth.callback.errorTitle}`; `{copy.auth.callback.error}`; primary `{copy.auth.callback.backToLogin}`; the reference `{copy.auth.errors.reference}`. `role="alert"` once. Never show provider error text. Never auto-retry. If Kit's iPhone check shows a Google return can fail in an in-app view, add the secondary `{copy.auth.pwa.copyLink}` (AP-3).
 5. **Timeout** after 10 s: the Error screen with `{copy.auth.callback.slow}` as the first sentence.
-6. **Closed sign-ups with a new Google user:** `<h1>` `{copy.auth.callback.closedTitle}` (same words as `signUp.closedTitle`), `{copy.auth.signUp.closedBody}`, primary `{copy.auth.common.book}`. It must not say "your Google account was not recognised".
-7. **Already used or expired code, or a reload of the callback:** `<h1>` `{copy.auth.callback.usedTitle}` with a primary "Sign in" (`{copy.auth.login.title}`). No blank page, no redirect stack.
+6. **Sign-ups flag off, new Google user:** `<h1>` `{copy.auth.callback.closedTitle}` (same words as `signUp.closedTitle`), `{copy.auth.signUp.closedBody}`, primary `{copy.auth.common.book}`. It must not say "your Google account was not recognised".
+7. **Already used or expired code, or a reload of the callback:** `<h1>` `{copy.auth.callback.usedTitle}` with a primary "Sign in". No blank page, no redirect stack. A reload also finds no verifier, which is the same state.
 8. The callback never displays the Google name, photo or email.
-9. Never mount console code on the callback or any `/auth/*` page (the console is a separate entry).
-10. **`/auth/confirm`** (email links for confirm and recovery) uses AC-1's pattern with `{copy.auth.confirm.checking}`. Confirm success goes to `/account`; recovery success goes to `/auth/reset-password` (AR-3); an expired or used link is the AR-5 screen.
+9. Never mount console code on the callback or any `/auth/*` page (a separate entry, R-21).
+10. **AC-10. `/auth/confirm` must not use up a one-time link on page load alone.**
+    - Show `<h1>` `{copy.auth.confirm.title}` ("Confirm your email") and a primary button `{copy.auth.confirm.button}` ("Confirm my email"). `verifyOtp` runs on the tap. The recovery link follows the same rule (AR-3).
+    - On success show `{copy.auth.confirm.done}` ("Your email is confirmed. You're signed in."), then go to `/account` (AX-1). The session exists in this tab only.
+    - An expired or used link shows the AR-5 screen.
 
-### AE. Console entry states (R-7, R-8, new in B2)
+### AE. Console entry states (R-7, R-8, R-25, R-27)
 
-`console.html` decides which screen to show from the **result of `GET /api/console/agents`** (there is no `/me` route). Order of checks on the server is V2-C1: a 401 wins over a 403, and **the role is checked before MFA**, so a non-owner never learns that an authenticator exists.
+`console.html` decides which screen to show from the **result of `GET /api/console/agents`** (no `/me` route). The server order is V2-C1: a 401 wins over a 403, and **the role is checked before the unlock**, so a non-owner never learns the unlock exists.
 
 1. **Table (Tess tests every row; zero console data may be in the DOM or in the network response for any non-200 row):**
 
-| Result of `GET /agents` | Screen | Heading, announcement, focus | Copy |
+| Result | Screen | Heading, announcement, focus | Copy |
 |---|---|---|---|
-| No session in memory | Studio sign-in (AL-C); no request is made | `<h1>`, no announcement | `auth.login.studio` |
+| No session in memory | Google sign-in (AL-C); no request is made | `<h1>`, no announcement | `auth.login.studio` |
 | **200** | The console | console `<h1>`, focus on it | none (v1 console) |
 | **403 `role_required`** | **Not-owner** (AN) | `<h1>`, focus on it | `auth.notOwner.*` |
-| **403 `mfa_required`** | Call `mfa.listFactors()`. A **verified** TOTP factor: **AM verify**. None, or only an unverified one: **AM enrol** | `<h1>`, focus on it | `auth.mfa.*` |
+| **403 `unlock_required`** | **Unlock screen** (AU) | `<h1>`, focus on the field's `<h1>` first, then Tab | `auth.unlock.*` |
 | **401 `session_expired`** | "Signed out after 8 hours": explanation and primary "Sign in again" (to AL-C) | `<h1>`, `role="status"` | `auth.console.sessionLimitTitle`, `auth.session.expired`, `auth.console.sessionLimit` |
-| **401 `unauthorized`** | Studio sign-in with the status line (a token the server no longer accepts, for example after a global sign-out elsewhere) | `<h1>`, `role="status"` | `auth.session.expired` |
-| **403 `step_up_required`** | Only **Approve** can return it. The confirm sheet stays open with the code field (AM-13). On any other route treat it as the server-failure screen | in the sheet | `auth.mfa.wrongCode` |
-| **503 `auth_unavailable`** | **Server-failure screen**, not the user's fault: "Try again", `role="alert"` | `<h1>`, alert once | `auth.console.checkFailedTitle`, `auth.unavailable` |
+| **401 `unauthorized`** | Google sign-in with the status line (for example after a global sign-out elsewhere) | `<h1>`, `role="status"` | `auth.session.expired` |
+| **503 `auth_unavailable`** (the Auth server, the role read or the unlock record) | **Server-failure screen**, not the user's fault: "Try again", `role="alert"` | `<h1>`, alert once | `auth.console.checkFailedTitle`, `auth.unavailable` |
 | 403 `forbidden`, 429, any other 5xx or an unexpected body | Same server-failure screen with `auth.errors.generic` (429: `auth.errors.tooManyAttempts`) | as above | as above |
 | Network error, offline | Server-failure screen with `auth.errors.network`, or AF-5 if the browser reports offline | as above | |
 
+| Result of a POST | Where it is handled |
+|---|---|
+| `POST /unlock` **204** | Call `GET /agents` again: 200 shows the console (AU-4) |
+| `POST /unlock` 403 `password_failed` | Inline on AU (AU-5) |
+| `POST /lock` **204** | Sign-out continues (AO-2). A failed lock never blocks it |
+| `POST /proposals/:id/approve` 403 `password_failed` | Inline on the sheet (AM-R-5) |
+| any route 403 `unlock_required` | Close any sheet, show AU. Unsent draft and open ids are kept in memory (AO-5) |
+| any route 403 `role_required` | Close any sheet, show AN (AN-8) |
+
 2. **Server-failure screen:** `<h1>` `{copy.auth.console.checkFailedTitle}`; the body from the table; primary "Try again" (repeats the same call); secondary "Sign out". It **never** says "not allowed", "permission" or "access". It must look different from AN (calm error styling by Sable) so a failure is never mistaken for a refusal.
-3. **8 hours:** the server ends every session after 8 h from the first sign-in factor, even while the user is active (V2-C1 step 3b). The screen says so in plain words (`auth.console.sessionLimit`), so the owner understands it is not a fault. Unsent draft text and open ids are kept in page memory (AO-5).
-4. **Enrol/verify loop guard:** after a successful verify or enrol, the console calls `GET /agents` again with the new aal2 token. If it returns 403 `mfa_required` a second time, show the server-failure screen (not a third code prompt).
-5. **A half-finished enrolment** (a factor created but never verified, for example after closing the tab) must not trap the owner: the enrol screen starts a fresh enrolment (the build removes the stale unverified factor first) and says nothing about the old one.
-6. The screens in this table show **no navigation, agent names, job counts or any console data**. Console chat, proposals and job code load only after a 200 (AN-5).
+3. **8 hours:** the server ends every session 8 h after the first sign-in factor, even while the user is active (V2-C1 step 3b). The screen says so in plain words (`auth.console.sessionLimit`). Unsent draft text and open ids are kept in page memory (AO-5).
+4. **Unlock loop guard.** After a 204 from unlock, the console calls `GET /agents` again. If it returns 403 `unlock_required` a second time, show the server-failure screen, not a third password prompt (for example, a record that can't be read back).
+5. The screens in this table show **no navigation, agent names, job counts or any console data**. Console chat, proposals and job code load only after a 200 (AN-5).
+6. **Nothing is shown before a 200.** The unlock screen and the not-owner screen contain only their own text.
 
 ### AN. Signed in but not the studio owner (`/console`)
 
-1. A signed-in user with any role other than `super_admin`, **or no profile row**, **or a failed role read**, sees **the same screen** (the server answers 403 `role_required` for all three): `<h1>` `{copy.auth.notOwner.title}` ("This area is for the studio owner"), `{copy.auth.notOwner.body}`, primary `{copy.auth.notOwner.cta}` (link to `/`), secondary button `{copy.auth.logout.button}`. Same layout, wording, status code and timing for all three cases; the screen must not branch on the reason.
-2. **Must not contain:** "role", "admin", "super", "permission" as an explanation, "ask for access", "request access", "contact the owner to be upgraded", a form to request access, the owner's name or email, or any hint about how a role is granted. The footer "Contact Daniella" is the only contact route. **It must not mention an authenticator, MFA or a code** (the role check comes first, R-8).
-3. A signed-out visitor to `/console` is **not** shown AN; they see the studio sign-in (AL-C). After sign in, a non-owner lands on AN.
+**This is now the common case, not a rare corner.** Every client who signs up and then types `/console` lands here. Tess tests it with a plain synthetic client account (`Test Client`).
+
+1. A signed-in user with any role other than `super_admin`, **or no profile row**, **or a failed role read**, sees **the same screen** (the server answers 403 `role_required` for all three): `<h1>` `{copy.auth.notOwner.title}` ("This area is for the studio owner"), `{copy.auth.notOwner.body}`, primary `{copy.auth.notOwner.cta}` ("Go to the home page", an absolute link to the main site), secondary button `{copy.auth.logout.button}`. Same layout, wording, status code and timing for all three cases.
+2. **Must not contain:** "role", "admin", "super", "permission" as an explanation, "ask for access", "request access", a form to request access, the owner's name or email, any hint about how a role is granted, or **any mention of a console password, an unlock, Google-only sign-in or a second step**. The footer "Contact Daniella" is the only contact route. (The role check runs before the unlock, so a client never learns the unlock exists.)
+3. A signed-out visitor to `/console` is **not** shown AN: they see the Google sign-in (AL-C), which carries `{copy.auth.console.notStudio}` as a way out for a confused client. After Google, a non-owner lands on AN.
 4. A network or server failure while checking is a **different** screen (AE-2), because it is not about the user.
 5. Console code (chat, proposals, anything beyond the check) is not loaded for a non-owner. The page title is the single console title (AG2).
-6. No agent names, job counts or console data in the response a non-owner receives (Quinn and Bastian enforce this server-side; QA checks the DOM and the network responses).
-7. Focus on the `<h1>` on load; the two actions are the only tab stops besides the skip link and footer.
-8. A role lost mid-session (Approve or any call returns 403 `role_required`): close any open sheet and show AN. Draft text and open ids are cleared (they belong to a console view the user may no longer see).
+6. No agent names, job counts or console data in the response a non-owner receives (Quinn and Bastian enforce it server-side; QA checks the DOM and the network).
+7. Focus on the `<h1>` on load; the two actions are the only tab stops besides the skip link and footer. A client who taps Sign out here is signed out everywhere (global sign-out). That is acceptable.
+8. A role lost mid-session (any call returns 403 `role_required`): close any open sheet and show AN. Draft text and open ids are cleared.
+9. **Dependency (R-35).** A flood of authenticated non-owners reaching `/api/console/*` costs REST calls on every request. Bastian's rate-limit item and the W-8 check cover it.
 
-### AM. Authenticator (TOTP): enrol, verify, and the Approve step-up
+### AM. The Approve sheet (D-004, R-26)
 
-**Recommendation (plan Q5 (a), R-5):** Supabase TOTP MFA. The owner enrols once; **every console sign-in** then asks for a code (aal2, the console refuses aal1); **Approve** asks for a fresh code (verified within the last 5 minutes, single use, checked on the server). TOTP is free and on by default (plan §5.1). **Fallback (b)** (the v1 step-up password) is AM-17.
+The sheet asks for **one thing**: the console password. It is always asked and always empty when it opens. It is the same typed password as the unlock (AU); only the server treats them differently.
 
-**Enrol (shown for 403 `mfa_required` with no verified factor)**
+**AM-R. The sheet**
 
-1. Reached only after the server has confirmed the user is the owner (a non-owner gets AN first). `<h1>` `{copy.auth.mfa.enroll.title}` ("Set up a second check") with `{copy.auth.mfa.enroll.body}`, in place of the chat.
-2. Steps are a numbered list, in this order: install an authenticator app; scan the QR code **or** copy the setup key; type the 6-digit code. Visible step text; no step depends on the QR image alone (SC 3.3.8).
-3. **QR code:** an `<img>` with `alt` = `{copy.auth.mfa.enroll.qrAlt}`. Below it, the **setup key as selectable text** in a `<code>` element with a "Copy setup key" button (`{copy.auth.mfa.enroll.copyKey}`, 44 px; announces `{copy.auth.mfa.enroll.keyCopied}` once with `role="status"`). The owner can finish **on the same phone**, where she can't scan her own screen.
-4. **Code field** per AG7 (one field, `one-time-code`, paste allowed), label `{copy.auth.mfa.code.label}`, primary `{copy.auth.mfa.submit}` ("Verify"). Wrong code: `{copy.auth.mfa.wrongCode}`, input kept, focus on the field.
-5. **Success:** `role="status"` `{copy.auth.mfa.enroll.done}`, then a state card with primary "Open the studio area" (`{copy.auth.mfa.enroll.open}`); opening it runs `GET /agents` again (AE-4). The setup key and QR are removed from the DOM.
-6. No factor is "optional for later" for the owner once D-009 ships: the console stays closed until enrolled. No "skip".
-7. One factor is enrolled at launch (a second device is a build-time question for Jana and Bastian, section 8).
-8. The setup key and QR are never logged, stored, put in the URL, or shown again after leaving the screen.
-9. **Lost phone:** the screens point at "Contact Daniella" (footer); for the owner's own account the fix is removing the factor in the Supabase dashboard (owner question 14). Recovery codes are not assumed.
-
-**Verify (shown for 403 `mfa_required` with a verified factor; replaces the old `/login/verify`)**
-
-9a. `<h1>` `{copy.auth.mfa.verify.title}`; one field `{copy.auth.mfa.code.label}` (AG7); primary `{copy.auth.mfa.submit}`; secondary `{copy.auth.logout.button}`. No auto-submit at six digits. Wrong code: `{copy.auth.mfa.wrongCode}` in the summary, focus on the field, input kept. Rate limit (15 per minute per IP): `{copy.auth.errors.tooManyAttempts}`.
-9b. The screen is part of the console page: it makes no `window.location` change, and the code never appears in a URL or storage. After success, `GET /agents` is called again and returns 200.
-
-**Approve step-up (D-004, R-5)**
-
-10. Tapping **Approve** opens the confirm sheet. Content, top to bottom: the sheet title "Approve and deploy" (v1); the v1 warning that approving commits to `main` and **deploys the live site now** (D-004, wording unchanged from v1); the file list and diff link; a group with legend `{copy.auth.mfa.stepUp.title}` ("Confirm it's you"), helper `{copy.auth.mfa.stepUp.body}` and the field `{copy.auth.mfa.code.label}`; the primary button **"Approve and deploy"**; secondary "Cancel". One primary action. (Dawn's helper repeats the live-site warning in softer words; Dawn may trim it, section 8.)
-11. The field is **always shown and always empty**, even if the owner verified a code a minute ago: a verification is good for one Approve only (R-5), so asking is never redundant.
-12. On open, focus goes to the sheet's `<h2>` so the warning is read first; then Tab reaches the field. The sheet traps focus, closes on Esc and Cancel (SC 2.5.7, v1 G11), and returns focus to the Approve button.
-13. **Errors (nothing is deployed in any of them):**
-    - **Wrong or expired code** (the verify call fails): inline message `{copy.auth.mfa.wrongCode}` at the field, focus on the field, sheet stays open.
-    - **403 `step_up_required`** (replayed, stale or already spent): the sheet stays open, the field is **cleared** (a code is single use, an AG10 security exception), and the message is `{copy.auth.mfa.wrongCode}`. Never a generic failure.
-    - **A failed commit** (409 stale, 422) **still spends the code** (V2-C2). The sheet shows the v1 error text, clears the field, and adds `{copy.auth.mfa.codeSpent}` so the owner knows to wait for the next code before trying again.
-    - **403 `role_required`:** close the sheet and show AN. **401 `session_expired`:** close the sheet and show the 8 h screen (AE). **403 `mfa_required`:** close the sheet and show AM verify.
-    - **503 `auth_unavailable`:** the sheet stays open with `{copy.auth.unavailable}` inline and the button re-enabled. Not marked as a failed deploy.
-14. **In flight:** first the code is checked (`role="status"` `{copy.auth.login.working}` is not used here; the label becomes "Checking code…" then "Deploying…", `aria-busy`, polite status). Esc and Cancel work **until the Approve request is sent**; after that the commit is atomic server-side and Cancel is disabled with the reason in text.
-15. Success keeps v1's success screen (commit link, rollback hint). Copy is unchanged apart from "Approved by you".
-16. Targets and keyboard: all 44; Enter in the code field submits Approve; the field never auto-submits.
-
-**Fallback (b): v1 step-up password just for Approve (only if the build can't prove the `amr` behaviour)**
-
-17. The sheet is identical except the field is `{copy.auth.stepUp.password.label}` ("Studio password", `autocomplete="current-password"`, show-password button, paste allowed, SC 3.3.8). Warning, file list, order, focus and errors are the same. A Google-created owner has no password under (b) unless she sets one. Whether the console keeps its aal2 sign-in under (b) is Eero's and Bastian's call; this file only changes the field.
+- **R-1. Content, top to bottom:**
+  - Sheet title "Approve and deploy".
+  - The v1 warning that approving commits to `main` and **deploys the live site now** (D-004, wording unchanged from v1).
+  - The file list and diff link.
+  - A group with legend `{copy.auth.recheck.title}` ("Confirm it's you"), helper `{copy.auth.recheck.body}`, and the field `{copy.auth.recheck.password.label}` ("Console password") per AG7, with a Show password toggle.
+  - The primary button **"Approve and deploy"**, and a secondary "Cancel". One primary action.
+- **R-2. Always asked, always empty.** A sign-in or an unlock a minute earlier never counts. Every Approve carries its own proof (R-26, V2-C2), so asking is never redundant, and a sheet that sometimes asks would confuse screen reader users.
+- **R-3.** On open, focus goes to the sheet `<h2>` so the warning is read first; then Tab reaches the field. The sheet traps focus, closes on Esc and Cancel (SC 2.5.7, v1 G11), and returns focus to the Approve button.
+- **R-4. In flight:** the button reads "Checking…" and then "Deploying…", `aria-busy`, with a polite status. Esc and Cancel work **until the Approve request is sent**; after that the commit is atomic on the server and Cancel is disabled with the reason in text.
+- **R-5. Errors (nothing is deployed in any):**
+  - **403 `password_failed`** (a wrong password, a lockout, or any other refusal): an inline message `{copy.auth.recheck.wrong}` at the field (`aria-describedby`, `aria-invalid`), focus on the field, the input **kept**. A wrong password counts toward the lockout and takes no lock and makes no GitHub call. The message never says why. A repeat line as in AU-5 is optional.
+  - **403 `unlock_required`:** close the sheet and show the unlock screen. The open proposal id is kept in memory and the sheet can be reopened after unlocking.
+  - **403 `role_required`:** close the sheet and show AN. Draft and ids are cleared.
+  - **401 `session_expired`:** close the sheet and show the 8 h screen. **401 `unauthorized`:** show the Google sign-in.
+  - **503 `auth_unavailable`:** the sheet stays open with `{copy.auth.unavailable}` inline and the button re-enabled. Not marked as a failed deploy.
+  - **404 (proposal gone), 409 (stale), 422, a failed commit:** the v1 error text. The 404 and 409 checks come **before** the password check on the server, so a stale proposal doesn't burn a lockout attempt. The field is **cleared** after these (a security exception to SC 3.3.7: a verified password is not left in the page).
+  - 429: `{copy.auth.errors.tooManyAttempts}`.
+- **R-6.** The verification and the Approve happen in one tap, so no time window runs out under the owner.
+- **R-7.** Success keeps v1's success screen (commit link, rollback hint). Copy unchanged apart from "Approved by you".
+- **R-8.** Enter in the field submits Approve. The field never auto-submits. Targets are 44.
+- **R-9.** Removed from earlier drafts: any code field, "Email me a code", "Confirm with Google", the "spent" message and the "leave this page" warning. Nothing leaves the page.
 
 ### AF. Offline
 
-1. Auth needs a connection. When the connection drops **while a form is on screen** (public auth pages and the console's sign-in, verify and enrol screens), show a polite banner `{copy.auth.offline}`, and disable the primary button **with the reason in text** (the same pattern as v1's Pay button, `aria-describedby` tied to the banner). The Google button is disabled the same way.
-2. **There is no "save for later" for credentials.** Passwords, codes and reset requests are never written to IndexedDB, sessionStorage, or the service-worker queue. A deliberate difference from the booking form's "Save my request and send it later".
+1. Auth needs a connection. When the connection drops **while a form is on screen** (public auth pages, the console's Google sign-in, the unlock screen), show a polite banner `{copy.auth.offline}`, and disable the primary button **with the reason in text** (`aria-describedby` tied to the banner, like v1's Pay button). The Google button is disabled the same way.
+2. **There is no "save for later" for credentials.** Passwords, the console password and reset requests are never written to IndexedDB, sessionStorage, or any queue. A deliberate difference from the booking form's "Save my request and send it later".
 3. When the connection returns, the banner goes away, the buttons enable, and one polite announcement "You're back online" is made. Typed input is kept the whole time.
-4. The **booking wizard, planner and Deposit received** pages do not depend on auth and keep their own offline behaviour. A signed-in or signed-out state never blocks them.
-5. **Cold load offline:** V2-C6 makes `/console*`, `/auth/*`, `/login`, `/signup` and `/account*` network-only, so a first load offline shows the **browser's own offline page**, not our shell. That would be a dead end. *Needs from Kit and Conrad:* serve one static offline fallback (no auth data, no console data) with `{copy.auth.console.offline}` or `{copy.auth.offline}` and a "Try again" button, without changing the network-only rule. The criteria below assume it; if it isn't built, record it as a known gap in QA's report.
-6. **Console offline** with the page already open: chat and Approve are disabled, with `{copy.auth.console.offline}`. The console never shows cached console data from a previous session.
+4. The **booking wizard, planner and Deposit received** pages are on the main site, do not depend on auth, and keep their own offline behaviour. A signed-in or signed-out state never blocks them.
+5. **Cold load offline (changed by R-37).** The auth site has **no service worker**, so a first load of an auth or console page offline shows the **browser's own offline page**. There is no fallback to build. This is a known gap, not a dead end that the main app causes: the main site's service worker serves no shell for these paths either, so the 301 or 404 still happens when online. Tess records it in the QA report. Revisit only if the owner wants an auth-site service worker, which needs a new Bastian ruling (R-21).
+6. **Console offline** with the page already open: chat, unlock and Approve are disabled, with `{copy.auth.console.offline}`. The console never shows cached console data from a previous session.
 7. **Sign out offline** works locally (AO-3).
 8. Going offline while the session is valid does not sign the user out. A failed token refresh is retried when back online, and only a real rejection ends the session (AO-5).
 
-### AP. Installed PWA (iOS Home Screen and Android WebAPK), from Kit's Q16 (A8)
+### AP. The installed iPhone app and the auth site (rewritten; R-37)
 
-*Kit's platform facts are unverified (no official page reachable). The criteria are conditional on the device checklist, and the design holds whatever the platforms do: treat the Google return and every emailed link as possibly landing in a different storage context.*
+*Kit's iPhone facts are unverified (no official page was reachable). Everything here is conditional on a recorded device check, and the design holds whatever the platform does. Device checks are on a real iPhone only. Android is covered by emulation, which can't prove an OAuth return or link capture, so no Android installed-app claim is made.*
 
-1. Email and password sign in on `/login` is the dependable path and must be fully usable in standalone mode.
-2. In standalone mode (`display-mode: standalone` or `navigator.standalone`) the Google block moves **after** the email form (AL-1) and shows `{copy.auth.pwa.googleStandaloneHint}` under the button. In a normal browser tab Google stays first and there is no hint.
-3. **Failed return (installed app):** a missing code verifier, a failed exchange or an error return on `/auth/callback` shows a panel instead of a blank page: `{copy.auth.pwa.googleReturnFailed}`, a primary button `{copy.auth.pwa.openInBrowser}`, and a link to the email and password form. Dismissible by navigation only; reachable by keyboard; not hidden behind a banner; no timer.
-4. **Emailed links** (`/auth/confirm`, reset) open in the system browser from a mail app. The done and expired states always show `{copy.auth.pwa.emailLinkElsewhere}` with its "Sign in" link. We never try to detect whether the app is installed.
-5. **No install prompt on any auth or console page** (install education is only on Deposit received).
-6. **If Kit's device checks show Google works end to end in standalone**, remove AP-2's hint but keep the email path fully tested. **If it can't return at all on iOS**, hide the Google button in standalone on iOS and keep only email and password.
-7. The service worker never caches an `/auth/*` URL, anything with `code`, `token_hash` or `error`, and never intercepts Supabase or Google calls (Kit's `src/sw.ts` change, human commit).
-8. Manual device check each release: installed iPhone app (Home Screen), Safari, installed Android app (WebAPK) and Chrome, for email sign in, Google sign in, reset link, confirmation link, and the console sign-in with a code.
-9. **Studio area in the installed app:** the console sign-in shows `{copy.auth.pwa.ownerUseBrowser}` (AL-C-2). The console is not a manifest shortcut and there is no `launch_handler`. Because the session is memory only, an app restart means signing in again anyway; the hint just says a browser tab is the supported place.
+The auth pages are **outside the PWA's scope**: a different origin, no manifest, no service worker, not installable. They are always pages in a browser view.
+
+- **AP-1.** The main app's footer links "Sign in" and "Create account" (PL-1) **leave the app**. Where they open on an iPhone Home Screen app (an in-app browser view or Safari) is *unverified*, and the result of Kit's device check is recorded. Nothing in the app tries to detect or fix it. The links have no `target="_blank"`.
+- **AP-2.** `navigator.standalone` and `display-mode: standalone` rules apply on the **main site only** (install suggestion on Deposit received, nothing else). Auth pages **never branch on standalone**: no reordered Google button, no standalone hint. The Google button stays first on `/login` and `/signup`, as AL-1.
+- **AP-3. A failed Google return** (missing verifier, failed exchange, error, on `/auth/callback`) uses the AC-4 screen. *Conditional on the iPhone check:* if Google can fail inside an in-app view, the screen also offers, as a secondary button on the public pages only, `{copy.auth.pwa.copyLink}` ("Copy link to open in Safari"), which announces `{copy.auth.pwa.copied}` once. The primary there is "Use email and password" (`{copy.auth.pwa.useEmail}`). I don't assume an "Open in browser" button works. The panel has no timer and never auto-retries. On the console there is **no email fallback**, so a failed return ends at the AL-C Try again button, and the owner uses a browser tab (R-15).
+- **AP-4. Email links.** On an iPhone a Mail link opens in Safari, not in the Home Screen app, and the two don't share storage. The installed app **has no sign-in at all** (the main site holds no Supabase client), so there is nothing for the user to "sign in to" back in the app. The confirm and reset screens never mention the Home Screen app and never try to detect it. Dawn's `auth.pwa.emailLinkElsewhere` and my Wave D `auth.confirm.homeScreen` are **not used**: both told the user to sign in inside the app.
+- **AP-5.** Every auth screen has an in-page way out, because an in-app view may have no Back button we can rely on. Each shows a visible "Back to sign in", "Book a session" or "Use a different email" link. No auth screen is a dead end. "Book a session" is an absolute link to the main site; whether it opens inside the app or the browser view is part of the AP-1 check.
+- **AP-6.** No install prompt on any auth or console page (install education is only on Deposit received). The auth site has no manifest, so none could fire.
+- **AP-7.** `mailto:` (the deletion request, Contact Daniella) leaves the page. `/account` loses nothing by that, but note memory-only sessions (AG21): coming back to a reloaded tab means signing in again.
+- **AP-8. Manual iPhone check each release.** The Home Screen app and Safari. For each: tap the main site's Sign in link; email sign-in; Google sign-in; the confirmation link from Mail; the reset link; the console in a Safari tab (Google, the unlock, an Approve). Record where each link and each Google return lands (the app, a sheet or Safari), and whether the session exists afterwards. Delete the old Android-device lines.
+- **AP-9.** `{copy.auth.pwa.ownerUseBrowser}` is shown above the console's Google button **only if** `navigator.standalone` or `display-mode: standalone` is true there (it can't be installed, so this fires only if the device check shows an in-app view reports it; *unverified*). Otherwise the owner's runbook says: open the studio area in a normal browser tab (R-15).
+- **AP-10 (keyboard and autofill).** A sign-up password field gets the iCloud Keychain suggestion. A strong suggested password must satisfy the 12-character rule. Paste always works. The unlock password field gets the manager prompt too (AU-3).
 
 ### AX. Account page (`/account`)
 
-1. For any signed-in user. `<h1>` `{copy.auth.account.title}` ("Your account"); the email as text; primary `{copy.auth.logout.button}`; a section `{copy.auth.account.deleteHeading}` with `{copy.auth.account.deleteInfo}` and a "Contact Daniella" mailto link (the app holds no key to delete users).
-2. No role, no id, no avatar, no Google name, no provider names displayed. **No link to the studio area** (a link would tell every user it exists and invite a role guess).
-3. Signed-out visitors are redirected to `/login?next=/account`.
-4. Not in the tab bar, footer or manifest. The signed-in owner can reach it from the console header's "Account" link, and from a bookmark. (The console header is part of the console, so this link appears only after a 200.)
-5. The session is in this tab's `sessionStorage` only: a new tab means signing in again. That is expected and needs no message.
+1. **AX-1.** `<h1>` `{copy.auth.account.title}` ("Your account"); the email as text; a **primary** link `{copy.auth.common.book}` ("Book a session", an absolute link to the main site). Clients come here to book, not to sign out. Sign out is a secondary button (AO). After email confirmation the status `{copy.auth.confirm.done}` shows above.
+2. **AX-2.** No role, no id, no avatar, no Google name, no provider names displayed. **No link to the studio area** (a link would tell every user it exists and invite a role guess).
+3. **AX-3.** Signed-out visitors, and any cold load or reload, go to `/login?next=/account` (AL-8).
+4. **AX-4. Removed.** The console header has no "Account" link: the sessions are separate and memory-only, so it would only ask the owner to sign in twice.
+5. **AX-5.** The session lives in this tab's memory. `{copy.auth.account.reloadNote}` says so under the email: "For your safety, you'll sign in again if you reload or close this page." (Reverses my earlier "expected, needs no message": with memory-only sessions on a screen clients will reload, silence would read as a bug.)
+6. **AX-6. Privacy.** A link `{copy.auth.account.privacyLink}` to the "Your account" section of the privacy notice on the main site. No role, id, avatar, Google name or provider is shown.
+7. **AX-7. Deletion request.**
+   - The section keeps `{copy.auth.account.deleteHeading}` and `{copy.auth.account.deleteInfo}`.
+   - A button-styled `mailto:` `{copy.auth.account.deleteButton}` ("Email a deletion request") opens the mail app with the subject "Delete my account" and the body "Please delete my account." No personal data is prefilled.
+   - The address is also shown as text, for desktops without a mail app.
+   - The app holds no key to delete users (D-009), so the owner deletes in the Supabase dashboard. **Never a Netlify form** for this: it would put account data in Forms, against the privacy-pii rule.
+   - `{copy.auth.account.deleteBookings}` tells the client that deleting the account does not delete session requests already sent.
+   - `{privacyEmail}` and `{deletionDays}` are owner answers and launch gates.
 
 ---
 
@@ -329,54 +411,56 @@ States: idle, submitting, error, checking, signed out for a reason (idle, 8 h).
 
 | SC | Where | Requirement |
 |---|---|---|
-| **1.3.1, 1.3.5** | AG7 | Real `<label>`, `<fieldset>`/`<legend>` where grouped, `autocomplete` tokens on email, passwords and code |
-| **1.3.2, 2.4.3** | AL-1, AP-2 | DOM order equals visual order in both browser and standalone layouts |
-| **1.4.1** | AG9, AC-3 | Rules and errors are text first; never colour alone; the AN and server-failure screens differ by words and layout, not colour only |
+| **1.3.1, 1.3.5** | AG7 | Real `<label>`, `<fieldset>`/`<legend>` where grouped, `autocomplete` tokens on email and passwords |
+| **1.3.2, 2.4.3** | AL-1 | DOM order equals visual order. No standalone-only reorder exists any more (AP-2) |
+| **1.4.1** | AG9, AC-3, AN | Rules and errors are text first; never colour alone; AN and the server-failure screen differ by words and layout, not colour |
 | **1.4.3, 1.4.11** | AG17, AL-4 | Text 4.5:1, UI parts and focus ring 3:1, measured over the auth card background; Google's artwork is Google's |
 | **1.4.4, 1.4.10** | AG | 320 px and 200% text, no horizontal scroll; copy +30% fits |
 | **2.1.1, 2.1.2** | All | Everything by keyboard; sheets and the idle dialog trap and release focus; Esc closes sheets |
-| **2.2.1 Timing Adjustable** | AO-6, AE-3, AG20 | 30 min idle sign-out has a 2 min warning with "Stay signed in"; the 8 h limit is explained on return; no other time limits |
+| **2.2.1 Timing Adjustable** | AO-6, AE-3, AG20 | 30 min idle sign-out has a 2 min warning with "Stay signed in"; the 8 h limit is explained on return; the unlock and Approve password have no time limit; no other limits |
 | **2.4.1, 2.4.2, 2.4.3, 2.4.6** | AG2, AG13 | Skip link, titles, logical order, headings that describe the screen |
 | **2.4.7, 2.4.11** | AG | Visible focus; focus never hidden behind a sticky bar or the on-screen keyboard (`scroll-padding-bottom`, `scrollIntoView` on the error summary) |
-| **2.5.7** | AM-12, AO-5, AO-6 | Every sheet and dialog closes or acts with a button; no drag-only action |
-| **2.5.8** | AG12 | 44 px, floor 24 |
-| **3.2.2, 3.2.3, 3.2.4** | AG | No context change on input; the same order and names everywhere |
+| **2.5.3** | PL-7 | The accessible name of a link or button contains its visible text (Dawn's `nav.*.aria` strings are dropped) |
+| **2.5.7** | AM-R-3, AO-5, AO-6 | Every sheet and dialog closes or acts with a button; no drag-only action |
+| **2.5.8** | AG12, PL-1 | 44 px, floor 24, including the footer links, Google, Copy link, the deletion button |
+| **3.2.2, 3.2.3, 3.2.4** | AG, PL-1, AL-C-2 | No context change on input; the footer links and the console Google button are in the same order and place |
 | **3.2.6 Consistent Help** | AG3 | "Contact Daniella" at the same footer place on every auth and console screen |
-| **3.3.1, 3.3.3, 3.3.4** | AG10 | Errors identified, with a suggestion, next to the field and in a summary; no data is lost |
-| **3.3.2** | AG, AM | Labels and instructions before the field, required marked in words |
-| **3.3.7 Redundant Entry** | AL-6, AS-5, AR-1, AO-5, AL-C-6 | Email carried between sign up, forgot password and sign in in memory; no confirm-password field; the chat draft survives a session end on the same page. A single-use code is the one cleared value (security exception) |
-| **3.3.8 Accessible Authentication (Minimum)** | AG5, AG6, AG7, AM-3, AM-4, AM-17 | Paste and password managers allowed; no CAPTCHA or puzzle; one `one-time-code` field; the setup key is text so no step depends on a QR image; the code can be pasted from the authenticator app |
-| **4.1.2, 4.1.3** | AG16, AE | Names and roles for the show-password toggle (`aria-pressed`), buttons, sheets and dialogs; status messages by `role="status"` or `role="alert"` without moving focus |
+| **3.3.1, 3.3.3, 3.3.4** | AG10, AU-5 | Errors identified, with a suggestion, next to the field or in a summary; no data is lost |
+| **3.3.2** | AG, AU | Labels and instructions before the field, required marked in words |
+| **3.3.7 Redundant Entry** | AL-6, AS-5, AR-1, AO-5, AU-5 | Email carried between sign up, forgot password and sign in in memory; no confirm-password field; a wrong console password is kept; the chat draft survives a session end on the same page. The one cleared value is the console password after a failed commit (security exception) |
+| **3.3.8 Accessible Authentication (Minimum)** | AG5, AG6, AG7, AU-3, AM-R-1 | Paste and managers allowed; no CAPTCHA or puzzle; the owner's Google sign-in is Google's own flow; the console password is one pasteable field |
+| **4.1.2, 4.1.3** | AG16, AE | Names and roles for the Show password toggle (`aria-pressed`), buttons, sheets and dialogs; status messages by `role="status"` or `role="alert"` without moving focus |
 
 ---
 
 ## 6. Screen reader checks (run each release, on a real device)
 
-Record pass or fail and the SC for each. Synthetic account only.
+Record pass or fail and the SC for each. Synthetic accounts only. Delete the old scripts for the code screens: no authenticator exists.
 
-### VoiceOver, iPhone (Safari and the installed app)
+### VoiceOver, iPhone (Safari, and the Home Screen app for the main-site links)
 
-1. **Sign in (`/login`, browser tab):** heading "Sign in" (level 1), "Studio sign-in", then "Continue with Google, button", Email "text field", Password "secure text field", "Show password, toggle button, off", "Forgot your password?, link", "Sign in, button". Autofill from the keyboard bar fills both. Wrong credentials: the alert is read once, focus on the summary heading, the email still filled.
-2. **Sign in (installed app):** the email and password come **before** "Continue with Google", and the hint is read after the Google button.
-3. **Sign up (closed):** one heading, one sentence, the "Book a session" button. No form, no hint about access. **Sign up (open):** the password rules are read with the field; after submit the "Check your email" heading; one "Send the link again" announcement after the cool-down.
-4. **Reset:** the "check your email" text is identical for a registered and an unregistered address. `/auth/reset-password` has one password field. For an owner account, **no code field is announced anywhere on `/auth/*`**.
+1. **Main-site footer (home, planner, About):** "Account, navigation", then the links "Sign in" and "Create account", in the same place as "Contact Daniella". They are **not** found on the wizard or Deposit received. Nothing announces an account upsell.
+2. **Sign in (`/login`):** heading "Sign in" (level 1), "Continue with Google, button", Email "text field", Password "secure text field", "Show password, toggle button, off", "Forgot your password?, link", "Sign in, button", "New here? Create an account". No "Studio sign-in". Autofill from the keyboard bar fills both. Wrong credentials: the alert is read once, focus on the summary heading, the email still filled.
+3. **Sign up:** the intro is read before the form; the password rules are read with the field; after submit the "Check your email" heading; the two help lines are links; one "Send the link again" announcement after the cool-down. With the flag off: one heading, one sentence, the "Book a session" button, no form.
+4. **Confirm and reset:** `/auth/confirm` reads "Confirm your email" and a "Confirm my email" button, and nothing happens until it is tapped. The "check your email" text is identical for a registered and an unregistered address. `/auth/reset-password` has one password field. No code field is announced anywhere.
 5. **Callback:** "Finishing sign-in…" is polite. The cancelled state is not announced as an error.
-6. **Studio sign-in (`/console`):** heading "Studio sign-in", email, password, "Sign in", then the reload note. The string "Google" is never read.
-7. **After sign in as the owner:** the code screen's heading is read, one field "6-digit code", "Verify". Wrong code: the message is read once, focus on the field.
-8. **Not-owner:** open `/console` signed in as a normal test user. The heading is read first; rotor through headings and links finds no role words and no MFA words.
+6. **Console Google sign-in (`/console`):** heading "Studio sign-in", "Continue with Google, button", the reload note, "Not the studio owner? Go to the home page, link". There is no email or password field. "Google" is read in this state and in no later console state.
+7. **Unlock:** after Google, the heading "Unlock the studio area" is read, then the body, "Console password, secure text field", "Show password", "Unlock, button", "Sign out, button". The hidden username field is **not** announced and not reachable. A wrong password: the alert is read once, focus on the summary, the password still filled. Nothing says "locked out".
+8. **Not-owner:** open `/console` signed in as a plain synthetic client. The heading is read first; the rotor through headings and links finds no role words and no unlock words; the primary link is "Go to the home page".
 9. **Server failure:** block the Supabase host. The failure heading and message are read as an alert once, and "Try again" works. Nothing says "not allowed".
-10. **TOTP enrol:** the QR alt is read; the setup key is reachable with the rotor as text; "Copy setup key" announces "Setup key copied"; one code field.
-11. **Approve sheet:** on open focus is on the sheet heading and the warning is read; Tab goes to the code field, "Approve and deploy", "Cancel". Swiping past the sheet does not reach the page behind. Cancel returns focus to Approve. A reused code puts focus on the field with the message read.
-12. **Idle warning:** wait 28 min on a test console (or use a shortened test setting). The dialog is announced, "Stay signed in" keeps the session, and ignoring it signs out at 30 min with the studio sign-in and the status line read.
-13. **Reload:** reload the console; the studio sign-in appears and the reload note was read before the session ended.
-14. **Offline:** airplane mode on a form: the banner is announced once, the primary button reads as "dimmed" with the reason linked.
+10. **Approve sheet:** on open, focus is on the sheet heading and the warning is read; Tab goes to "Console password", "Show password", "Approve and deploy", "Cancel". Swiping past the sheet does not reach the page behind. Cancel returns focus to Approve. A wrong password puts focus on the field with the message read once.
+11. **Idle warning:** wait 28 min on a test console (or use a shortened test setting). The dialog is announced, "Stay signed in" keeps the session, and ignoring it signs out at 30 min with the Google sign-in and the status line read.
+12. **Reload:** reload the console and `/account`; the sign-in appears, and the reload note was read before the session ended.
+13. **Account:** heading "Your account", the email, the primary link "Book a session", the privacy link, "Email a deletion request" as a button-styled link, "Sign out".
+14. **iPhone link check (AP-8):** record where the main app's Sign in link opens and whether the Back or Done control returns to the app.
+15. **Offline:** airplane mode on a form: the banner is announced once, the primary button reads as "dimmed" with the reason linked.
 
-### TalkBack, Android (Chrome and the installed app)
+### TalkBack, Android (Chrome; emulation only)
 
-1. The same as VoiceOver 1-14, plus: the password field is announced as an edit box, password; "Show password" reads as a toggle with its state; the user's own manager can fill both fields.
+1. The same as VoiceOver 1 to 15, plus: the password field is announced as an edit box, password; "Show password" reads as a toggle with its state; the user's own manager can fill the fields.
 2. Linear navigation reaches "Contact Daniella" at the same position on every auth and console screen (SC 3.2.6).
-3. The six-digit field accepts the keyboard's one-time-code suggestion where Android offers one, and accepts paste.
-4. Back gesture on `/auth/callback` after success does not leave a blank or stale signed-in screen (AO-4).
+3. Back gesture on `/auth/callback` after success does not leave a blank or stale signed-in screen (AO-4).
+4. Emulation can't prove an OAuth return or link capture: those stay iPhone-only manual checks.
 
 ### Desktop keyboard and zoom
 
@@ -384,56 +468,80 @@ Tab order matches section 4 for each screen; Enter submits; Esc closes sheets; 2
 
 ### Automated
 
-`@axe-core/playwright` with tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa` on every route in section 2 and on each state: error summary, check-your-email, closed, cancelled, callback error, studio sign-in, verify, enrol, not-owner, server-failure, 8 h screen, idle dialog, approve sheet, offline: 0 violations. Supabase and Google hosts are mocked (Tess). The AE table is a data-driven test: one case per row, asserting the screen heading, the focus target, the announcement role, and that no console data was fetched. Network assertions: no MFA call from any `auth.html` route (AG19); no Google text or button in `console.html`. Automated checks do not replace the manual scripts.
+`@axe-core/playwright` with tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa` on every route in section 2 and on each state: error summary, check-your-email, closed (flag off), cancelled, callback error, console Google sign-in, unlock, unlock error, not-owner, server-failure, 8 h screen, idle dialog, Approve sheet, footer links on home, planner and About, offline: 0 violations. Supabase and Google hosts are mocked (Tess). The AE table is a data-driven test: one case per row, asserting the screen heading, the focus target, the announcement role, and that no console data was fetched. Network assertions:
+- No call to `mfa.*`, `/auth/v1/factors` or any authenticator endpoint from any route of either entry (AG19).
+- The Google button appears only in the console's signed-out state.
+- No console data loads for a client account (one test with a plain synthetic client).
+- The footer links appear on home, planner and About, and on **no** other main-site page.
+- The main bundle imports no supabase-js.
+Automated checks do not replace the manual scripts.
 
 ---
 
-## 7. Copy slots, filled (Dawn A6 and Kit A8; B2)
+## 7. Copy slots (Dawn A6, Dawn's Wave D, Kit A8, and Wren drafts)
 
 Rules for all slots: grade-8 reading level; Spanish-ready (+30% length); never "Booked" or "Confirmed" about a session; nothing that reveals whether an account exists or what roles exist; no blame.
 
-**Where the strings live (R-18).** Not in proposable `src/content/copy.ts`. Every `auth.*` key goes in deny-listed **`src/auth/copy.ts`**; console-only text (the idle dialog, console notes) goes in deny-listed `src/console/**`. The isolation rule lets `auth.html` and `console.html` import only deny-listed code, so **the existing v1 Approve warning, success screen and rollback hint must be reachable from there too**. *Needs from Piper and Eero:* confirm where those v1 strings live today and move or copy them if they sit in a proposable file.
+**Where the strings live (R-18, R-39).** Every `auth.*` key goes in deny-listed **`src/auth/copy.ts`**; console-only text (the idle dialog, console notes) goes in deny-listed `src/console/**`. The footer labels (`nav.*`) and the privacy notice stay in the proposable `src/content/copy.ts` (R-39). The isolation rule lets `auth.html` and `console.html` import only deny-listed code, so **the existing v1 Approve warning, success screen and rollback hint must be reachable from there too**. *Needs from Piper and Eero:* confirm where those v1 strings live and move or copy them if they sit in a proposable file.
 
-Source column: **D** = Dawn (A6), **K** = Kit (A8), **W** = Wren draft because no key existed (Dawn to confirm before paste), **Fixed** = not editable.
+Source column: **D** = Dawn (A6), **DW** = Dawn's Wave D report, **K** = Kit (A8), **W** = Wren draft (Dawn to confirm before paste), **WU** = Wren's unlock and Approve copy for "your console password" (**Dawn confirms at build**), **Fixed** = not editable.
 
-### 7.1 Sign up
+### 7.1 Public links (main site, `src/content/copy.ts`)
+
+| Slot | Text | Source |
+|---|---|---|
+| `{copy.nav.login}` | Sign in | DW (verb is "Sign in"; the owner wrote "Log in", open question 1) |
+| `{copy.nav.signUp}` | Create account | DW (not "Sign up", so the verb stays "Sign in") |
+| `{copy.nav.account.label}` | Account | W (the footer nav's `aria-label`) |
+| *not used* | `nav.login.aria`, `nav.signUp.aria` (SC 2.5.3), `nav.account` and `nav.signOut` (the main site has no signed-in state) | Dawn's keys, dropped |
+| `{copy.privacy.accountPointer}` | How we keep your account details | DW (a link in the footer area of auth pages and AX-6 to the "Your account" section of the privacy notice) |
+
+### 7.2 Sign up
 
 | Slot | Text | Source |
 |---|---|---|
 | `{copy.auth.signUp.title}` | Create your account | D |
-| `{copy.auth.signUp.intro}` | An account lets you sign in to this site. You don't need one to request a session. | D |
+| `{copy.auth.signUp.intro}` | You don't need an account to request a session. An account only lets you sign in to this site. It doesn't hold your date or reserve a time, and Daniella still confirms every date by email. | DW (replaces A6's intro) |
+| `{copy.auth.signUp.intro.short}` | You can request a session without an account. Having one doesn't reserve a date. Daniella confirms dates by email. | DW (only if space is tight) |
 | `{copy.auth.signUp.password.hint}` | Use at least {minLength} characters. A password manager is welcome. ({minLength} = 12.) | D |
 | `{copy.auth.signUp.consent}` | By creating an account you agree to our {privacyLink}. | D |
 | `{copy.auth.signUp.privacyLink}` | See how we keep your account details | D |
 | `{copy.auth.signUp.haveAccount}` | Already have an account? Sign in | D |
-| `{copy.auth.signUp.closedTitle}`, `{copy.auth.callback.closedTitle}` | You don't need an account here | W |
+| `{copy.auth.signUp.closedTitle}`, `{copy.auth.callback.closedTitle}` | You don't need an account here | W (flag off only) |
 | `{copy.auth.signUp.closedBody}` | You can request a session without one. Start from the booking page. | W |
 | `{copy.auth.common.book}` | Book a session | W |
 | `{copy.auth.confirmEmail.title}` | Check your email | D |
 | `{copy.auth.confirmEmail.body}` | If this email can be used, we sent a link to {email}. Tap it to finish setting up your account. It may take a few minutes. Check your spam folder too. | D |
+| `{copy.auth.confirmEmail.noEmail}` | No email after a few minutes? You may already have an account. Try signing in, or reset your password. | W |
+| `{copy.auth.confirmEmail.tabNote}` | The link may open in a new tab or another browser. That's fine. You'll be signed in there. | W (replaces my Wave D "open the app" note) |
 | `{copy.auth.confirmEmail.resend}` | Send the link again | D |
 | `{copy.auth.confirmEmail.resent}` | If this email can be used, we sent a new link. | D |
 | `{copy.auth.confirmEmail.change}` | Use a different email | D |
-| `{copy.auth.confirm.checking}` | Checking your link… | W |
+| `{copy.auth.confirm.title}` | Confirm your email | W |
+| `{copy.auth.confirm.button}` | Confirm my email | W |
+| `{copy.auth.confirm.done}` | Your email is confirmed. You're signed in. | W |
+| `{copy.auth.check.running}`, `{copy.auth.check.failed}` | Checking that this request comes from a person… · We couldn't check this request. Please try again. If it keeps happening, contact Daniella. | W (only if a check is ever ruled in, AG5) |
 
-### 7.2 Sign in, studio sign-in, sign out, session
+### 7.3 Sign in, console sign-in, sign out, session
 
 | Slot | Text | Source |
 |---|---|---|
 | `{copy.auth.login.title}` | Sign in | D |
-| `{copy.auth.login.studio}` | Studio sign-in | D |
+| `{copy.auth.login.studio}` | Studio sign-in | D (the `/console` `<h1>` only; not on `/login`) |
 | `{copy.auth.login.google}` | Continue with Google | D; **Fixed** (Google's allowed text; don't reword) |
 | `{copy.auth.login.or}` | or | D |
-| `{copy.auth.login.forgot}` | Forgot your password? | D |
+| `{copy.auth.login.forgot}` | Forgot your password? | D (`/login` only) |
 | `{copy.auth.login.noAccount}` | New here? Create an account | D |
 | `{copy.auth.login.working}` | Signing you in… | D |
-| `{copy.auth.login.resendConfirm}` | Send the confirmation email again | W (only while sign-ups are open) |
+| `{copy.auth.login.resendConfirm}` | Send the confirmation email again | W |
+| `{copy.auth.errors.emailNotConfirmed}` | Please confirm your email first. We can send the link again. | D (only if AL-3b is confirmed) |
 | `{copy.auth.google.opening}` | Opening Google… | W |
 | `{copy.auth.logout.button}` | Sign out | D |
 | `{copy.auth.logout.done}` | You're signed out. | D |
 | `{copy.auth.logout.local}` | You're signed out on this device. | W |
 | `{copy.auth.session.expired}` | For your safety you were signed out. Please sign in again. | D |
-| `{copy.auth.console.reloadNote}` | For your safety, you'll sign in again each time you open or reload this page. | W |
+| `{copy.auth.console.reloadNote}` | For your safety, you'll sign in again each time you open or reload this page. You'll also need your console password. | W (extends the earlier note) |
+| `{copy.auth.console.notStudio}` | Not the studio owner? Go to the home page | W |
 | `{copy.auth.console.idleWarnTitle}` | Still there? | W |
 | `{copy.auth.console.idleWarnBody}` | You'll be signed out in 2 minutes because the page has been quiet. | W |
 | `{copy.auth.console.idleStay}` | Stay signed in | W |
@@ -443,8 +551,31 @@ Source column: **D** = Dawn (A6), **K** = Kit (A8), **W** = Wren draft because n
 | `{copy.auth.console.openerBlockedTitle}` | Open this page on its own | W |
 | `{copy.auth.console.openerBlockedBody}` | For your safety, this page can't run in a window opened from another page. Type the address into your browser instead. | W |
 | `{copy.auth.console.checkFailedTitle}` | We couldn't open the studio area | W |
+| `{copy.auth.console.callback.cancelled}` | You cancelled sign-in with Google. You can try again. | W (no email fallback on the console) |
 
-### 7.3 Reset
+### 7.4 Unlock and Approve (console password)
+
+All keys here are **WU: Dawn confirms at build.** They say "your console password", never "your password or Google". The v1 Approve warning stays its own block; "Approve and deploy" and "Cancel" keep v1's wording.
+
+| Slot | Text | Source |
+|---|---|---|
+| `{copy.auth.unlock.title}` | Unlock the studio area | WU |
+| `{copy.auth.unlock.body}` | You're signed in with Google. Enter your console password to open the studio area. | WU |
+| `{copy.auth.unlock.label}` | Console password | WU |
+| `{copy.auth.unlock.hint}` | This is the password you chose for the console. It isn't your Google password. | WU |
+| `{copy.auth.unlock.submit}` | Unlock | WU |
+| `{copy.auth.unlock.working}` | Unlocking… | WU |
+| `{copy.auth.unlock.failed}` | That didn't work. Check your console password and try again. | WU (one message for a wrong password, a lockout and any other refusal) |
+| `{copy.auth.unlock.failedRepeat}` | Still not working? Wait a few minutes before you try again. | WU (optional, Bastian confirms) |
+| `{copy.auth.recheck.title}` | Confirm it's you | DW |
+| `{copy.auth.recheck.body}` | Approving a change updates the live website. To continue, enter your console password. | WU (Dawn's variant A without "or sign in with Google") |
+| `{copy.auth.recheck.password.label}` | Console password | WU (same label as unlock) |
+| `{copy.auth.recheck.wrong}` | That didn't work. Check your console password and try again. | WU |
+| `{copy.auth.recheck.checking}` | Checking… | WU (button label; "Deploying…" is v1's) |
+
+*Not used (Dawn's variant A keys):* `auth.recheck.google`, `auth.recheck.or`, `auth.recheck.googleDifferent`, `auth.recheck.googleCancelled`, `auth.recheck.googleReturn`, `auth.recheck.expired`, and Dawn's `auth.recheck.submit` ("Approve and update the site") and `auth.recheck.cancel` ("Not now"): the sheet keeps v1's "Approve and deploy" and "Cancel". Dawn's variant B (`auth.recheck.code.*`) and my `auth.recheck.google.*`, `auth.recheck.email.*` and `auth.recheck.spent` are also dropped (R-39).
+
+### 7.5 Reset
 
 | Slot | Text | Source |
 |---|---|---|
@@ -459,16 +590,14 @@ Source column: **D** = Dawn (A6), **K** = Kit (A8), **W** = Wren draft because n
 | `{copy.auth.reset.expiredTitle}` | This link can't be used | W |
 | `{copy.auth.reset.linkExpired}` | This link has expired or was already used. Please ask for a new one. | D |
 | `{copy.auth.reset.requestNew}` | Send a new reset link | D |
-| `{copy.auth.reset.studioTitle}` | One more step | W (only if the build uses the "finish in the studio area" route, AR-4) |
-| `{copy.auth.reset.studioBody}` | Your link worked. To finish changing your password, open the studio area and follow the steps there. | W (same condition; no MFA wording on purpose) |
 
-### 7.4 Callback
+### 7.6 Callback
 
 | Slot | Text | Source |
 |---|---|---|
 | `{copy.auth.callback.loading}` | Finishing sign-in… | D |
 | `{copy.auth.callback.cancelledTitle}` | Sign-in cancelled | W |
-| `{copy.auth.callback.cancelled}` | You cancelled sign-in with Google. You can try again, or sign in with your email. | D |
+| `{copy.auth.callback.cancelled}` | You cancelled sign-in with Google. You can try again, or sign in with your email. | D (public pages only) |
 | `{copy.auth.callback.errorTitle}` | Sign-in didn't finish | W |
 | `{copy.auth.callback.error}` | We couldn't finish signing you in. Please try again. | D |
 | `{copy.auth.callback.slow}` | This is taking longer than usual. | W |
@@ -476,7 +605,7 @@ Source column: **D** = Dawn (A6), **K** = Kit (A8), **W** = Wren draft because n
 | `{copy.auth.callback.retry}` | Try again | D |
 | `{copy.auth.callback.backToLogin}` | Back to sign-in | D |
 
-### 7.5 Not the owner, failure, offline, general
+### 7.7 Not the owner, failure, offline, general
 
 | Slot | Text | Source |
 |---|---|---|
@@ -484,79 +613,71 @@ Source column: **D** = Dawn (A6), **K** = Kit (A8), **W** = Wren draft because n
 | `{copy.auth.notOwner.body}` | Planning a session? You can see golden-hour times and book from the home page. | D |
 | `{copy.auth.notOwner.cta}` | Go to the home page | D |
 | `{copy.auth.unavailable}` | Sign-in isn't working right now. Please try again in a few minutes. | D |
+| `{copy.auth.unavailable.booking}` | You can still request a session without signing in. | DW (`/login` and `/signup` only; never mention a pause or a plan) |
 | `{copy.auth.offline}` | You're offline. Sign-in needs a connection. Please reconnect and try again. | D |
 | `{copy.auth.console.offline}` | You're offline. The studio area needs a connection. | W |
 | `{copy.auth.noscript}` | Signing in needs JavaScript. Please turn it on, or contact Daniella. | W |
 
-### 7.6 Errors
+### 7.8 Errors
 
 | Slot | Text | Source |
 |---|---|---|
-| `{copy.auth.errors.badCredentials}` | That email and password don't match. Check them and try again, or reset your password. | D (also covers unconfirmed and Google-only accounts, Q9) |
+| `{copy.auth.errors.badCredentials}` | That email and password don't match. Check them and try again, or reset your password. | D (also covers unconfirmed and Google-only accounts, unless AL-3b applies) |
 | `{copy.auth.errors.emailRequired}` | Please add your email so we can reach you. | D |
 | `{copy.auth.errors.emailInvalid}` | That email doesn't look right. Please check it, for example name@example.com. | D |
 | `{copy.auth.errors.passwordRequired}` | Please enter your password. | D |
 | `{copy.auth.errors.passwordShort}` | Your password needs at least {minLength} characters. | D |
 | `{copy.auth.errors.passwordRejected}` | That password can't be used. Please choose a different one. | W |
 | `{copy.auth.errors.tooManyAttempts}` | Too many tries. Please wait a few minutes and try again. | D |
-| `{copy.auth.errors.codeRequired}` | Please enter the 6-digit code. | D |
 | `{copy.auth.errors.generic}` | Something went wrong on our side. Please try again. | D |
 | `{copy.auth.errors.network}` | We couldn't reach the server. Check your connection and try again. | D |
 | `{copy.auth.errors.reference}` | Reference: {ref} | W |
 
-*Deliberately unused Dawn keys:* `auth.errors.emailNotConfirmed` (would reveal an account, Q9), `auth.errors.passwordMismatch` (no confirm field, AG8), `auth.pwa.googleFallback` (replaced by Kit's three Google keys below).
+*Deliberately unused Dawn keys:* `auth.errors.passwordMismatch` (no confirm field, AG8), `auth.errors.codeRequired` (no code field), `auth.pwa.googleFallback`.
 
-### 7.7 Authenticator (console only)
-
-| Slot | Text | Source |
-|---|---|---|
-| `{copy.auth.mfa.enroll.title}` | Set up a second check | D |
-| `{copy.auth.mfa.enroll.body}` | Scan this code with an authenticator app on your phone. Then enter the 6-digit number it shows. | D |
-| `{copy.auth.mfa.enroll.qrAlt}` | QR code for your authenticator app. The setup key is below if you can't scan it. | W |
-| `{copy.auth.mfa.enroll.copyKey}` | Copy setup key | W |
-| `{copy.auth.mfa.enroll.keyCopied}` | Setup key copied | W |
-| `{copy.auth.mfa.enroll.done}` | Your second check is on. | W |
-| `{copy.auth.mfa.enroll.open}` | Open the studio area | W |
-| `{copy.auth.mfa.verify.title}` | Enter your code | W |
-| `{copy.auth.mfa.code.label}` | 6-digit code | D |
-| `{copy.auth.mfa.submit}` | Verify | D (used for both enrol and verify) |
-| `{copy.auth.mfa.stepUp.title}` | Confirm it's you | D |
-| `{copy.auth.mfa.stepUp.body}` | Approving a change updates the live website. Enter a fresh 6-digit code to continue. | D (the v1 Approve warning stays as its own block) |
-| `{copy.auth.mfa.wrongCode}` | That code didn't work. Wait for the next code in your app and try again. | D (also for a reused code) |
-| `{copy.auth.mfa.codeSpent}` | That code was used. Wait for the next code in your app to try again. | W |
-| `{copy.auth.stepUp.password.label}` | Studio password | D (fallback (b) only) |
-
-### 7.8 Installed app and email links (Kit A8)
+### 7.9 Installed iPhone app (conditional on Kit's device check, AP)
 
 | Slot | Text | Source |
 |---|---|---|
-| `{copy.auth.pwa.googleStandaloneHint}` | Google sign-in may open in your browser. If it doesn't bring you back here, use your email and password. | K |
-| `{copy.auth.pwa.googleReturnFailed}` | We couldn't finish signing in with Google in this app. Use your email and password, or open the site in your browser and try again. | K |
-| `{copy.auth.pwa.openInBrowser}` | Open in browser | K |
-| `{copy.auth.pwa.emailLinkElsewhere}` | Opened your link in a different app? Sign in with your email and password here. | K |
-| `{copy.auth.pwa.ownerUseBrowser}` | For the studio area, sign in from your browser. | K |
-| `{copy.auth.pwa.offline}` | Signing in needs a connection. Try again when you're back online. | K; **duplicate of `auth.offline`** and not used in the criteria. Recommend dropping it (section 8) |
+| `{copy.auth.pwa.useEmail}` | Use email and password | W (public pages only) |
+| `{copy.auth.pwa.copyLink}` | Copy link to open in Safari | W (only if the check shows it helps) |
+| `{copy.auth.pwa.copied}` | Link copied. Paste it into Safari. | W |
+| `{copy.auth.pwa.ownerUseBrowser}` | For the studio area, sign in from your browser. | K (AP-9, conditional) |
 
-### 7.9 Account
+*Not used:* `auth.pwa.googleStandaloneHint`, `auth.pwa.openInBrowser`, `auth.pwa.emailLinkElsewhere`, `auth.pwa.offline` (a duplicate of `auth.offline`) and my `auth.confirm.homeScreen` (the installed app has no sign-in, AP-4).
+
+### 7.10 Account
 
 | Slot | Text | Source |
 |---|---|---|
 | `{copy.auth.account.title}` | Your account | W |
+| `{copy.auth.account.reloadNote}` | For your safety, you'll sign in again if you reload or close this page. | W |
+| `{copy.auth.account.privacyLink}` | How we keep your account details | DW |
 | `{copy.auth.account.deleteHeading}` | Delete my account | W |
-| `{copy.auth.account.deleteInfo}` | Email {privacyEmail} from the address on your account and ask us to delete it. Daniella will delete it within {deletionDays} days and tell you when it's done. Only she can do this, so please email rather than trying to delete it yourself in the app. | D (from the privacy-notice draft). `{privacyEmail}` and `{deletionDays}` are **open owner answers**; don't ship placeholders |
+| `{copy.auth.account.deleteInfo}` | Email {privacyEmail} from the address on your account and ask us to delete it. Daniella will delete it within {deletionDays} days and tell you when it's done. Only she can do this, so please email rather than trying to delete it yourself in the app. | DW. `{privacyEmail}` and `{deletionDays}` are **open owner answers**; no placeholder ships |
+| `{copy.auth.account.deleteButton}` | Email a deletion request | W |
+| `{copy.auth.account.deleteBookings}` | Deleting your account doesn't delete session requests you already sent. If you'd like those deleted too, say so in your email. | DW |
 
-**Fixed UI labels without Dawn keys** (visible words used in the criteria; Dawn adds keys): "Show password", "Hide password", "Stay signed in" (above), "Cancel", "Approve and deploy" (v1 wording), "Try again", "Contact Daniella", "Account" (console header link).
+**Removed keys (do not build):** `auth.mfa.*` (enrol, verify, code label, submit, wrong code, code spent, step-up), `auth.stepUp.password.label`, `auth.reset.studioTitle`, `auth.reset.studioBody`, `auth.recheck.google.*`, `auth.recheck.email.*`, `auth.recheck.spent`.
+
+**Fixed UI labels without Dawn keys** (visible words used in the criteria; Dawn adds keys): "Show password", "Hide password", "Stay signed in" (above), "Cancel", "Approve and deploy" (v1 wording), "Try again", "Contact Daniella".
 
 ---
 
 ## 8. Needs, open items and dependencies
 
-1. **Conrad (decide):** (a) Google button on `/login` while sign-ups are closed: keep (R-3 as written) or hide with the same flag (AL-13). (b) The 28 min idle warning dialog is a Wren addition to R-6 (SC 2.2.1); confirm it with Bastian. (c) Whether the cold-load offline fallback exists (AF-5).
-2. **Jana (supabase-auth-engineer):** confirm from official docs: (a) Supabase's response for a duplicate sign-up, an unconfirmed sign in, and sign-ups off (Q9, AS-4, AS-9, AC-6); (b) resend and reset cool-downs; (c) whether the Auth server refuses a password change from an aal1 recovery session when a factor is verified (decides AR-4, with Bastian); (d) how a lost authenticator is reset; (e) whether sign-ups off also blocks a first Google sign-in; (f) the stale unverified factor clean-up (AE-5).
-3. **Bastian:** (a) rule on the AR-4 mechanism, and on whether the studio-route wording ("One more step") may be shown on `/auth/*` without leaking that the account has an authenticator; (b) confirm the idle warning (AO-6) and that the single-use code field clearing is fine; (c) confirm "same screen for non-owner, no profile and failed check" (AN-1) and the no-hint list (AN-2); (d) confirm a second TOTP factor isn't needed at launch (AM-7).
-4. **Kit:** the device checklist outcome decides AP-2, AP-3 and AP-6; a static offline fallback for network-only auth and console routes (AF-5); drop `auth.pwa.offline` as a duplicate.
-5. **Dawn:** confirm or rewrite the W drafts in §7 before paste; add keys for the fixed UI labels; consider trimming `auth.mfa.stepUp.body` to its second sentence so it doesn't repeat the Approve warning; decide whether "confirm" in `auth.confirmEmail.*` could read as a booking confirmation (her own note); the privacy contact, retention period and deletion days (owner answers).
-6. **Eero and Piper:** the closed-sign-ups flag (AS-10); the contract names `401 unauthorized`, `401 session_expired`, `403 role_required`, `403 mfa_required`, `403 step_up_required`, `503 auth_unavailable` drive the AE table, and the UI must treat every non-owner reason as AN-1. Where the v1 Approve strings live (section 7 intro).
-7. **Sable:** a solid, high-contrast treatment for auth cards (AG17), the Google button spacing and ring (AL-4), "Show password" and "Copy setup key" styles, a calm non-error look for the not-owner screen, and a **distinct** look for the server-failure screen (AE-2).
-8. **Piper and Tess:** the auth pages and the Supabase config are deny-listed for console proposals, so they change by human commit only. QA tests assert both the screens and the absence of "Sign in" or "Sign up" links on every public page (Q13), and the AE table.
-9. **Owner questions this raises (add to plan §5.4 if the orchestrator agrees):** (a) accept that the public site shows no sign-in link at launch (R-14, owner question 3 covers it); (b) the authenticator app expected and the lost-phone plan (owner question 14); (c) the deletion-request promise on `/account` (the number of days); (d) accept the idle warning and that an unsent chat draft is lost on reload (owner question 8 covers sign-in again; the draft loss is new wording for it).
+1. **Eero (and Conrad):** commit D-009 amendment A1 before any build (R-19). Confirm that `src/content/site-origins.ts` holds both `AUTH_ORIGIN` and a main-site origin, because the auth site's "Book a session" and "Go to the home page" links need the main origin (R-40 names only the auth host). Confirm where the v1 Approve warning, success screen and rollback hint live (section 7 intro).
+2. **Jana:** confirm from official docs and the dev project: (a) Supabase's responses for a duplicate sign-up, an unconfirmed sign-in, and sign-ups off (Q9, AS-4, AC-6); (b) whether the Auth server verifies the password before it reports "email not confirmed" (AL-3b); (c) resend and reset cool-downs; (d) whether the confirm and recovery calls can run on submit only (AC-10, AR-3); (e) linking her first Google sign-in to a dashboard-created user while sign-ups are off (R-32); (f) that MFA can be switched off for every factor type.
+3. **Bastian:** (a) confirm the 28 min idle warning adds no risk (AO-6); (b) rule on the optional `unlock.failedRepeat` line (AU-5); (c) confirm "same screen for non-owner, no profile and failed check" (AN-1) and the no-hint list (AN-2); (d) rate-limit answers for authenticated non-owners (AN-9, R-35); (e) rule before any check is added (AG5); (f) rule on an auth-site service worker if the owner ever wants an offline fallback (AF-5); (g) the hidden username field in AU-3 (a fixed non-personal value) and whether password managers scope the console password to the exact host.
+4. **Kit:** the iPhone device check (AP-8): where the main app's Sign in link opens, where a Google return and Mail links land, and whether a copy-link button helps (AP-3, AP-9). Keep the main site's service worker rule: no shell for the auth paths (V2-C6).
+5. **Dawn:** confirm the WU slots in section 7.4 and the W drafts before paste; decide whether "confirm" in `auth.confirmEmail.*` and `auth.confirm.*` could read as a booking confirmation; the privacy notice "Your account" section (a professional reviews it); the owner answers `{privacyEmail}`, `{retentionPeriod}` and `{deletionDays}`; the sign-in link labels (open question 1); the owner note for the Free-plan pause (runbook); the runbook line for a forgotten console password (AL-C-7).
+6. **Piper and Eero:** the closed-sign-ups flag (AS-9); the contract names `401 unauthorized`, `401 session_expired`, `403 role_required`, `403 unlock_required`, `403 password_failed`, `503 auth_unavailable` drive the AE table, and the UI must treat every non-owner reason as AN-1. The auth entries keep the V2-C5 import closure: the footer, Contact Daniella and all auth strings come from deny-listed code.
+7. **Sable:** a solid, high-contrast treatment for auth cards (AG17); the Google button spacing and ring on `/login`, `/signup` and `/console` (AL-4, AL-C-2); a calm non-error look for the not-owner screen; a **distinct** look for the server-failure screen (AE-2); the unlock screen and the password field in the Approve sheet; Show password styling.
+8. **Tess and Piper:** the auth pages and the Supabase config are deny-listed for console proposals, so they change by human commit only. QA tests assert the screens, the footer links on exactly home, planner and About (PL), the AE table, no MFA call anywhere, and AN with a plain client. Cold-load offline on the auth site is a recorded known gap (AF-5).
+9. **Nell and Quinn:** the runbook step for changing `CONSOLE_PASSWORD_HASH` (it cancels every unlock) and for the pause note; the raised email quota and SMTP before sign-ups open (AS-12).
+10. **Open questions for the owner (add to plan §7.5 if the orchestrator agrees):**
+    - (a) Do you accept that clients gain nothing from an account today (Q13), and that sign-ups cost support time without a benefit?
+    - (b) Do you accept signing in with Google, then typing the console password, again on every reload of the studio area, and on a new tab?
+    - (c) Do you accept that on an iPhone Home Screen app the Sign in link may open outside the app, and that cold-load offline shows the browser's page on the auth site?
+    - (d) The privacy contact email, the days to delete an account, the retention period for unused accounts, and what happens to unconfirmed accounts.
+    - (e) "Sign in" and "Create account" (recommended) or the literal "Log in" and "Sign up" (plan §7.5 question 5).
