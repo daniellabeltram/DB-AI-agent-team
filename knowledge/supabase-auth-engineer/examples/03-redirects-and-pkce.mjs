@@ -151,7 +151,7 @@ async function gate({ authorization, verifyToken = verify, readRole }) {
   if (!v.ok) return v.reason === "jwks_unavailable" ? { status: 503, code: "auth_unavailable" } : { status: 401, code: "unauthorized" };
   let row;
   try { row = await readRole(v.claims.sub); } catch { return { status: 503, code: "auth_unavailable" }; }
-  if (!row || row.role !== "super_admin") return { status: 403, code: "forbidden" }; // exact match, never trust the JWT role
+  if (!row || row.role !== "super_admin") return { status: 403, code: "role_required" }; // exact match, never trust the JWT role (R-8 code)
   return { status: 200, userId: v.claims.sub };
 }
 

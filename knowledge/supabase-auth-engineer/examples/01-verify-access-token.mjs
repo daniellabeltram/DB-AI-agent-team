@@ -56,12 +56,12 @@ await rejects("a Basic header", `Basic ${good}`, "no_bearer");
 await rejects("a missing header", undefined, "no_bearer");
 await rejects("garbage after Bearer", "Bearer not.a.jwt!", "no_bearer");
 
-// 3. An unknown kid is rejected and does NOT cause a fetch storm (the JWKS was fetched less than 30 s ago).
+// 3. An unknown kid is rejected and does NOT cause a fetch storm (the JWKS was fetched less than 60 s ago; R-2).
 {
   const before = calls.length;
   await rejects("an unknown kid", bearer(await signToken({ key: keyB, payload: claimsFor({ sub: SUB, now: T0 }) })), "unknown_kid");
-  assert.equal(calls.length, before, "no refetch inside the 30 s window");
-  pass("an unknown kid does not refetch inside the 30 s window");
+  assert.equal(calls.length, before, "no refetch inside the 60 s window");
+  pass("an unknown kid does not refetch inside the 60 s window");
 }
 
 // 4. The JWT "role" claim is the Postgres role, not our app role.
@@ -86,12 +86,12 @@ await rejects("garbage after Bearer", "Bearer not.a.jwt!", "no_bearer");
   pass("user_metadata.role=super_admin verifies but is dropped: it is never an input to authorization");
 }
 
-// 5. Key rotation: a new kid appears in the JWKS. After the 30 s throttle one refetch picks it up.
+// 5. Key rotation: a new kid appears in the JWKS. After the 60 s throttle one refetch picks it up.
 {
   published = [keyA, keyB];
   const tokenB = bearer(await signToken({ key: keyB, payload: claimsFor({ sub: SUB, now: T0 }) }));
   assert.equal((await verify(tokenB)).reason, "unknown_kid", "still throttled at +0 s");
-  clock = T0 + 31;
+  clock = T0 + 61;
   const before = calls.length;
   const r = await verify(tokenB);
   assert.equal(r.ok, true);

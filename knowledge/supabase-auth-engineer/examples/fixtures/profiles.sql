@@ -45,25 +45,32 @@ create trigger profiles_protect_role
   before insert or update on public.profiles
   for each row execute function public.protect_profile_role();
 
--- The sign-up trigger: security definer, empty search_path (every name is schema-qualified),
--- always 'user', and it never reads raw_user_meta_data (the user controls that field).
-create function public.handle_new_user()
+-- The sign-up trigger (R-12): it lives in the "private" schema, which the Data API does not expose, so it can never be
+-- called as an RPC. In plain Postgres a new schema grants nothing to anon or authenticated, so no extra grant is
+-- written here (unverified on a real Supabase project: check it on the dev project).
+-- security definer, empty search_path (every name is schema-qualified), always 'user',
+-- "on conflict (id) do nothing" so a repeated insert never fails a sign-up, and it never reads raw_user_meta_data
+-- (the user controls that field).
+create schema private;
+
+create function private.handle_new_user()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, role) values (new.id, 'user');
+  insert into public.profiles (id, role) values (new.id, 'user')
+  on conflict (id) do nothing;
   return new;
 end;
 $$;
 
-revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function private.handle_new_user() from public, anon, authenticated;
 
 create trigger on_auth_user_created
   after insert on auth.users
-  for each row execute function public.handle_new_user();
+  for each row execute function private.handle_new_user();
 
 -- Owner step (the only way to make a super_admin; run it in the Supabase dashboard SQL editor, never from the app):
 --   update public.profiles set role = 'super_admin'

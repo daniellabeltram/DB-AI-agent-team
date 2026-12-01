@@ -211,7 +211,7 @@ const db4 = await freshDb();
 {
   // Negative control: a sign-up trigger that trusts the metadata. (Runs as the owner, so the role guard can't help.)
   await db4.exec(`
-    create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path = '' as $$
+    create or replace function private.handle_new_user() returns trigger language plpgsql security definer set search_path = '' as $$
     begin
       insert into public.profiles (id, role) values (new.id, coalesce(new.raw_user_meta_data ->> 'role', 'user'));
       return new;

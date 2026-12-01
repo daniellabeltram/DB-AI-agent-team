@@ -2,6 +2,8 @@
 
 **Planned (D-009, not built).**
 
+Updated in Wave B2 (ruling **R-3**): Google sign-in runs **only on the public `auth.html` pages** (`createPublicClient()`: `flowType: "pkce"`, `sessionStorage`, `storageKey: "pb-auth-public"`). **The console (`console.html`) has no Google button**: its client keeps the session in memory (`persistSession: false`) and would lose the PKCE verifier on the redirect, and a Google session is aal1, which the console refuses. The owner signs in on the console with email, password and TOTP; if she first signed up with Google she sets a password once. Google never grants `super_admin`. No MFA call runs on `auth.html`.
+
 ## Sources (all accessed 2026-12-01)
 
 - https://supabase.com/docs/guides/auth/social-login/auth-google (saved copy; the saved text is cut off partway through the nonce step, so the tail of the page was not read)

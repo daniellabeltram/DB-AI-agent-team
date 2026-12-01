@@ -13,6 +13,7 @@ This repository builds **PhotobookingTeam**, a mobile-first, installable web app
 - D-004 Agent Console **Approve commits straight to `main`** (which deploys production).
 - D-005 **Netlify Free plan.**
 - D-006 GitHub access through a **fine-grained personal access token** for this one repository (Contents read/write only).
+- D-009 **Planned, not built.** Accounts and roles with **Supabase Auth** (email and password; Continue with Google on the public sign-in pages only). `profiles.role` (`user` default, `super_admin`) under RLS decides who may use the Agent Console: **only `super_admin`**, checked by every `/api/console/*` function on every request. The app holds **only the Supabase project URL and the publishable key**, kept in `src/content/supabase-config.ts` (deny-listed; no `SUPABASE_*` env vars); never a secret key or a `service_role` key. **Bookings stay in Netlify Forms** (D-002); Supabase holds account data only. **D-008 is reserved** for the owner's sign-off on ADR-008. Until the owner starts the v2 build, the v1 console password gate is the only gate. Plans: `docs/plans/supabase-auth-plan.md` §5 and `docs/plans/v2-auth-build-plan.md`. `CLAUDE.md` is deny-listed for console proposals, so this line changes only through a human-reviewed commit.
 
 ## The team
 

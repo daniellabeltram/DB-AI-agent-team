@@ -1,6 +1,6 @@
 # RLS, the profiles table and role escalation
 
-**Planned (D-009, not built).** Answers plan Q3 (reading the role through RLS) and Q4 (preventing role escalation). The SQL is in `examples/fixtures/profiles.sql` and is proven by `examples/02-profiles-rls.mjs`.
+**Planned (D-009, not built).** Answers plan Q3 (reading the role through RLS) and Q4 (preventing role escalation). The SQL is in `examples/fixtures/profiles.sql` and is proven by `examples/02-profiles-rls.mjs`. Updated in Wave B2: rulings **R-11** (the role read) and **R-12** (the profiles SQL) are applied below. Pinned contract: V2-C3 in `docs/plans/v2-auth-build-plan.md` §3.
 
 ## Sources (all accessed 2026-12-01)
 
@@ -38,7 +38,7 @@
 **SECURITY DEFINER safety (create_function.sgml)**
 
 - Set `search_path` on the function so it excludes schemas untrusted users can write to; put `pg_temp` last if you list schemas. We use the empty path and qualify every name.
-- "execute privilege is granted to PUBLIC for newly created functions": revoke it, then grant selectively. We revoke it from `public`, `anon` and `authenticated` on `handle_new_user()`.
+- "execute privilege is granted to PUBLIC for newly created functions": revoke it, then grant selectively. We revoke it from `public`, `anon` and `authenticated` on `private.handle_new_user()`. (R-12 moves the function into a `private` schema, which the Data API does not expose, so it can never be called as an RPC. *Unverified on a real Supabase project: that a new schema grants nothing to `anon` and `authenticated`. In plain Postgres it does not; the fixture does not rely on a grant either way. Check on the dev project.*)
 
 **Custom Access Token hook (hook page)**
 
@@ -46,9 +46,9 @@
 
 ## Q3 answer: reading the role with the user's own token
 
-**Recommendation:** read it **from the database on every authorization**, with the publishable key plus `Authorization: Bearer <user access token>`, `select role from public.profiles where id = <sub from the verified claims>` (RLS also filters to the caller's own row, so a wrong id returns nothing). No row, any error, or a role other than `super_admin` means 403. Do **not** put the role in the JWT as the only source: a role change (including removal) would wait for the next token refresh, up to the token lifetime. The custom hook can still add an `app_role` claim as a **UI hint only**.
+**Ruling R-11:** read it **from the database on every request**, with a plain `fetch` through the injected `deps.fetch` (no supabase-js in functions, R-2): `GET <url>/rest/v1/profiles?select=role&id=eq.<sub>` with `apikey: <publishable key>` and `Authorization: Bearer <user access token>`. `sub` comes from the verified claims and is UUID-checked before it goes into the URL. RLS also filters to the caller's own row, so a wrong id returns nothing. **Exactly one row with `super_admin` passes.** Zero rows, several rows or a `user` row give 403 `role_required`; a REST 401 gives 401; a 5xx or a timeout gives 503 `auth_unavailable`. Do **not** put the role in the JWT as the only source: a role change (including removal) would wait for the next token refresh, up to the token lifetime. **No Custom Access Token hook, and no JS-side role cache** (the role-revoked test only works with a per-request read).
 
-**Pattern:** a fresh client per request, `createClient(URL, PUBLISHABLE_KEY, { global: { headers: { Authorization: "Bearer <jwt>" } }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })`. *Unverified:* that supabase-js sends that header on `.from()` calls (see note 02). The fallback that needs no SDK behaviour is a plain `fetch` to `<url>/rest/v1/profiles?select=role&id=eq.<sub>` with the `apikey` header (publishable key) and the `Authorization` header. Put one of the two under a mocked-REST test in the build.
+The older "fresh supabase-js client per request with a custom `Authorization` header" pattern, and its open question about how supabase-js treats that header, are dropped. The build puts the plain `fetch` under a mocked-REST test (only the user token and the publishable key are sent).
 
 Region: choose a Supabase region close to Netlify functions in `cmh` (Ohio). The docs list "East US (Ohio)" `us-east-2` and "East US (North Virginia)" `us-east-1` (via a web-search summary; the regions page renders its list with a component, so confirm in the project creation form).
 
@@ -56,8 +56,8 @@ Region: choose a Supabase region close to Netlify functions in `cmh` (Ohio). The
 
 1. **Privileges.** `revoke all on public.profiles from anon, authenticated;` then `grant select ... to authenticated`. Without INSERT, UPDATE or DELETE grants, the API roles get `permission denied`.
 2. **RLS.** Enabled, one `select` policy `to authenticated using ((select auth.uid()) = id)`. No insert, update or delete policy. If someone later re-grants UPDATE by mistake, an update still changes 0 rows (default deny).
-3. **A BEFORE INSERT OR UPDATE trigger** (`protect_profile_role`, invoker rights, `set search_path = ''`) that raises unless `current_user = 'postgres'`, when the role changes, an id changes, or an insert uses a role other than `user`. If someone later adds an update policy and the grant, the trigger still stops it. *Unverified: that the dashboard SQL editor and Table editor run as `postgres`.* If not, the owner's first `update ... set role = 'super_admin'` fails loudly (safe failure); adjust the allowed role name then.
+3. **A BEFORE INSERT OR UPDATE trigger** (`protect_profile_role`, `security invoker`, `set search_path = ''`) that raises unless `current_user = 'postgres'`, when the role changes, an id changes, or an insert uses a role other than `user`. If someone later adds an update policy and the grant, the trigger still stops it. *Unverified: that the dashboard SQL editor and Table editor run as `postgres`.* If not, the owner's first `update ... set role = 'super_admin'` fails loudly (safe failure); adjust the allowed role name then.
 
-Plus: (4) the sign-up trigger `handle_new_user()` is `security definer`, `set search_path = ''`, always inserts `'user'` and **never reads `raw_user_meta_data`** (example 02 shows a naive version escalating and ours not); (5) never authorize on `user_metadata`; (6) the first `super_admin` is granted by the owner in the dashboard SQL editor.
+Plus: (4) **(R-12)** the sign-up trigger is `private.handle_new_user()` in a `private` schema, `security definer`, `set search_path = ''`, `insert into public.profiles (id, role) values (new.id, 'user') on conflict (id) do nothing`, execute revoked from `public`, `anon` and `authenticated`, and it **never reads `raw_user_meta_data`** (example 02 shows a naive version escalating and ours not; it does not yet test the execute revoke on its own); (5) never authorize on `user_metadata`; (6) the first `super_admin` is granted by the owner in the dashboard SQL editor.
 
 Not covered by these layers: a leaked secret key (`service_role` bypasses RLS and could change the table through the API only if the trigger allowed it; the `current_user = 'postgres'` rule means even `service_role` is stopped, but a leaked secret key can still do other damage, so it must never exist in our app).

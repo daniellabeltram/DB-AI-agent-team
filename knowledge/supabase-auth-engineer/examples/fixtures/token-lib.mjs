@@ -93,7 +93,7 @@ export function mockJwksFetch(getKeys, { status = 200 } = {}) {
  * Returns { ok: true, claims } or { ok: false, reason }. It never throws on a bad token and it fails closed.
  * It returns only the claims we use. The JWT `role` is returned for display and must never be used for access.
  */
-export function createVerifier({ issuer = ISSUER, jwksUrl = JWKS_URL, fetchImpl, now = () => Math.floor(Date.now() / 1000), refetchAfterSeconds = 30, skewSeconds = 60 }) {
+export function createVerifier({ issuer = ISSUER, jwksUrl = JWKS_URL, fetchImpl, now = () => Math.floor(Date.now() / 1000), refetchAfterSeconds = 60, skewSeconds = 60 }) {
   let keys = new Map();
   let fetchedAt = -Infinity;
 

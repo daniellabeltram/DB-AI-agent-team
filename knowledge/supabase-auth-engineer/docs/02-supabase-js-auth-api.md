@@ -2,6 +2,8 @@
 
 **Planned (D-009, not built).**
 
+Updated in Wave B2 for the rulings in `docs/plans/supabase-auth-plan.md` §5. Where this note and a ruling differ, the ruling wins. In short: supabase-js is **browser only** (R-2); the console client is `persistSession: false` with no Google (R-3); sign out is `global` with a `local` fallback (R-6).
+
 ## Sources (all accessed 2026-12-01)
 
 - https://supabase.com/docs/reference/javascript/initializing (saved copy)
@@ -29,8 +31,8 @@
 | `storageKey` | key name | `sb-<project-ref>-auth-token` (SupabaseClient.ts) |
 
 - By default the session, including the **refresh token**, is in `localStorage`. Any script on the same origin can read it (plan Q1).
-- `persistSession: false` plus a custom `storage` is how to keep tokens in memory (plan Q1 option B). *Unverified: the exact shape a custom `storage` object needs; read `SupportedStorage` in types.ts before building.*
-- `global.headers` are merged over the defaults (SupabaseClient.ts), so a header set there wins. *Unverified:* how `fetchWithAuth` treats a custom global `Authorization` header (the file `lib/fetch` was not read). **Prove it with a test before relying on the "per-request client with the user's token" pattern (plan Q3).**
+- **Ruling R-3:** `persistSession: true` posts the full session, refresh token included, on a same-origin `BroadcastChannel`. So the console client (`console.html`) uses `persistSession: false` (memory only, nothing broadcast), and a custom `storage` adapter is **rejected** (with `persistSession: true` the session would still be broadcast). With `persistSession: false` the PKCE code verifier is kept in memory and is lost on a redirect, so **the console has no Google sign-in**. The public client (`auth.html`) uses `flowType: "pkce"`, `storage: sessionStorage`, `storageKey: "pb-auth-public"`, `persistSession: true`, and never runs an MFA call. (The BroadcastChannel and verifier facts come from the auth-js source as reported in plan §5.1; re-confirm them against the pinned version at build time.)
+- `global.headers` are merged over the defaults (SupabaseClient.ts), so a header set there wins. The "per-request client with the user's token" pattern (old plan Q3) is **not used** (R-2, R-11): functions have no supabase-js and read the role with a plain `fetch`, so the open question about how `fetchWithAuth` treats a custom `Authorization` header no longer matters.
 - The `accessToken` option replaces `supabase.auth` with a proxy that throws on any use. It is for third-party auth, not for us.
 
 ## Sign up, sign in, out (reference pages)
@@ -39,7 +41,7 @@
   - Existing confirmed user: with both Confirm email and Confirm phone enabled, an **obfuscated fake user** is returned. If either is disabled, the error `User already registered` is returned, which **leaks account existence**. Our client must show one generic message either way.
 - `signInWithPassword({ email, password })`: the error does not tell "no such account" from "wrong password" from "social sign-in only". Log the whole error object but never show it.
 - `signInWithOAuth({ provider: "google", options: { redirectTo } })`: redirects the browser to the provider; `redirectTo` must be allow-listed; defaults to the Site URL. Register `onAuthStateChange` **before** calling it (provider tokens are emitted once).
-- `signOut({ scope })`: **default is `global`** (every device). Use `{ scope: "local" }` for a normal Sign out button. `global` while offline returns an error and keeps the user signed in; fall back to `local`. **"There is no way to revoke a user's access token jwt until it expires."** Keep expiry short.
+- `signOut({ scope })`: **default is `global`** (every device). **Our rule (R-6): sign out with `{ scope: "global" }`, and fall back to `{ scope: "local" }` when the call fails because the browser is offline.** `global` while offline returns an error and keeps the user signed in, which is why the fallback exists. **"There is no way to revoke a user's access token jwt until it expires."** Keep expiry short (10 minutes, R-6).
   - `local`: clears the session first, fires `SIGNED_OUT`, then best-effort revokes the refresh token. `global`: the server invalidates all sessions first. `others`: other sessions only, no event.
 - `resetPasswordForEmail(email, { redirectTo })`: only sends the link. The `PASSWORD_RECOVERY` event fires when the link is used. Then `updateUser({ password })`. It does not reveal whether the account exists (passwords page).
 - `updateUser`: needs a signed-in user. *(source)* A password change may require a nonce when the session is older than 24 hours and "Secure password change" is on.
@@ -49,8 +51,8 @@
 | Call | What it does | Use it for |
 |---|---|---|
 | `getSession()` | Reads the stored session (and may refresh). **Source comment: the user object "must not be trusted"** when storage is cookies or request headers | Never for authorization on a server |
-| `getUser(jwt?)` | **Network call** to the Auth server (`GET /user`) | Sensitive actions: it also fails for a signed-out session (note 03) |
-| `getClaims(jwt?, { allowExpired, jwks })` | Verifies the signature **locally** against the JWKS (asymmetric keys) and returns `{ claims, header, signature }` | Fast per-request checks |
+| `getUser(jwt?)` | **Network call** to the Auth server (`GET /user`) | It also fails for a signed-out session (note 03). On the server we make the same call as a plain `fetch` to `GET /auth/v1/user` on **every POST route** (R-2), not through supabase-js |
+| `getClaims(jwt?, { allowExpired, jwks })` | Verifies the signature **locally** against the JWKS (asymmetric keys) and returns `{ claims, header, signature }` | **A browser convenience only (UI hints). Never on the server (R-2):** functions verify with `jose` plus our own checks (note 03) |
 | `onAuthStateChange(cb)` | Events: `INITIAL_SESSION`, `SIGNED_IN`, `SIGNED_OUT`, `TOKEN_REFRESHED`, `USER_UPDATED`, `PASSWORD_RECOVERY`, `MFA_CHALLENGE_VERIFIED` | UI state only |
 
 ### getClaims, exactly (auth-js 2.120.0 source)
@@ -61,10 +63,10 @@
 4. Import the JWK, `crypto.subtle.verify`. A bad signature gives an `AuthInvalidJwtError`.
 5. The cache lives in memory. In a serverless function a cold start fetches the JWKS again (the reference page says Supabase edge-caches it).
 
-**Consequence:** `getClaims` alone does not prove "this token was issued for this project for the `authenticated` audience". After it, check `iss === https://<project-ref>.supabase.co/auth/v1`, `aud === "authenticated"`, `sub` is a UUID, and the `alg` is the one you expect. Example 01 does all of this and shows the rejections.
+**Consequence:** `getClaims` alone does not prove "this token was issued for this project for the `authenticated` audience", and it silently falls back to a `getUser` call for HS keys, a missing `kid` and an unknown `kid`. That is why **R-2 keeps it out of functions**: the server uses `jose` `jwtVerify` with `issuer`, `audience` and `algorithms: ["ES256"]` plus our own pre- and post-checks (note 03). Example 01 shows the same checks with WebCrypto (so it runs offline with no dependency) and the rejections.
 
 ## Our rules (Planned)
 
-- Use `flowType: "pkce"`. Sign out with `scope: "local"` on the button; call `global` only for "sign out everywhere" and after a password change.
+- The public client uses `flowType: "pkce"`; the console client has no redirect leg (R-3). Sign out with `scope: "global"`, falling back to `local` offline (R-6).
 - Never put authorization on `getSession()`, `user_metadata` or the JWT `role` claim (it is `authenticated` for every user).
 - Every response to the user is generic for sign-up and reset (no account enumeration).

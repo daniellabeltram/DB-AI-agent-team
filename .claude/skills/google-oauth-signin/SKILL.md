@@ -8,6 +8,8 @@ user-invocable: false
 
 **Planned (D-009, not built).** No Google Cloud project or Supabase provider exists yet.
 
+**Google is on the public `auth.html` pages only (R-3).** The console (`console.html`) has **no Google sign-in**: the owner signs in there with email, password and TOTP, because the console client keeps its session in memory (`persistSession: false`) and would lose the PKCE verifier on the redirect. The Google client is `createPublicClient()` (`flowType: "pkce"`, `sessionStorage`, `storageKey: "pb-auth-public"`); its sessions are aal1, and the console refuses aal1. No MFA call runs on these pages. Google also never grants `super_admin`. Rulings: `docs/plans/supabase-auth-plan.md` §5; contract V2-C5 in `docs/plans/v2-auth-build-plan.md` §3. With sign-ups off at launch (R-14), whether a first-time Google sign-in is also blocked is *Unverified* (test on the real project).
+
 Owner: `supabase-auth-engineer`. Shared by `security-expert` and `frontend-engineer`.
 
 Sources and read dates: `knowledge/supabase-auth-engineer/docs/05-google-sign-in.md`. Official page: https://supabase.com/docs/guides/auth/social-login/auth-google . Google's own pages (branding https://developers.google.com/identity/branding-guidelines , consent screen https://support.google.com/cloud/answer/10311615) could **not** be reached when the note was written, so every Google-side rule below marked *Unverified* must be re-read before the build.
@@ -36,7 +38,7 @@ Do not pass `access_type=offline` or `prompt=consent`, and do not store Google t
 
 ## The "Continue with Google" button (Unverified, from a search summary of Google's page)
 
-- Allowed labels: "Sign in with Google", "Sign up with Google", "Continue with Google". Never "Google" alone. Translation is allowed.
+- Allowed labels: "Sign in with Google", "Sign up with Google", "Continue with Google". Never "Google" alone. Translation is allowed. The label text lives in `src/auth/copy.ts` (R-18), not in the proposable `src/content/copy.ts`.
 - The standard multicolour **G** on a white background, not recoloured, resized apart from the button, or shown alone. Themes light, neutral or dark; rectangular or pill. Light: fill `#FFFFFF`, stroke `#747775`, text `#1F1F1F`. Dark: `#131314`, stroke `#8E918F`, text `#E3E3E3`. Neutral: `#F2F2F2`, no stroke.
 - At least as prominent as any other sign-in option. 44 px minimum touch target, visible focus, and an accessible name that includes the visible label (WCAG 2.2: 2.5.8, 2.5.3).
 - Open point for Sable, Wren and the owner: Google's guidance differs between the Google Identity Services button and a self-built button for a server-side OAuth redirect. Read the branding page, then pick Google's pre-approved SVG assets (safe default) or the GIS button. The GIS button needs `accounts.google.com/gsi/client` in the CSP and the service worker rules, and `signInWithIdToken` with a nonce, so it is not the default.

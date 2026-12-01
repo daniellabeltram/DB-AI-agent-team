@@ -2,6 +2,8 @@
 
 **Planned (D-009, not built).** Nothing here describes v1 behaviour. v1 uses the console password gate.
 
+Updated in Wave B2 for the rulings in `docs/plans/supabase-auth-plan.md` §5 (R-1 to R-18). Where this note and a ruling differ, the ruling wins.
+
 ## Sources (all accessed 2026-12-01)
 
 - https://supabase.com/docs/guides/api/api-keys (saved copy; it redirects to https://supabase.com/docs/guides/getting-started/api-keys)
@@ -33,7 +35,7 @@
 
 ## What this means for us (Planned, D-009)
 
-- The browser and the functions hold **only** the project URL and the publishable key. The secret key and the legacy `service_role` key are never in code, env vars, docs, tests or prompts. Admin actions (change a role, delete a user) happen in the Supabase dashboard.
+- The browser and the functions hold **only** the project URL and the publishable key. **They live in one deny-listed file, `src/content/supabase-config.ts` (R-1), imported by the browser auth code and the server auth module. There are no `SUPABASE_*` env vars** (the key is not secret, so an env var buys nothing and a second copy would need a match check). The secret key and the legacy `service_role` key are never in code, env vars, docs, tests or prompts. Admin actions (change a role, delete a user) happen in the Supabase dashboard.
 - The publishable key is public. Its real power is "whatever `anon` and `authenticated` may do through the Data API". So every table in an exposed schema needs RLS **and** explicit grants. The RBAC guide warns: in projects that grant Data API privileges on new tables by default, `anon` and `authenticated` can read and write `public` tables, and without RLS any signed-in user could insert a row granting themselves `admin`. Our SQL therefore always revokes first and grants only what it needs (see note 04).
 - *Unverified: whether a new project today still grants new `public` tables to the API roles by default.* The guides above say "in projects that grant ... by default", so assume yes and revoke explicitly.
 
