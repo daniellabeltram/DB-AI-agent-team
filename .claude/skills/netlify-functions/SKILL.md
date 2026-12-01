@@ -6,7 +6,7 @@ user-invocable: false
 
 # Netlify Functions (S5)
 
-Owner: `netlify-engineer`. Shared by `software-architect`, `api-integration-open-meteo`, `security-expert` and `agent-console-engineer`.
+Owner: `netlify-engineer`. Shared by `software-architect`, `api-integration-open-meteo`, `security-expert`, `agent-console-engineer` and `supabase-auth-engineer`.
 
 Source: https://docs.netlify.com/build/functions/configuration/ (add `.md` to any docs.netlify.com URL for Markdown).
 

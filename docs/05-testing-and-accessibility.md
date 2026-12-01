@@ -43,7 +43,7 @@ Sources: [W3C: What's new in WCAG 2.2](https://www.w3.org/WAI/standards-guidelin
 - Every HTML page has `<link rel="manifest">` and an `apple-touch-icon`.
 - The service worker registers. After the first load, reloading offline renders the app shell.
 - `/console` and `/api/console/*` responses are **not** in Cache Storage after use (check `caches.keys()` and entries).
-- Device emulation runs: `devices['iPhone 15']`, `devices['Pixel 7']`.
+- Device emulation runs: `devices['iPhone 13']` (Chromium emulation, as in `playwright.config.ts`) and `devices['Pixel 7']`.
 
 ### Agent Console (security-critical)
 

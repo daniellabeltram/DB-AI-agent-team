@@ -6,7 +6,7 @@ user-invocable: false
 
 # Netlify config, env vars, secrets and deploys (S7)
 
-Owner: `netlify-engineer`. Shared by `software-architect`, `security-expert` and `agent-console-engineer`.
+Owner: `netlify-engineer`. Shared by `software-architect`, `security-expert`, `agent-console-engineer` and `supabase-auth-engineer`.
 
 Sources: https://docs.netlify.com/build/configure-builds/file-based-configuration/ · https://docs.netlify.com/build/functions/environment-variables/ · https://docs.netlify.com/build/environment-variables/secrets-controller/ · https://docs.netlify.com/manage/forms/setup/
 

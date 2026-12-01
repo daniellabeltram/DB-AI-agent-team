@@ -6,7 +6,7 @@ user-invocable: false
 
 # TypeScript + Vite front end (S4)
 
-Owner: `frontend-engineer`. Shared by `software-architect`, `mobile-pwa-expert`, `agent-console-engineer` and `qa-engineer`.
+Owner: `frontend-engineer`. Shared by `software-architect`, `mobile-pwa-expert`, `agent-console-engineer`, `qa-engineer` and `supabase-auth-engineer`.
 
 ## Stack
 

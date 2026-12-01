@@ -6,7 +6,7 @@ user-invocable: false
 
 # System architecture (S3)
 
-Owner: `software-architect`. Shared by `orchestrator`, `security-expert`, `agent-console-engineer` and `netlify-engineer`.
+Owner: `software-architect`. Shared by `orchestrator`, `security-expert`, `agent-console-engineer`, `netlify-engineer` and `supabase-auth-engineer`.
 
 Full detail: `docs/03-architecture-netlify.md`, `docs/04-agent-console-and-security.md`, `docs/decisions.md`.
 

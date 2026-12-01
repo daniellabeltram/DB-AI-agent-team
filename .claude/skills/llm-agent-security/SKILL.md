@@ -6,7 +6,7 @@ user-invocable: false
 
 # LLM and agent security (S16)
 
-Owner: `security-expert`. Shared by `orchestrator`, `meta-agent`, `agent-console-engineer` and `qa-engineer`.
+Owner: `security-expert`. Shared by `orchestrator`, `meta-agent`, `agent-console-engineer`, `qa-engineer` and `supabase-auth-engineer`.
 
 Sources: https://genai.owasp.org/llm-top-10/ · `docs/04-agent-console-and-security.md` §5.
 

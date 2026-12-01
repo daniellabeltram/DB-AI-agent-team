@@ -6,7 +6,7 @@ user-invocable: false
 
 # Web app security (S15)
 
-Owner: `security-expert`. Shared by `software-architect`, `agent-console-engineer`, `qa-engineer` and `netlify-engineer`.
+Owner: `security-expert`. Shared by `software-architect`, `agent-console-engineer`, `qa-engineer`, `netlify-engineer`, `payments-stripe-expert` and `supabase-auth-engineer`.
 
 Source: `docs/04-agent-console-and-security.md` §5.3–5.6 (v1) and §5.3a plus `docs/threat-model-auth-v2.md` (v2, planned, D-009).
 

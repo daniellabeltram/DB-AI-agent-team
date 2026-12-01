@@ -6,7 +6,7 @@ user-invocable: false
 
 # Privacy and client PII (S17)
 
-Owner: `security-expert`. Shared by `software-architect`, `agent-console-engineer`, `ux-designer-apple-hig`, `netlify-engineer` and `photography-domain-expert`.
+Owner: `security-expert`. Shared by `software-architect`, `agent-console-engineer`, `ux-designer-apple-hig`, `netlify-engineer`, `photography-domain-expert`, `payments-stripe-expert` and `supabase-auth-engineer`.
 
 ## Where client data lives
 

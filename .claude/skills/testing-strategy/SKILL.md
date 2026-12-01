@@ -6,7 +6,7 @@ user-invocable: false
 
 # Testing strategy (S21)
 
-Owner: `qa-engineer`. Shared by `api-integration-open-meteo`, `mobile-pwa-expert`, `security-expert`, `agent-console-engineer` and `frontend-engineer`.
+Owner: `qa-engineer`. Shared by `api-integration-open-meteo`, `mobile-pwa-expert`, `security-expert`, `agent-console-engineer`, `frontend-engineer`, `payments-stripe-expert` and `supabase-auth-engineer`.
 
 Detail: `docs/05-testing-and-accessibility.md`.
 
