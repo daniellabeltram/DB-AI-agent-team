@@ -45,6 +45,25 @@ LIMITS:      ≤ 20 files, ≤ 200 KB each, UTF-8 text only, mode 100644 only (n
 
 Deny entries are matched **case-insensitively** (so `NETLIFY.TOML` or `src/SW.ts` fail too); allow entries are case-sensitive. Paths also fail on `%`, trailing dots in a segment, hidden Unicode and characters outside `A-Za-z0-9._@+-/`. Source of truth: `netlify/functions/_lib/paths.ts` (`WRITE_DENY`, `READ_DENY`); if this block and that file disagree, the code and its tests are right, so fix this block.
 
+### v2, Planned (D-009, not built): deny-list additions for Supabase Auth
+
+**Not enforced yet.** They take effect only when a human commit changes `_lib/paths.ts` (with tests in `tests/functions/paths.test.ts` and `knowledge/security-expert/examples/01-path-policy.mjs`). Until then, the block above is the truth. Reasons and sources: `docs/threat-model-auth-v2.md` §6.
+
+```
+WRITE DENY (+): src/auth/**                      (Supabase client, PKCE helper, auth pages' code and CSS: passwords are typed there)
+                src/content/supabase-config.ts   (project URL + publishable key: a changed URL sends passwords to another project)
+                **/console.html(.htm)  **/auth.html(.htm)   (the isolated entries, wherever a copy appears)
+                public/auth*  public/login*  public/signup*  public/account*   (static files would shadow the routes, like M-2)
+                supabase/**                      (migrations, RLS policies, triggers, config, seed)
+                src/pages/{login,signup,account,auth*}.ts   (only if page loaders end up outside src/auth/**)
+READ DENY (+):  name every server auth module netlify/functions/_lib/auth-*.ts (already read-denied by _lib/auth*);
+                backstop: netlify/functions/_lib/*supabase*  and  *stepup*
+```
+
+Plus a `guard:src` rule: `console.html` (and `auth.html`) may import only deny-listed code (`src/console/**`, `src/auth/**`, the Supabase config) and `node_modules`. Without it, a deny-listed page could still run a proposable module.
+
+When reviewing any proposal in v2, also check: no new code reads or posts tokens (`localStorage`, `sessionStorage`, `BroadcastChannel`, `postMessage`, `window.open` to `/console`); no new link to `/login` or `/signup` on public pages while sign-ups are off; no `*.supabase.co`, Google auth host or new `redirect_to` in proposable files; no text asking the owner for her password or code outside `/console` (a phishing prompt on a public page).
+
 `CLAUDE.md` is deny-listed because it steers every agent. Changes to it go through a human commit. `docs/decisions.md` is deny-listed so no agent can rewrite the owner's decisions.
 
 ### Server-computed banners (S-8)

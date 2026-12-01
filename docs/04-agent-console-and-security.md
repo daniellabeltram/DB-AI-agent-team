@@ -219,6 +219,20 @@ Why deny `netlify/functions/**`: those files *are* the gate (auth, approve, comm
 - Accessibility: allow paste and password managers on the login field (WCAG 2.2 **3.3.8 Accessible Authentication**).
 - No Netlify site password: it's plan-dependent and we're on Free (D-005). The function-level gate above is the protection.
 
+### 5.3a Planned (D-009, not built): Supabase Auth replaces the password gate
+
+> **Planned (D-009, not built).** §5.3 above is what runs today, and it stays on until v2 passes QA and security and a human commit switches over (no half-on state). Full analysis, sources and the facts behind each rule: [`threat-model-auth-v2.md`](threat-model-auth-v2.md). Contract and module boundaries: `docs/adr/009-supabase-auth.md`.
+
+- **Identity:** Supabase Auth (email + password, Continue with Google). The app holds only the project URL and the **publishable** key, in the deny-listed `src/content/supabase-config.ts`. No Supabase secret key, legacy `service_role` key or JWT secret exists anywhere in our code, env, docs or prompts. Role changes, user deletion and factor removal happen only in the Supabase dashboard.
+- **Where the owner signs in:** only on `/console`, an isolated `console.html` entry that loads only deny-listed code (the ADR-008 v1.1 item becomes a v2 prerequisite). The session lives **in memory only**: no `localStorage`, no cookies, and **no session on any `BroadcastChannel`** (supabase-js posts the full session there when `persistSession` is on; threat model N-1). `flowType: "pkce"` (the library default is implicit). Only the PKCE verifier touches `sessionStorage`, during the OAuth round trip. `/console*` and `/auth/*` send `Cross-Origin-Opener-Policy: same-origin` and `Referrer-Policy: no-referrer`.
+- **Every `/api/console/*` request,** in this order: `Sec-Fetch-Site: same-origin` and `Origin == URL` → `Authorization: Bearer` present (never a token from a cookie, query or body) → token verified (ES256 only, known `kid`, exact `iss`, `aud` and `role` = `authenticated`, not anonymous, `exp`/`nbf` with ≤ 60 s skew; `getClaims` alone doesn't check the claims) → role read from `public.profiles` **with the user's own token** under RLS (`super_admin` only; no row = 403) → `aal2` and the 8 h absolute limit (oldest `amr` timestamp) → handler. `getUser` also runs on Approve and job start, so a signed-out session or a deleted user is refused at once.
+- **Approve step-up:** a fresh, **single-use** TOTP verification (newest `amr` `totp` timestamp ≤ 300 s old and newer than the last one consumed for this session, recorded in Blobs `auth/stepup/<sha256(session_id)>` with a conditional write) before the 60 s approve lock. Fallback if that can't be proven: keep the v1 step-up password for Approve only.
+- **CSRF:** the `X-CSRF-Token` scheme retires (a bearer token from memory isn't ambient). The `Sec-Fetch-Site` and `Origin` checks stay. No CORS headers on console routes.
+- **Brute force:** sign-in goes straight to Supabase, so its per-IP limits apply, not ours. TOTP is the real control: a correct password alone gives `aal1`, which opens nothing in the console and can't change the password, email or factors. `config.rateLimit` stays on every function. No CAPTCHA at launch.
+- **Roles:** `profiles` has RLS, select-own-row only, no write policies, `revoke all` then `grant select` to `authenticated`, a role-guard trigger that only the dashboard's `postgres` role passes, and a sign-up trigger that always inserts `'user'` and never reads user metadata.
+- **Retired at cutover:** `console-login` and `console-logout`, `CONSOLE_PASSWORD_HASH`, the `__Host-session` and `__Host-csrf` cookies, Blobs `auth/sessions/*` and `auth/lockout/*` (purge both), and `SESSION_SECRET` unless the step-up fallback keeps it.
+- **v1 gap found while planning (L-8):** the reaper never purges `auth/lockout/*`, so records for IPs that only ever failed stay forever. Fix in a human commit now; see the threat model.
+
 ### 5.4 GitHub token (fine-grained PAT)
 
 Create it at GitHub → Settings → Developer settings → Fine-grained tokens:

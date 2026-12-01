@@ -1,6 +1,6 @@
 ---
 name: privacy-pii
-description: How PhotobookingTeam protects client personal information - data minimization in the booking and questionnaire forms, bookings kept only in Netlify Forms, no PII in logs, Blobs, the repo or agent prompts, retention and deletion, account security and the privacy notice. Use when adding a form field, handling submissions, writing logs, or reviewing anything that touches client data.
+description: How PhotobookingTeam protects client personal information - data minimization in the booking and questionnaire forms, bookings kept only in Netlify Forms, no PII in logs, Blobs, the repo or agent prompts, retention and deletion, account security and the privacy notice; plus where account data will live under the planned (D-009, not built) Supabase Auth. Use when adding a form field, handling submissions, writing logs, or reviewing anything that touches client data.
 user-invocable: false
 ---
 
@@ -11,6 +11,23 @@ Owner: `security-expert`. Shared by `software-architect`, `agent-console-enginee
 ## Where client data lives
 
 **Only in Netlify Forms** (`booking` and `questionnaire` forms, D-002), plus the photographer's email inbox (notifications, D-003), plus **Stripe** (the email the client confirms on Stripe's page, and the payment, D-007). The only things we pass to Stripe are the booking reference (`client_reference_id`, no personal data in it) and the email (`prefilled_email`). Nowhere else: not Blobs, not function logs, not the repo, not test fixtures, not agent prompts or chats.
+
+### Account data: Planned (D-009, not built)
+
+When Supabase Auth ships (v2), the rule becomes: **"Booking data never leaves Netlify Forms. Account data lives only in Supabase Auth. Neither goes into logs, Blobs, the repo, tests or prompts."** It covers clients and the owner alike. Until v2 ships there are no accounts, and the paragraph above is the whole picture.
+
+| Account data | Where | Rules |
+|---|---|---|
+| Email, password hash, sign-in times, MFA factors; for Google: Google name, picture URL and identity, stored by Supabase | Supabase Auth (`auth.users`, `auth.identities`), a **new processor** | We copy none of it. `public.profiles` holds only `id`, `role`, `created_at`. We don't show Google pictures. Supabase's own Auth logs (with IPs and emails) are visible only in the dashboard |
+| The user's id (UUID) | Audit records (`actorId`), function logs where needed | A UUID, **never an email** |
+| Tokens, PKCE codes and verifiers, `token_hash` | The owner's browser memory, for minutes | Never logged, stored in Blobs, or put in a URL we log |
+
+- **Booking and questionnaire data never go to Supabase**, and Supabase account data never goes to Netlify Forms, Blobs or prompts. No agent tool reads Supabase.
+- **Sign-ups off at launch** (recommended; owner decides): only the owner has an account. Turning them on needs a privacy-notice update, custom SMTP (Supabase's built-in sender only reaches the project's team, 2 emails per hour), and "Confirm email" **and** "Confirm phone" on so sign-up doesn't reveal which emails have accounts.
+- **Deletion:** the app holds no secret key, so the owner deletes accounts in the Supabase dashboard; the `profiles` row goes with it (`on delete cascade`). Respond to requests within a reasonable time. Retention for accounts that never sign in again: owner's choice (proposed 12 months, like bookings).
+- **Tests:** synthetic accounts only (`owner@example.com`, `Test Client`), a placeholder project URL `https://<project-ref>.supabase.co`, never a real project ref or key.
+- **Privacy notice additions (when accounts exist):** what account data is kept, by whom (Supabase), where, how long, how to delete it, and what Google shares at sign-in. Dawn drafts it; a professional reviews it.
+- **Security:** 2FA on the Supabase and Google accounts that control the console, like the Netlify account.
 
 ## Collect only what's needed
 
