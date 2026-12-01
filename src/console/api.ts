@@ -1,7 +1,7 @@
 // The console's only network code: same-origin calls to /api/console/*. The session cookie is HttpOnly; the
 // CSRF token comes from the login response or, after a reload, the readable __Host-csrf cookie.
 // Types are imported as types only (src/lib is proposal-editable; console code may not run it). The response
-// shapes are contract C-4 1.1.0 as built, used directly with no local widening.
+// shapes are contract C-4 1.2.0 as built, used directly with no local widening.
 import type {
   AgentsResponse, ApproveResponse, CancelJobResponse, CreateJobResponse, JobView, LoginResponse, ProposalView,
   RejectResponse,

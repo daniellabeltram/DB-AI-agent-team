@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSseParser } from "../../src/console/sse";
 import { markdownToHtml, renderMarkdown, safeHref } from "../../src/console/markdown";
 import { requestMessages } from "../../src/console/view-chat";
-import { diffNode } from "../../src/console/view-proposal";
+import { BANNER_LABELS, diffNode } from "../../src/console/view-proposal";
 import { LOGIN_TEXT } from "../../src/console/view-login";
 import { mountConsole, queryForView, viewFromQuery } from "../../src/console/main";
 
@@ -249,6 +249,14 @@ describe("chat view", () => {
   });
 });
 
+describe("proposal banner labels", () => {
+  it("has a distinct label for every banner code, including console_surface (M-1)", () => {
+    expect(Object.keys(BANNER_LABELS).sort()).toEqual(["agent_team", "booking_payment_flow", "console_surface", "server_runtime"]);
+    expect(BANNER_LABELS.console_surface).toBe("Loads on the console page");
+    expect(new Set(Object.values(BANNER_LABELS)).size).toBe(4);
+  });
+});
+
 describe("job and proposal views", () => {
   it("polls a job until it finishes, then offers the proposal", async () => {
     history.replaceState(null, "", "/console?job=j-AAAAAAAAAAAAAAAAAAAAAA");
@@ -280,9 +288,9 @@ describe("job and proposal views", () => {
     history.replaceState(null, "", "/console?proposal=p-AAAAAAAAAAAAAAAAAAAAAA");
     const proposal = {
       id: "p-AAAAAAAAAAAAAAAAAAAAAA", agent: "qa-engineer", summary: "Tighten <b>tests</b>", status: "pending", baseCommitSha: "a".repeat(40),
-      createdAt: "2026-12-01T15:00:00Z", files: [{ path: "src/lib/score.ts", action: "update", bytes: 120 }],
-      diff: "diff --git a/src/lib/score.ts b/src/lib/score.ts\n-<img src=x onerror=alert(1)>\n", banners: ["server_runtime"],
-      bannerText: "Runs on the server, next to secrets: it changes code that a server function runs.",
+      createdAt: "2026-12-01T15:00:00Z", files: [{ path: "src/components/sheet.ts", action: "update", bytes: 120 }],
+      diff: "diff --git a/src/components/sheet.ts b/src/components/sheet.ts\n-<img src=x onerror=alert(1)>\n", banners: ["console_surface"],
+      bannerText: "Loads on the console page too: this code or style also runs where you type your console password.",
     };
     let approved = false;
     mockFetch((url, init) => {
@@ -296,7 +304,8 @@ describe("job and proposal views", () => {
     });
     mountConsole(root);
     await flush();
-    expect(root.querySelector('[role="note"]')!.textContent).toContain("Runs on the server, next to secrets");
+    expect(root.querySelector('[role="note"] .banner__title')!.textContent).toBe("Loads on the console page");
+    expect(root.querySelector('[role="note"]')!.textContent).toContain("where you type your console password");
     expect(root.querySelector(".console-summary")!.textContent).toBe("Tighten <b>tests</b>");
     expect(root.querySelector("img, b")).toBeNull();
     const approve = [...root.querySelectorAll("button")].find((b) => b.textContent === "Approve and deploy")!;

@@ -49,7 +49,11 @@ export const JOB_SETTINGS = {
 
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
-/** Mirrors the model ids allowed in agents.ts. All three support effort, adaptive thinking and fallbacks. */
+/**
+ * Mirrors the model ids allowed in agents.ts. All three support effort and adaptive thinking. Server-side
+ * fallbacks exist only for Opus 5.5 and Sonnet 5.5: Haiku 5.5 has none, so with `fallbacks: "default"` a Haiku
+ * refusal stays a refusal (no 400, no fallback model). The callers' refusal path covers it (no tools run).
+ */
 const KNOWN_MODELS: ReadonlySet<string> = new Set(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
 
 // ---------------------------------------------------------------- tools (strict schemas, docs/04 §3)
@@ -148,7 +152,7 @@ export function jobInstructions(): string {
     "- You are running as a background job. Your tools are list_files, read_file and propose_changes. Nothing else is available here (no shell, no tests, no other agents).",
     "- You can only PROPOSE. The owner reads the full diff and clicks Approve, which commits to `main` and deploys the live site. So batch everything into one proposal.",
     "- Files you may change: src/**, public/**, docs/**, tests/**, index.html, .claude/agents/**, .claude/skills/**, knowledge/**.",
-    "- Files you may NOT change (the server rejects them): netlify/functions/**, netlify.toml, src/sw.ts, src/console/**, src/content/payment-links.ts, package.json and lockfiles, tsconfig*.json, vite/vitest/playwright configs, tests/guards/**, .github/**, .env*, .claude/settings*.json, CLAUDE.md, docs/decisions.md, _headers, _redirects. If the task needs one of these, say so in your final text instead of proposing it.",
+    "- Files you may NOT change (the server rejects them): netlify/functions/**, netlify.toml, src/sw.ts, public/sw.js, src/console/**, src/pages/console.ts, src/content/payment-links.ts, src/lib/score.ts, src/lib/golden-hour.ts, src/lib/locations.ts, package.json and lockfiles, any node_modules/ directory, tsconfig*.json, vite/vitest/playwright configs, tests/guards/**, .github/**, .env*, *.pem, *.key, .claude/settings*.json, CLAUDE.md, docs/decisions.md, _headers, _redirects. If the task needs one of these, say so in your final text instead of proposing it.",
     "- Read a file before you update it, and send its complete new text. Use action \"create\" only for new files and \"update\"/\"delete\" only for files that exist.",
     "- When you're done, call propose_changes once. If no change is needed, reply with a short explanation and don't call it.",
     "- Your final text is shown to the owner as the job's result: a few sentences, then the Handoff Report fields that apply (changed files, decisions, needs from others).",

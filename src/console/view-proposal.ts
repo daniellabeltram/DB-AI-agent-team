@@ -9,6 +9,7 @@ import type { ConsoleContext, View, ViewRender } from "./main";
 export const BANNER_LABELS: Readonly<Record<ProposalBanner, string>> = {
   booking_payment_flow: "Booking or payment flow",
   agent_team: "Agent team instructions",
+  console_surface: "Loads on the console page",
   server_runtime: "Runs on the server, next to secrets",
 };
 

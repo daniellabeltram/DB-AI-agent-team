@@ -1,11 +1,13 @@
 // Path policy fuzzing (S-7; docs/05 §2 "Path allow-list fuzzing"; llm-agent-security skill).
 import { describe, expect, it } from "vitest";
+import { jobInstructions } from "../../netlify/functions/_lib/claude";
 import {
-  checkProposalFiles, checkReadPath, checkWritePath, LIMITS, pathShapeProblem, proposalRiskFlags, scanContent,
+  checkProposalFiles, checkReadPath, checkWritePath, isDenied, LIMITS, pathShapeProblem, proposalRiskFlags, scanContent,
+  SERVER_RUNTIME_SOURCES,
 } from "../../netlify/functions/_lib/paths";
 
 const ALLOWED = [
-  "src/lib/score.ts", "src/pages/planner.ts", "public/icons/icon-192.png.txt", "docs/plans/deposit.md",
+  "src/lib/pricing.ts", "src/lib/score.test-notes.md", "src/pages/planner.ts", "src/pages/console-help.md", "src/components/sheet.ts", "public/icons/icon-192.png.txt", "docs/plans/deposit.md",
   "tests/unit/score.test.ts", "index.html", ".claude/agents/qa-engineer.md", ".claude/skills/pwa-install-offline/SKILL.md",
   "knowledge/qa-engineer/docs/playwright-emulation.md", "src/content/copy.ts", "docs/adr/009-x.md",
 ];
@@ -94,6 +96,22 @@ const REJECTED: [string, string][] = [
   ["docs/id.key", "deny-listed"],
   ["vitest.config.ts", "deny-listed"],
   ["playwright.config.ts", "deny-listed"],
+  // H-2: files the forecast function runs (SERVER_RUNTIME_SOURCES)
+  ["src/lib/score.ts", "deny-listed"],
+  ["src/lib/golden-hour.ts", "deny-listed"],
+  ["src/lib/locations.ts", "deny-listed"],
+  ["src/lib/Score.ts", "deny-listed"],
+  ["src/lib/GOLDEN-HOUR.ts", "deny-listed"],
+  // M-1: the console loader shares the page with the console
+  ["src/pages/console.ts", "deny-listed"],
+  ["src/pages/Console.ts", "deny-listed"],
+  // (+) nested node_modules would shadow suncalc (forecast function) or dompurify (console sanitizer)
+  ["src/node_modules/suncalc/index.js", "deny-listed"],
+  ["src/lib/node_modules/suncalc/suncalc.js", "deny-listed"],
+  ["src/node_modules/dompurify/dist/purify.es.mjs", "deny-listed"],
+  ["src/Node_Modules/zod/index.js", "deny-listed"],
+  ["public/node_modules/x.js", "deny-listed"],
+  ["node_modules/suncalc/index.js", "deny-listed"],
   // case tricks (case-insensitive checkouts)
   ["NETLIFY.TOML", "deny-listed"],
   ["Netlify/Functions/x.mts", "deny-listed"],
@@ -133,13 +151,35 @@ describe("checkWritePath", () => {
   });
 
   it("never allows a deny-listed path in any letter case", () => {
-    const denied = ["netlify.toml", "src/sw.ts", "src/content/payment-links.ts", "claude.md", "package.json", "docs/decisions.md"];
+    const denied = [
+      "netlify.toml", "src/sw.ts", "src/content/payment-links.ts", "claude.md", "package.json", "docs/decisions.md",
+      ...SERVER_RUNTIME_SOURCES, "src/pages/console.ts",
+    ];
     for (const base of denied) {
       for (let mask = 0; mask < 32; mask++) {
         const variant = [...base].map((c, i) => ((mask >> i % 5) & 1 ? c.toUpperCase() : c)).join("");
         expect(checkWritePath(variant).ok, variant).toBe(false);
       }
     }
+  });
+
+  it("H-2: every SERVER_RUNTIME_SOURCES file is deny-listed (fails when a server-run source is proposable)", () => {
+    expect(SERVER_RUNTIME_SOURCES.length).toBeGreaterThan(0);
+    for (const p of SERVER_RUNTIME_SOURCES) {
+      expect(isDenied(p), p).toBe(true);
+      expect(checkWritePath(p), p).toEqual({ ok: false, reason: "deny-listed" });
+      // And the whole proposal is refused, so approve's re-check refuses it too.
+      expect(checkProposalFiles([{ path: p, action: "update", content: "export {};\n" }]).ok, p).toBe(false);
+    }
+  });
+
+  it("H-2 and M-1: agents are told about the new deny entries in the job instructions", () => {
+    const text = jobInstructions();
+    for (const p of [...SERVER_RUNTIME_SOURCES, "src/pages/console.ts", "node_modules/"]) expect(text, p).toContain(p);
+  });
+
+  it("deny-listed files stay readable for context when the read policy allows them", () => {
+    for (const p of [...SERVER_RUNTIME_SOURCES, "src/pages/console.ts"]) expect(checkReadPath(p).ok, p).toBe(true);
   });
 
   it("shape check is shared and pure", () => {
@@ -194,11 +234,11 @@ describe("checkProposalFiles", () => {
   const ok = (path: string, content = "x") => ({ path, action: "update", content });
 
   it("accepts a clean proposal and returns normalized files", () => {
-    const res = checkProposalFiles([ok("src/lib/score.ts"), { path: "docs/old.md", action: "delete" }, { ...ok("docs/new.md"), action: "create", mode: "100644" }]);
+    const res = checkProposalFiles([ok("src/pages/planner.ts"), { path: "docs/old.md", action: "delete" }, { ...ok("docs/new.md"), action: "create", mode: "100644" }]);
     expect(res).toEqual({
       ok: true,
       files: [
-        { path: "src/lib/score.ts", action: "update", content: "x" },
+        { path: "src/pages/planner.ts", action: "update", content: "x" },
         { path: "docs/old.md", action: "delete" },
         { path: "docs/new.md", action: "create", content: "x" },
       ],
@@ -244,10 +284,10 @@ describe("checkProposalFiles", () => {
 
 describe("proposalRiskFlags (S-8 banner)", () => {
   it("flags booking, payment and agent-team changes, computed from paths only", () => {
-    expect(proposalRiskFlags(["docs/notes.md", "src/styles/tokens.css"])).toEqual({ flags: [], banner: null });
+    expect(proposalRiskFlags(["docs/notes.md", "src/pages/planner.ts", "src/lib/x.test-notes.md"])).toEqual({ flags: [], banner: null });
     expect(proposalRiskFlags(["src/lib/pricing.ts"]).flags).toEqual(["payment"]);
     expect(proposalRiskFlags(["src/pages/deposit-received.ts"]).flags).toEqual(["payment"]);
-    expect(proposalRiskFlags(["index.html"]).flags).toEqual(["booking"]);
+    expect(proposalRiskFlags(["index.html"]).flags).toEqual(["booking", "console-surface"]);
     expect(proposalRiskFlags(["src/lib/booking-schema.ts"]).flags).toEqual(["booking"]);
     expect(proposalRiskFlags(["src/pages/book.ts", "src/offline/draft-queue.ts"]).flags).toEqual(["booking"]);
     expect(proposalRiskFlags([".claude/agents/qa-engineer.md"]).flags).toEqual(["agent-team"]);
@@ -255,5 +295,33 @@ describe("proposalRiskFlags (S-8 banner)", () => {
     const all = proposalRiskFlags(["src/lib/reschedule.ts", "src/pages/questionnaire.ts", ".claude/skills/x/SKILL.md"]);
     expect(all.flags).toEqual(["payment", "booking", "agent-team"]);
     expect(all.banner).toMatch(/deposit and payment flow, the booking flow, the agent team's instructions/);
+  });
+});
+
+describe("proposalRiskFlags: console surface (M-1)", () => {
+  const SENTENCE = "Loads on the console page too: this code or style also runs where you type your console password.";
+
+  it.each(["src/main.ts", "index.html", "src/components/dom.ts", "src/components/ui-text.ts", "src/styles/base.css", "src/styles/tokens.css", "src/pages/console.ts"])(
+    "flags %s, which loads on the same page as the console", (p) => {
+      const r = proposalRiskFlags([p]);
+      expect(r.flags).toContain("console-surface");
+      expect(r.banner).toContain(SENTENCE);
+      expect(r.banner).toMatch(/Approve deploys to the live site\.$/);
+    });
+
+  it.each(["src/pages/planner.ts", "src/lib/pricing.ts", "src/content/copy.ts", "docs/styles/x.md", "tests/unit/x.test.ts", "src/console-notes.md", "public/icons/a.png.txt"])(
+    "doesn't flag %s", (p) => {
+      expect(proposalRiskFlags([p]).flags).not.toContain("console-surface");
+    });
+
+  it("is computed from paths only and ordered: areas, then console surface, then server runtime", () => {
+    const r = proposalRiskFlags(["src/styles/app.css", ".claude/agents/qa-engineer.md", "src/lib/score.ts"]);
+    expect(r.flags).toEqual(["agent-team", "console-surface", "server-runtime"]);
+    expect(r.banner).toBe(
+      "This change touches the agent team's instructions. " + SENTENCE +
+      " Runs on the server, next to secrets: it changes code that a server function runs." +
+      " Read every line before you approve; Approve deploys to the live site.",
+    );
+    expect(proposalRiskFlags(["src/styles/tokens.css"])).toEqual({ flags: ["console-surface"], banner: `${SENTENCE} Read every line before you approve; Approve deploys to the live site.` });
   });
 });

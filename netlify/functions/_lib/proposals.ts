@@ -8,10 +8,11 @@ import { proposalRiskFlags, type FileAction, type ProposedFile } from "./paths";
 export type ProposalStatus = "pending" | "approved" | "rejected" | "stale" | "failed";
 
 /**
- * Mirrors contract `ProposalBanner` (src/lib/contracts.ts 1.1.0). "server_runtime" is Wave 2 ruling 2b:
- * a proposable file a function imports at run time.
+ * Mirrors contract `ProposalBanner` (src/lib/contracts.ts 1.2.0). "server_runtime" is Wave 2 ruling 2b: a file
+ * a function imports at run time (all deny-listed since H-2, so it only shows on records saved before that).
+ * "console_surface" is M-1: code or CSS that loads on the same page as the console.
  */
-export type BannerCode = "booking_payment_flow" | "agent_team" | "server_runtime";
+export type BannerCode = "booking_payment_flow" | "agent_team" | "console_surface" | "server_runtime";
 
 export interface ProposalRecord {
   id: string;
@@ -68,6 +69,7 @@ export function bannersFor(paths: readonly string[]): { banners: BannerCode[]; b
   const banners: BannerCode[] = [];
   if (flags.includes("payment") || flags.includes("booking")) banners.push("booking_payment_flow");
   if (flags.includes("agent-team")) banners.push("agent_team");
+  if (flags.includes("console-surface")) banners.push("console_surface");
   if (flags.includes("server-runtime")) banners.push("server_runtime");
   return { banners, bannerText: banner };
 }

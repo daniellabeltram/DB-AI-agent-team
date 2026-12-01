@@ -419,6 +419,56 @@ describe("runJob: the tool loop", () => {
     expect(await job(kit, j.jobId)).toMatchObject({ status: "done", iterations: 2 });
   });
 
+  it("L-2: renews the lease after the Claude call and before any tool runs", async () => {
+    const kit = makeKit();
+    const j = await createJob(kit.deps, agent.name, "t");
+    const claude = scriptedClaude([
+      () => {
+        kit.advance(JOB_SETTINGS.callTimeoutMs); // the longest allowed call: 4 of the 5 lease minutes are gone
+        return turn("tool_use", [toolUse("t1", "read_file", { path: "docs/notes.md" })]);
+      },
+      turn("end_turn", [text("Done.")]),
+    ]);
+    const { rt, github } = runtime(claude.caller);
+    const seenAtTool: Array<{ leaseLeft: number; owner: string | null; status: string }> = [];
+    const readFile = github.readFile.bind(github);
+    github.readFile = async (path: string, sha: string) => {
+      const cur = await job(kit, j.jobId);
+      seenAtTool.push({ leaseLeft: cur.leaseUntil - kit.deps.now(), owner: cur.leaseOwner, status: cur.status });
+      return readFile(path, sha);
+    };
+    const log = quiet();
+    expect(await runJob(j.jobId, kit.deps, rt)).toBe("done");
+    log.mockRestore();
+    expect(seenAtTool).toHaveLength(1);
+    // A full lease when the tool starts (before the fix only 1 minute was left).
+    expect(seenAtTool[0]).toMatchObject({ leaseLeft: LEASE_MS, status: "running" });
+    expect(seenAtTool[0]!.owner).not.toBeNull();
+    // Usage was still recorded before the renewal and the tools.
+    expect((await kit.store.getJSON<BudgetRecord>(keys.budget("2026-12-01")))!.value.calls).toBe(2);
+  });
+
+  it("L-2: if another run took the job during the Claude call, no tool runs (usage still counted)", async () => {
+    const kit = makeKit();
+    const j = await createJob(kit.deps, agent.name, "t");
+    const claude = scriptedClaude([
+      async () => {
+        kit.advance(LEASE_MS + 1000);
+        const cur = await job(kit, j.jobId);
+        await kit.store.setJSON(keys.job(j.jobId), { ...cur, leaseOwner: "another-run", leaseUntil: kit.deps.now() + LEASE_MS });
+        return turn("tool_use", [propose([{ path: "docs/notes.md", action: "update", content: "# Notes 2\n" }]), toolUse("t1", "read_file", { path: "docs/notes.md" })]);
+      },
+    ]);
+    const { rt, github } = runtime(claude.caller);
+    const log = quiet();
+    expect(await runJob(j.jobId, kit.deps, rt)).toBe("lease_lost");
+    log.mockRestore();
+    expect(github.reads).toEqual([]);
+    expect(await proposals(kit)).toEqual([]);
+    expect(await job(kit, j.jobId)).toMatchObject({ leaseOwner: "another-run", iterations: 0 });
+    expect((await kit.store.getJSON<BudgetRecord>(keys.budget("2026-12-01")))!.value.calls).toBe(1);
+  });
+
   it("hands off to a continuation before 13 minutes and resumes there", async () => {
     const kit = makeKit();
     const j = await createJob(kit.deps, agent.name, "t");

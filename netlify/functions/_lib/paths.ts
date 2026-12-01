@@ -30,6 +30,15 @@ export const WRITE_DENY: readonly RegExp[] = [
   /^src\/sw\.ts$/, /^public\/sw\.js$/, /^src\/content\/payment-links\.ts$/, /^src\/console\//,
   /^tests\/guards\//, /^docs\/decisions\.md$/,
   /\.pem$/, /\.key$/, // (+) from the skill
+  // H-2 (security review v1): every SERVER_RUNTIME_SOURCES file. Code in them runs inside forecast.mts, next to
+  // the secrets, and a token scan can't prove it harmless. A test fails if SERVER_RUNTIME_SOURCES ⊄ this list.
+  /^src\/lib\/(golden-hour|locations|score)\.ts$/,
+  // M-1: the console loader. It runs on /console, where the owner types the console and step-up password.
+  /^src\/pages\/console\.ts$/,
+  // (+) A nested node_modules/ shadows a real dependency for every file below it (Node, esbuild and Vite all
+  // resolve bare imports from the nearest node_modules first). Without this, src/node_modules/suncalc/index.js
+  // would replace suncalc inside the forecast function, and src/node_modules/dompurify the console's sanitizer.
+  /(^|\/)node_modules\//,
 ];
 
 /** Read allow-list: the write allow-list plus netlify/functions (minus _lib/auth*), README.md and CLAUDE.md. */
@@ -188,12 +197,14 @@ export function checkProposalFiles(files: unknown): ProposalCheck {
 
 // ---------------------------------------------------------------- server-computed banner (S-8)
 
-export type RiskFlag = "booking" | "payment" | "agent-team" | "server-runtime";
+export type RiskFlag = "booking" | "payment" | "agent-team" | "console-surface" | "server-runtime";
 
 /**
- * Proposable files that a Netlify Function imports at run time (ADR-008 residual risk; Wave 2 ruling 2b).
- * Code in these files runs inside functions, next to the secrets in env. A test walks the real import
- * graph of netlify/functions/** and fails when this list misses a file.
+ * Repository files outside netlify/functions/** that a Netlify Function imports at run time (ADR-008; Wave 2
+ * ruling 2b). Code in these files runs inside functions, next to the secrets in env, so since the v1 security
+ * review (H-2) every one of them is also in WRITE_DENY: agents can't propose them at all. Two tests guard
+ * this: one walks the real import graph of netlify/functions/** and fails when this list misses a file, and
+ * one fails when any entry here isn't deny-listed. The "server-runtime" banner stays as defense in depth.
  */
 export const SERVER_RUNTIME_SOURCES: readonly string[] = [
   "src/lib/golden-hour.ts",
@@ -210,6 +221,15 @@ const BOOKING: readonly RegExp[] = [
   /^src\/content\/copy\.ts$/, /^src\/offline\//, /^src\/pages\/(book|questionnaire)/, /(booking|questionnaire|forms?\b)/i,
 ];
 const AGENT_TEAM: readonly RegExp[] = [/^\.claude\//, /^knowledge\//];
+/**
+ * M-1: proposable code and styles that load on the same page as the Agent Console (the router and app shell,
+ * the shared components, the global CSS). A change here could read the console password from the DOM or hide
+ * this banner with CSS. src/pages/console.ts is deny-listed; it's listed too so the flag survives if that
+ * ever changes. v1.1 moves the console to its own entry (console.html) that loads only deny-listed code.
+ */
+const CONSOLE_SURFACE: readonly RegExp[] = [
+  /^index\.html$/i, /^src\/main\.ts$/i, /^src\/pages\/console\.ts$/i, /^src\/components\//i, /^src\/styles\//i,
+];
 
 /**
  * Which sensitive areas a proposal touches. The console shows `banner` above the diff; it's computed
@@ -221,15 +241,18 @@ export function proposalRiskFlags(paths: readonly string[]): { flags: RiskFlag[]
     if (PAYMENT.some((r) => r.test(p))) flags.add("payment");
     if (BOOKING.some((r) => r.test(p))) flags.add("booking");
     if (AGENT_TEAM.some((r) => r.test(p))) flags.add("agent-team");
-    if (SERVER_RUNTIME_SOURCES.includes(p)) flags.add("server-runtime");
+    if (CONSOLE_SURFACE.some((r) => r.test(p))) flags.add("console-surface");
+    if (SERVER_RUNTIME_SOURCES.includes(p.toLowerCase())) flags.add("server-runtime");
   }
   const areas = (["payment", "booking", "agent-team"] as const).filter((f) => flags.has(f));
+  const surface = flags.has("console-surface");
   const server = flags.has("server-runtime");
-  const list: RiskFlag[] = server ? [...areas, "server-runtime"] : [...areas];
+  const list: RiskFlag[] = [...areas, ...(surface ? ["console-surface" as const] : []), ...(server ? ["server-runtime" as const] : [])];
   if (list.length === 0) return { flags: [], banner: null };
   const words = { payment: "the deposit and payment flow", booking: "the booking flow", "agent-team": "the agent team's instructions" };
   const sentences: string[] = [];
   if (areas.length) sentences.push(`This change touches ${areas.map((f) => words[f]).join(", ")}.`);
+  if (surface) sentences.push("Loads on the console page too: this code or style also runs where you type your console password.");
   if (server) sentences.push("Runs on the server, next to secrets: it changes code that a server function runs.");
   sentences.push("Read every line before you approve; Approve deploys to the live site.");
   return { flags: list, banner: sentences.join(" ") };

@@ -21,7 +21,7 @@ import type { Confidence, SunSummary } from "./golden-hour";
 import type { LocationId } from "./locations";
 import type { ScoreResult, ScoreSample } from "./score";
 
-export const CONTRACT_VERSION = "1.1.0";
+export const CONTRACT_VERSION = "1.2.0";
 
 /* ------------------------------------------------------------------ */
 /* Booking enums and limits (C-1 values not owned elsewhere)              */
@@ -377,7 +377,7 @@ export type ProposedFileAction = "create" | "update" | "delete";
  * "server_runtime" (Wave 2 ruling 2b): the proposal changes a src/lib file that a Netlify Function imports
  * at run time (`SERVER_RUNTIME_SOURCES`), so the code runs next to the secrets.
  */
-export type ProposalBanner = "booking_payment_flow" | "agent_team" | "server_runtime";
+export type ProposalBanner = "booking_payment_flow" | "agent_team" | "console_surface" | "server_runtime";
 
 /** GET /api/console/proposals/:id */
 export interface ProposalView {

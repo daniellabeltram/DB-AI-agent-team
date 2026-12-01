@@ -379,7 +379,11 @@ export async function runJob(jobId: string, deps: ConsoleDeps, rt: JobRuntime): 
       }
       // Usage first, before any tool runs (long-running-jobs skill).
       await recordUsage(deps, result.usage);
-      job = await update((cur) => ({ ...cur, iterations: cur.iterations + 1 }));
+      // L-2: renew the lease here too, not only at the top of the loop. The Claude call can take up to 4 min
+      // and the tools (up to 20 reads at 15 s each for propose_changes) come after it, so one renewal per
+      // iteration could let the lease lapse mid-step. `update` throws LeaseLost if another run took the job
+      // during the call, so then no tool runs.
+      job = await update((cur) => ({ ...cur, iterations: cur.iterations + 1, leaseUntil: deps.now() + LEASE_MS }));
 
       const content = echoContent(result.content);
       if (result.fallbackModel) await event("info", `A fallback model answered this step: ${result.fallbackModel}.`);

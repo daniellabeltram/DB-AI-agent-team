@@ -8,7 +8,7 @@ import { hashPassword, ipHmac, type LockoutRecord } from "../../netlify/function
 import { keys } from "../../netlify/functions/_lib/blobs";
 import { diffLines, unifiedDiff } from "../../netlify/functions/_lib/diff";
 import { createGitHub } from "../../netlify/functions/_lib/github";
-import { proposalRiskFlags, SERVER_RUNTIME_SOURCES, type ProposedFile } from "../../netlify/functions/_lib/paths";
+import { isDenied, proposalRiskFlags, SERVER_RUNTIME_SOURCES, type ProposedFile } from "../../netlify/functions/_lib/paths";
 import { bannersFor, type AuditRecord, type ProposalRecord } from "../../netlify/functions/_lib/proposals";
 import { handleProposals } from "../../netlify/functions/console-proposals.mts";
 import { BASE_SHA, consoleReq, githubFetch, HEAD_SHA, IP, makeKit, signedIn, type GhMockOptions, type Kit } from "./console-test-kit";
@@ -76,12 +76,17 @@ describe("GET /api/console/proposals/:id", () => {
     expect((await call(kit, "view", undefined, {}, "../auth")).res.status).toBe(404);
   });
 
-  it("banners: booking/payment, agent team and server runtime come from paths only", () => {
+  it("banners: booking/payment, agent team, console surface and server runtime come from paths only", () => {
     expect(bannersFor(["docs/a.md"])).toEqual({ banners: [], bannerText: null });
     expect(bannersFor(["src/pages/book.ts"]).banners).toEqual(["booking_payment_flow"]);
     expect(bannersFor(["src/lib/pricing.ts"]).banners).toEqual(["booking_payment_flow"]);
     expect(bannersFor(["knowledge/x/docs/y.md"]).banners).toEqual(["agent_team"]);
     for (const p of SERVER_RUNTIME_SOURCES) expect(bannersFor([p]).banners).toContain("server_runtime");
+    // M-1: code and CSS that load on the same page as the console.
+    for (const p of ["src/components/dom.ts", "src/styles/base.css"]) expect(bannersFor([p]).banners).toEqual(["console_surface"]);
+    for (const p of ["index.html", "src/main.ts"]) expect(bannersFor([p]).banners).toEqual(["booking_payment_flow", "console_surface"]);
+    expect(bannersFor(["src/styles/app.css", "src/lib/pricing.ts", ".claude/agents/x.md"]).banners).toEqual(["booking_payment_flow", "agent_team", "console_surface"]);
+    expect(bannersFor(["src/components/sheet.ts"]).bannerText).toMatch(/where you type your console password/);
     expect(proposalRiskFlags(["src/lib/score.ts"])).toEqual({
       flags: ["server-runtime"],
       banner: "Runs on the server, next to secrets: it changes code that a server function runs. Read every line before you approve; Approve deploys to the live site.",
@@ -128,6 +133,8 @@ describe("GET /api/console/proposals/:id", () => {
       }
     }
     expect([...reached].sort()).toEqual([...SERVER_RUNTIME_SOURCES].sort());
+    // H-2: SERVER_RUNTIME_SOURCES ⊆ the deny-list, so nothing a function runs is proposable.
+    for (const rel of reached) expect(isDenied(rel), `${rel} runs in a function but is proposable`).toBe(true);
   });
 });
 
@@ -206,6 +213,9 @@ describe("POST /api/console/proposals/:id/approve", () => {
     ["netlify.toml (prompt injection in the stored proposal)", { path: "netlify.toml", action: "update", content: "[build]\n" }, /deny-listed/],
     ["a function file", { path: "netlify/functions/console-proposals.mts", action: "update", content: "export {};\n" }, /deny-listed/],
     ["the payment links", { path: "src/content/payment-links.ts", action: "update", content: "export {};\n" }, /deny-listed/],
+    ["a server-run file saved before H-2", { path: "src/lib/score.ts", action: "update", content: "export {};\n" }, /deny-listed/],
+    ["the console loader saved before M-1", { path: "src/pages/console.ts", action: "update", content: "export {};\n" }, /deny-listed/],
+    ["a nested node_modules shadowing a dependency", { path: "src/node_modules/suncalc/index.js", action: "create", content: "export default {};\n" }, /deny-listed/],
     ["a secret in the content", { path: "docs/x.md", action: "create", content: `github_pat_${"A".repeat(40)}` }, /looks like a secret/],
     ["zero-width characters", { path: "docs/x.md", action: "create", content: "a​b" }, /hidden bidi/],
     ["an encoded traversal", { path: "src/%2e%2e/netlify.toml", action: "create", content: "x" }, /URL-encoded/],
