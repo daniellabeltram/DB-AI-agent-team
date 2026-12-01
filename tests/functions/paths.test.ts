@@ -10,6 +10,8 @@ const ALLOWED = [
   "src/lib/pricing.ts", "src/lib/score.test-notes.md", "src/pages/planner.ts", "src/pages/console-help.md", "src/components/sheet.ts", "public/icons/icon-192.png.txt", "docs/plans/deposit.md",
   "tests/unit/score.test.ts", "index.html", ".claude/agents/qa-engineer.md", ".claude/skills/pwa-install-offline/SKILL.md",
   "knowledge/qa-engineer/docs/playwright-emulation.md", "src/content/copy.ts", "docs/adr/009-x.md",
+  // M-2: the rest of public/ stays proposable (it only gets the console_surface banner)
+  "public/robots.txt", "public/consolation.txt", "public/icons/console-icon.svg.txt", "docs/console.md",
 ];
 
 // [path, expected reason]
@@ -112,6 +114,20 @@ const REJECTED: [string, string][] = [
   ["src/Node_Modules/zod/index.js", "deny-listed"],
   ["public/node_modules/x.js", "deny-listed"],
   ["node_modules/suncalc/index.js", "deny-listed"],
+  // M-2: a static file in public/ wins over the /console* rewrite (no force) and would replace the console page
+  ["public/console.html", "deny-listed"],
+  ["public/console", "deny-listed"],
+  ["public/console.htm", "deny-listed"],
+  ["public/console/index.html", "deny-listed"],
+  ["public/console/login/index.html", "deny-listed"],
+  ["public/console/assets/app.js", "deny-listed"],
+  ["public/console-login.html", "deny-listed"],
+  ["public/consoles.html", "deny-listed"],
+  ["public/Console.html", "deny-listed"],
+  ["public/CONSOLE.HTML", "deny-listed"],
+  ["public/Console/x.js", "deny-listed"],
+  ["public/cOnSoLe/index.html", "deny-listed"],
+  ["Public/console.html", "deny-listed"], // deny is matched case-insensitively and wins
   // case tricks (case-insensitive checkouts)
   ["NETLIFY.TOML", "deny-listed"],
   ["Netlify/Functions/x.mts", "deny-listed"],
@@ -153,7 +169,7 @@ describe("checkWritePath", () => {
   it("never allows a deny-listed path in any letter case", () => {
     const denied = [
       "netlify.toml", "src/sw.ts", "src/content/payment-links.ts", "claude.md", "package.json", "docs/decisions.md",
-      ...SERVER_RUNTIME_SOURCES, "src/pages/console.ts",
+      ...SERVER_RUNTIME_SOURCES, "src/pages/console.ts", "public/console.html", "public/console/index.html",
     ];
     for (const base of denied) {
       for (let mask = 0; mask < 32; mask++) {
@@ -176,6 +192,15 @@ describe("checkWritePath", () => {
   it("H-2 and M-1: agents are told about the new deny entries in the job instructions", () => {
     const text = jobInstructions();
     for (const p of [...SERVER_RUNTIME_SOURCES, "src/pages/console.ts", "node_modules/"]) expect(text, p).toContain(p);
+  });
+
+  it("M-2: no proposal can add a static file that shadows the console page, and agents are told so", () => {
+    for (const p of ["public/console.html", "public/console/index.html", "public/Console.html", "public/Console/x.js"]) {
+      expect(isDenied(p), p).toBe(true);
+      // The approve endpoint re-runs checkProposalFiles on the stored proposal, so this also blocks Approve.
+      expect(checkProposalFiles([{ path: p, action: "create", content: "<!doctype html><title>Console</title>\n" }]).ok, p).toBe(false);
+    }
+    expect(jobInstructions()).toContain("public/console*");
   });
 
   it("deny-listed files stay readable for context when the read policy allows them", () => {
@@ -301,7 +326,8 @@ describe("proposalRiskFlags (S-8 banner)", () => {
 describe("proposalRiskFlags: console surface (M-1)", () => {
   const SENTENCE = "Loads on the console page too: this code or style also runs where you type your console password.";
 
-  it.each(["src/main.ts", "index.html", "src/components/dom.ts", "src/components/ui-text.ts", "src/styles/base.css", "src/styles/tokens.css", "src/pages/console.ts"])(
+  it.each(["src/main.ts", "index.html", "src/components/dom.ts", "src/components/ui-text.ts", "src/styles/base.css", "src/styles/tokens.css", "src/pages/console.ts",
+    "public/robots.txt", "public/icons/a.png.txt", "public/manifest.webmanifest", "public/console.html", "Public/x.txt"])(
     "flags %s, which loads on the same page as the console", (p) => {
       const r = proposalRiskFlags([p]);
       expect(r.flags).toContain("console-surface");
@@ -309,7 +335,7 @@ describe("proposalRiskFlags: console surface (M-1)", () => {
       expect(r.banner).toMatch(/Approve deploys to the live site\.$/);
     });
 
-  it.each(["src/pages/planner.ts", "src/lib/pricing.ts", "src/content/copy.ts", "docs/styles/x.md", "tests/unit/x.test.ts", "src/console-notes.md", "public/icons/a.png.txt"])(
+  it.each(["src/pages/planner.ts", "src/lib/pricing.ts", "src/content/copy.ts", "docs/styles/x.md", "tests/unit/x.test.ts", "src/console-notes.md", "docs/public/x.md", "tests/public/x.ts"])(
     "doesn't flag %s", (p) => {
       expect(proposalRiskFlags([p]).flags).not.toContain("console-surface");
     });
@@ -322,6 +348,7 @@ describe("proposalRiskFlags: console surface (M-1)", () => {
       " Runs on the server, next to secrets: it changes code that a server function runs." +
       " Read every line before you approve; Approve deploys to the live site.",
     );
+    expect(proposalRiskFlags(["public/robots.txt"])).toEqual({ flags: ["console-surface"], banner: `${SENTENCE} Read every line before you approve; Approve deploys to the live site.` });
     expect(proposalRiskFlags(["src/styles/tokens.css"])).toEqual({ flags: ["console-surface"], banner: `${SENTENCE} Read every line before you approve; Approve deploys to the live site.` });
   });
 });

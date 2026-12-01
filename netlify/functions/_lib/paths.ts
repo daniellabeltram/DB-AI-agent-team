@@ -39,6 +39,11 @@ export const WRITE_DENY: readonly RegExp[] = [
   // resolve bare imports from the nearest node_modules first). Without this, src/node_modules/suncalc/index.js
   // would replace suncalc inside the forecast function, and src/node_modules/dompurify the console's sanitizer.
   /(^|\/)node_modules\//,
+  // M-2 (security re-review v1): a static file wins over the `/console*` rewrite in netlify.toml (no `force`),
+  // so public/console.html or public/console/index.html would replace the console page and could capture the
+  // console and step-up password. Nothing legitimate lives under this prefix, so deny all of it (console.htm,
+  // console-x.html, console/…), matched on the lower-cased path like every entry here.
+  /^public\/console/,
 ];
 
 /** Read allow-list: the write allow-list plus netlify/functions (minus _lib/auth*), README.md and CLAUDE.md. */
@@ -226,9 +231,12 @@ const AGENT_TEAM: readonly RegExp[] = [/^\.claude\//, /^knowledge\//];
  * the shared components, the global CSS). A change here could read the console password from the DOM or hide
  * this banner with CSS. src/pages/console.ts is deny-listed; it's listed too so the flag survives if that
  * ever changes. v1.1 moves the console to its own entry (console.html) that loads only deny-listed code.
+ * M-2: every public/ file too. Netlify serves a real file before the `/console*` rewrite, so a static file can
+ * shadow console routes; public/console* is deny-listed, and this flag keeps the banner if that deny is lifted.
  */
 const CONSOLE_SURFACE: readonly RegExp[] = [
   /^index\.html$/i, /^src\/main\.ts$/i, /^src\/pages\/console\.ts$/i, /^src\/components\//i, /^src\/styles\//i,
+  /^public\//i,
 ];
 
 /**
