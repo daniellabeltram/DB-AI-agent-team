@@ -2,7 +2,7 @@
 
 - **Status:** **Accepted with these amendments, pending the owner's final sign-off.** Proposed 2026-11-30 (software-architect). Amended 2026-12-01 by the orchestrator's rulings on security review v1 (`docs/security-review-v1.md`, findings H-1, H-2 and M-1). Amended again 2026-12-01 (security round 2) for the re-review's findings **H-3** and **M-2** and its ruling on the M-1 residual (decisions 8 and 9). It works inside D-001…D-007 and reopens none of them.
 - **Deciders:** owner (final sign-off); drafted by `software-architect`; reviewed by `security-expert` (BLOCK on the 2026-11-30 version, lifted by H-1 and H-2; re-review BLOCK for the console only on H-3, which becomes APPROVE WITH NOTES once decision 9 and the M-2 deny land and the gate is green), `qa-engineer` and `netlify-engineer`.
-- **Console stays off until then:** `CLAUDE_DAILY_TOKEN_BUDGET = 0` until decision 9 (H-3) and the M-2 deny are merged and `npm run build` is green. The public site may launch before that (re-review verdict).
+- **Console precondition met (2026-12-01, HEAD `28a31de`):** decision 9 (H-3) and the M-2 deny are merged and `npm run build` is green; security verdict APPROVE WITH NOTES. The owner turns the console on (`CLAUDE_DAILY_TOKEN_BUDGET` > 0) after the runbook's "Do these now" list.
 - **Changes elsewhere:** this ADR reverses **Wave 2 ruling 1** (`docs/plans/v1-wave2-brief.md`: "build runs all Vitest tests"). It replaces the `build` line of plan C-7. It makes deny-listing, not the ruling 2a token guard, the main control for server-run `src/lib` code. Contract changes are in `docs/api.md` 1.2.0.
 
 ## Context

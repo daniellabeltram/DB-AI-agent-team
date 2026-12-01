@@ -2,6 +2,25 @@
 
 Reviewer: Bastian (`security-expert`) · 2026-12-01 · Tree: branch `claude/keen-mayer-0yzqh8`, HEAD `4f0b4b2`. **Re-reviewed 2026-12-01 at HEAD `b9f570d`: the current verdict is in the Re-review section below.**
 
+## Round 2 confirmation (2026-12-01, HEAD `28a31de`): APPROVE WITH NOTES
+
+**This replaces the BLOCK below.** The Agent Console may be turned on (`CLAUDE_DAILY_TOKEN_BUDGET` > 0) once the owner has done the "Do these now" list in `docs/runbook.md`.
+
+| Fix | Commit | Confirmed |
+|---|---|---|
+| H-3 confine plugin | `f190b4c` | `vite.config.ts` matches the tested snippet, plus `apply: "build"`. **Build-only is acceptable.** The secrets are only in the Netlify `vite build`. Vitest and the dev server produce no `dist/` and run without secrets. `vite.config.ts` is deny-listed. On HEAD, all 7 vectors fail the full `npm run build` (TS `?raw`, `?url` and `?url&inline` with an absolute path; `?url` with a relative path; CSS `url()`; `index.html` `<link>` and `<img>`). The clean tree builds. |
+| H-3 dist guards | `28a31de` | A second, independent layer. With the plugin removed, `guard:dist` fails on the extension-less `?url` file, the base64 `?url&inline` data URL and the `?raw` text (`dist-file-set`, `dist-secrets`, `dist-env`, `dist-env-dump`, `dist-data-urls`). `vite-confine-to-repo` fails when the plugin is missing. |
+| M-2 | `d3dcd92` | `public/console/index.html`, `public/console.html`, `public/Console.html`, `public/CONSOLE/x.js` and `public/console.htm` are rejected. Every `public/` file now gets the `console-surface` banner. |
+| L-5 | `28a31de` | `netlify-import-extensions` guard. The function diff changes import specifiers only. |
+| L-6, L-7 | `28a31de` | The `checkout` and `setup-node` SHAs match `git ls-remote` for `v4.4.0`. `main` runs are no longer cancelled. |
+| ADR-008 round 2 | `0f7f8da` | Reviewed for consistency with H-3 and M-2. |
+
+**Notes that remain:**
+- Env-var scopes on the Free plan are still unverified (`netlify-engineer`).
+- The M-1 residual stays accepted until the v1.1 `console.html` entry.
+- L-4 and I-1 to I-3 are unchanged.
+- Every diff still needs reading before Approve.
+
 ## Re-review (2026-12-01, HEAD `b9f570d`)
 
 Commits reviewed: `2cdaec1` (H-1), `50e3ba9` (H-2, M-1, N-1, L-2, L-3), `e9486a9` (ADR-008, API 1.2.0), `b9f570d` (guards, real CSP in E2E, Zod jitless, `docs/ci/test.yml`).

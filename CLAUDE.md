@@ -2,7 +2,7 @@
 
 This repository builds **PhotobookingTeam**, a mobile-first, installable web app (PWA) on Netlify for **Daniella Beltram Photography**. Clients pick a session type (portrait, couples, family, event), a date and a South Florida location, and see the golden-hour window and a forecast-based shoot-day score (free Open-Meteo API). The deployed app also has an **Agent Console**: the owner chats with the agents below, and agents propose code changes that are committed to GitHub `main` only after the owner clicks **Approve**.
 
-**Status:** v1 is built on branch `claude/keen-mayer-0yzqh8` (not yet on `main`). See `docs/README.md` (Status), `docs/release-report-v1.md` and `docs/security-review-v1.md`. Keep `CLAUDE_DAILY_TOKEN_BUDGET=0` (console off) until the security review approves the console.
+**Status:** v1 is built on branch `claude/keen-mayer-0yzqh8` (not yet on `main`). See `docs/README.md` (Status), `docs/release-report-v1.md` and `docs/security-review-v1.md`. Security verdict: APPROVE WITH NOTES. Turn the console on (`CLAUDE_DAILY_TOKEN_BUDGET` > 0) only after the "Do these now" list in `docs/runbook.md`.
 
 ## Fixed decisions (see `docs/decisions.md`; that file wins over anything else)
 
