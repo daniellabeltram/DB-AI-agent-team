@@ -1,6 +1,6 @@
 # Supabase Auth: team and docs plan (orchestrator)
 
-Author: Conrad (orchestrator) · 2026-12-01 · Status: **Wave A done (HEAD `8dfb229`); Wave B1 rulings in §5; B2 and C next. Docs and team only: nothing in the app is built.**
+Author: Conrad (orchestrator) · 2026-12-01 · Status: **Waves A–C done; owner answers in §6 and §6.1; Wave D rulings R-19…R-40 in §7 (they supersede parts of §5, see §7.2); Wave D2 apply round next. Docs and team only: nothing in the app is built.**
 
 **Goal (one sentence):** add a `supabase-auth-engineer` agent (with skills, sourced knowledge and tested examples), and update the roster, the decision records, the security docs and a new v2 build plan. These describe how the app will get Supabase Auth: email and password, Continue with Google, a `profiles` table with a `role` column under RLS, and a `super_admin`-only Agent Console that every console function checks on every request. Nothing is built now; the change is pushed to `main` as one commit.
 
@@ -317,23 +317,25 @@ Conrad, 2026-12-01, from the nine Wave A Handoff Reports (A1 Mira, A2 Eero, A3 B
 
 ### 5.2 Rulings
 
+*Wave D (§7) supersedes R-3 and R-5 and parts of R-6, R-8, R-9, R-13, R-14 and R-15; each row is marked. §7.2 has the full status list.*
+
 | # | Topic (your point) | Ruling | Why |
 |---|---|---|---|
 | **R-1** | Where the URL and publishable key live (point 1, Q17) | **One deny-listed file, `src/content/supabase-config.ts`** (constants only, no imports), imported by the browser auth code **and** the server auth module. **No `SUPABASE_*` env vars at all.** This overrides my lean | One source of truth, reviewed by a human commit like `payment-links.ts`, and the guards can pin its host. The key isn't secret, so env buys nothing. Two copies would need a match check. Eero and Nell both recommend it. The file joins `SERVER_RUNTIME_SOURCES` (already ⊆ `WRITE_DENY`) |
 | **R-2** | How functions verify the token (point 2, Q2) | **`jose` (exact pin), wrapped in our own checks.** `jwtVerify(token, createLocalJWKSet(jwks), { algorithms: ["ES256"], issuer: "<url>/auth/v1", audience: "authenticated", clockTolerance: 30 })`. The JWKS is fetched with the injected `deps.fetch` and cached module-wide for ≤ 10 min. An unknown `kid` triggers at most **one refetch per 60 s**. Pre-checks: one Bearer header, ≤ 4 KB, three segments, `alg` = ES256 and `kid` present before any fetch. Post-checks: `role === "authenticated"`, `sub` a UUID, `session_id` present, `is_anonymous !== true`, the 8 h absolute limit (R-6). **No `getClaims` and no supabase-js on the server.** `GET /auth/v1/user` (via `deps.fetch`) on **every POST route** | `jose` is the vetted library Supabase itself shows (Eero). The wrapper adds the checks `getClaims` skips (Quinn, Mira, Bastian T-3). The fetch-storm cap is Quinn's. The injected fetch makes it testable (Tess). It satisfies all four reports |
-| **R-3** | Console token custody (point 3, Q1) | **B+, Eero's version: `console.html` with `persistSession: false` (memory only, no `BroadcastChannel`) and NO Google sign-in on the console.** The owner signs in there with **email + password + TOTP**. Bastian's other controls all apply: an isolated entry whose import closure is guard-checked; COOP `same-origin`; `Referrer-Policy: no-referrer`; refuse to run when `window.opener` is set; aal2 everywhere; 8 h absolute; 10 min JWT; single-use step-up. **Quinn's custom storage adapter is rejected**: with `persistSession: true` the session is still broadcast (N-1). **Google stays on the public `auth.html` pages** (`flowType: "pkce"`, `sessionStorage`, its own `storageKey`). Those sessions are treated as exposed: they are aal1, and the console refuses aal1. **No MFA challenge or verify ever runs outside `console.html`**, so an aal2 session never exists on a broadcasting page. That covers a TOTP user's password reset too (V2 plan §6 item 7). **Option D** (a separate console origin) is the fallback if the T-1 isolation tests fail. Option C is not used | Without a redirect leg, Bastian's custom PKCE helper is unnecessary, which means less deny-listed crypto code. The no-MFA-outside-console rule closes a hole I found while merging: a password reset with MFA on `auth.html` would have produced a broadcast aal2 session with a fresh `totp` entry. Owner impact: owner question 7 |
+| **R-3** | Console token custody (point 3, Q1) | **[Superseded in Wave D: R-20, R-23, R-24 (§7.2)]** **B+, Eero's version: `console.html` with `persistSession: false` (memory only, no `BroadcastChannel`) and NO Google sign-in on the console.** The owner signs in there with **email + password + TOTP**. Bastian's other controls all apply: an isolated entry whose import closure is guard-checked; COOP `same-origin`; `Referrer-Policy: no-referrer`; refuse to run when `window.opener` is set; aal2 everywhere; 8 h absolute; 10 min JWT; single-use step-up. **Quinn's custom storage adapter is rejected**: with `persistSession: true` the session is still broadcast (N-1). **Google stays on the public `auth.html` pages** (`flowType: "pkce"`, `sessionStorage`, its own `storageKey`). Those sessions are treated as exposed: they are aal1, and the console refuses aal1. **No MFA challenge or verify ever runs outside `console.html`**, so an aal2 session never exists on a broadcasting page. That covers a TOTP user's password reset too (V2 plan §6 item 7). **Option D** (a separate console origin) is the fallback if the T-1 isolation tests fail. Option C is not used | Without a redirect leg, Bastian's custom PKCE helper is unnecessary, which means less deny-listed crypto code. The no-MFA-outside-console rule closes a hole I found while merging: a password reset with MFA on `auth.html` would have produced a broadcast aal2 session with a fresh `totp` entry. Owner impact: owner question 7 |
 | **R-4** | Server module naming (point 4, Q15) | **Every server auth module is `netlify/functions/_lib/auth-*.ts`:** `auth-supabase.ts` (verifier, `/auth/v1/user`, role read), `auth-guard.ts` (`guardConsoleRequest(req, deps, { level })`, including `checkSameOrigin` moved from `csrf.ts`), `auth-stepup.ts`. `READ_DENY` gains the backstop `/^netlify\/functions\/_lib\/[^/]*(supabase\|stepup)/`. At cutover, `_lib/auth.ts` and `_lib/csrf.ts` are deleted (`auth.ts` stays only under fallback (b)). Eero's `_lib/supabase-auth.ts` and `_lib/console-guard.ts` names are replaced | The existing `_lib/auth*` read-deny then covers them without a new rule (Bastian, Quinn) |
-| **R-5** | Step-up record and Approve order (points 5 and 11, Q5) | **(a) TOTP, single-use. Quinn's key format:** `auth/stepup/<sha256(session_id + ":" + totpTimestamp)>` = `{ usedAt }`, written with `onlyIfNew`; the reaper deletes records older than 15 min. **Approve order:** guard 1–6 (R-8) → **step-up freshness check** (the newest `amr` entry with method `totp` or `mfa/totp`; ≤ 300 s old, ≤ 60 s in the future; a `string[]` `amr` fails closed) → body (strict `{}`) → proposal (404) → pending (409) → **consume the step-up** (`onlyIfNew`; on conflict 403 `step_up_required`) → 60 s lock → policy and content re-run → commit → audit with `actorId`. A failed commit (409 stale, 422) still spends the step-up. **Fallback (b)**, the v1 step-up password, only if the build can't prove the `amr` behaviour on the real project | Quinn's key makes "one verification ⇒ at most one Approve" a single conditional create, with no read-modify-write. Quinn's order doesn't burn the code on a 404/409, and it still consumes before the lock and before GitHub, which was Bastian's requirement. A replay of the same verification hashes to the same key and is refused |
-| **R-6** | JWT expiry and idle (point 6, Q12) | **JWT expiry 10 min** (dashboard). **8 h absolute** enforced by the server from the oldest `amr` timestamp. **30 min idle sign-out in the console UI** (it wipes the memory client; a UX safeguard, not a server control). Sign out uses `signOut({ scope: "global" })`, falling back to `local` when offline. On Pro, also set the time-box (8 h) and inactivity timeout (30 min) as defence in depth. Mira's notes and skill change from 15 min and `local` | 10 min is inside Supabase's recommended 5–60 min range. Nothing in the docs ties 15 min to Free. It limits how long a revoked GET-route token lives |
+| **R-5** | Step-up record and Approve order (points 5 and 11, Q5) | **[Superseded in Wave D: R-25, R-26, R-30]** **(a) TOTP, single-use. Quinn's key format:** `auth/stepup/<sha256(session_id + ":" + totpTimestamp)>` = `{ usedAt }`, written with `onlyIfNew`; the reaper deletes records older than 15 min. **Approve order:** guard 1–6 (R-8) → **step-up freshness check** (the newest `amr` entry with method `totp` or `mfa/totp`; ≤ 300 s old, ≤ 60 s in the future; a `string[]` `amr` fails closed) → body (strict `{}`) → proposal (404) → pending (409) → **consume the step-up** (`onlyIfNew`; on conflict 403 `step_up_required`) → 60 s lock → policy and content re-run → commit → audit with `actorId`. A failed commit (409 stale, 422) still spends the step-up. **Fallback (b)**, the v1 step-up password, only if the build can't prove the `amr` behaviour on the real project | Quinn's key makes "one verification ⇒ at most one Approve" a single conditional create, with no read-modify-write. Quinn's order doesn't burn the code on a 404/409, and it still consumes before the lock and before GitHub, which was Bastian's requirement. A replay of the same verification hashes to the same key and is refused |
+| **R-6** | JWT expiry and idle (point 6, Q12) | **[Partly superseded in Wave D (§7.2): Pro items dropped]** **JWT expiry 10 min** (dashboard). **8 h absolute** enforced by the server from the oldest `amr` timestamp. **30 min idle sign-out in the console UI** (it wipes the memory client; a UX safeguard, not a server control). Sign out uses `signOut({ scope: "global" })`, falling back to `local` when offline. On Pro, also set the time-box (8 h) and inactivity timeout (30 min) as defence in depth. Mira's notes and skill change from 15 min and `local` | 10 min is inside Supabase's recommended 5–60 min range. Nothing in the docs ties 15 min to Free. It limits how long a revoked GET-route token lives |
 | **R-7** | `/me` route (point 7) | **Dropped.** The console tells the cases apart from `GET /api/console/agents`: 403 `role_required` means the not-owner screen; 403 `mfa_required` means it calls `mfa.listFactors()` and shows enrol or verify; 200 means the app | One less route and no exception level in the guard (Quinn). Tess's completeness guard covers every route anyway |
-| **R-8** | Error codes and guard order (point 8) | Guard: 1 same-origin (403 `forbidden`) → 2 Bearer shape (401 `unauthorized`) → 3 local verify + post-checks (401 `unauthorized`; 401 **`session_expired`** when past 8 h) → 4 on POST, `/auth/v1/user` (401 `unauthorized`) → 5 role read (403 **`role_required`**) → 6 `aal2` (403 **`mfa_required`**) → handler. On Approve: 403 **`step_up_required`** (R-5). JWKS, Auth or REST unreachable or 5xx: 503 **`auth_unavailable`**, fail closed. Every 401 carries `WWW-Authenticate: Bearer`. **Removed:** `csrf_failed`, `login_failed` (kept under (b)). `upstream_error` keeps its v1 meaning (GitHub and Claude) | Separate `mfa_required` and `step_up_required` codes drive different screens (Quinn, Wren). `session_expired` tells the UI not to retry a refresh. `auth_unavailable` lets the runbook separate "Supabase is down or paused" (T-12) from GitHub trouble (Bastian). Role before MFA, so a non-owner never learns that MFA exists |
-| **R-9** | Site URL (point 9, N-3) | **Site URL = `https://<production-domain>/auth/callback`**, a page served by deny-listed `auth.html` (never `/`). Redirect allow-list: exactly `/auth/callback`, `/auth/confirm`, `/auth/reset-password` on the production domain. No wildcards, no preview URLs, and `localhost` only in a separate dev project | Any path on the host is a valid redirect target, so the fallback must land in reviewed code |
+| **R-8** | Error codes and guard order (point 8) | **[Code list superseded by R-27; order rules stand]** Guard: 1 same-origin (403 `forbidden`) → 2 Bearer shape (401 `unauthorized`) → 3 local verify + post-checks (401 `unauthorized`; 401 **`session_expired`** when past 8 h) → 4 on POST, `/auth/v1/user` (401 `unauthorized`) → 5 role read (403 **`role_required`**) → 6 `aal2` (403 **`mfa_required`**) → handler. On Approve: 403 **`step_up_required`** (R-5). JWKS, Auth or REST unreachable or 5xx: 503 **`auth_unavailable`**, fail closed. Every 401 carries `WWW-Authenticate: Bearer`. **Removed:** `csrf_failed`, `login_failed` (kept under (b)). `upstream_error` keeps its v1 meaning (GitHub and Claude) | Separate `mfa_required` and `step_up_required` codes drive different screens (Quinn, Wren). `session_expired` tells the UI not to retry a refresh. `auth_unavailable` lets the runbook separate "Supabase is down or paused" (T-12) from GitHub trouble (Bastian). Role before MFA, so a non-owner never learns that MFA exists |
+| **R-9** | Site URL (point 9, N-3) | **[Host and list superseded by R-22; pattern stands]** **Site URL = `https://<production-domain>/auth/callback`**, a page served by deny-listed `auth.html` (never `/`). Redirect allow-list: exactly `/auth/callback`, `/auth/confirm`, `/auth/reset-password` on the production domain. No wildcards, no preview URLs, and `localhost` only in a separate dev project | Any path on the host is a valid redirect target, so the fallback must land in reviewed code |
 | **R-10** | v1 finding L-8 (point 10) | **A separate v1 fix, not part of this docs change and not waiting for v2.** Quinn: the reaper also purges expired `auth/lockout/*` (human commit to deny-listed `_lib/jobs.ts`); Tess: a test; Bastian: a short re-review. Dispatch it whenever the owner wants (owner question 15). At v2 cutover, every `auth/lockout/*` and `auth/sessions/*` record is purged anyway | It's a live v1 retention gap; folding it into a docs commit would hide a code change |
 | **R-11** | Q3 role read | `GET <url>/rest/v1/profiles?select=role&id=eq.<sub>` with `apikey: <publishable>` and the user's Bearer, through `deps.fetch`, on every request. `sub` is UUID-checked before it goes into the URL. Exactly one row with `super_admin` passes. No Custom Access Token hook. A JS-side role cache is not allowed | Eero, Tess (the role-revoked test only works with a per-request read) |
 | **R-12** | Q4 profiles SQL | Bastian's four corrections are final: `revoke all` then `grant select` to `authenticated` only; a `security invoker` role-guard trigger on insert and update that passes only `current_user = 'postgres'`; **`handle_new_user()` moves to a `private` schema** with `insert … values (new.id, 'user') on conflict (id) do nothing`, execute revoked, no metadata; the lint rules. Mira's fixture currently creates the function in `public` without `on conflict`, so she fixes it in B2 | Each rule closes one T-2 vector and has its own test |
-| **R-13** | Q6, Q7 headers | No CSRF token; keep `Sec-Fetch-Site` and `Origin`; Bearer only, no cookie fallback, no dual mode, no CORS headers. **One site-wide CSP** = v1 with `connect-src 'self' https://<project-ref>.supabase.co`. A per-path CSP is not used (two CSP headers would intersect and the gain is small, because `guard:dist` already keeps the host to the isolated chunks). COOP `same-origin` + `Referrer-Policy: no-referrer` + `no-store` + `noindex` on `/console*`, `/auth/*`, `/login`, `/signup`, `/account` | Nell, Bastian, Kit. A simple policy is easiest to guard (Tess: `lib.mjs:637`) |
-| **R-14** | Q8, Q9, Q10, Q11, Q13 | PKCE on `auth.html`. Confirm and recovery emails use **`token_hash` + `verifyOtp` on `/auth/confirm`**, which works in any browser context (Mira, Kit). Every response is the same whether or not the account exists. Minimum password length 12. No CAPTCHA. **Sign-ups OFF at launch** (Bastian, Dawn, Wren, Kit agree); `/signup` shows a closed state; **the public site has no Log in or Sign up link**. Custom SMTP is needed only when sign-ups go on | The owner still decides (owner question 3); the build supports both |
-| **R-15** | Q14, Q16, Q18 | Q14 as Quinn: every `/api/console/*` route runs the guard; `forecast` is public; the background function keeps `JOB_INVOKE_SECRET`; `actorId` on job, proposal and audit; any super_admin may view and cancel jobs. Q16 as Kit: SW bypass for `/auth/*` and for any same-origin GET with `code`, `token_hash`, `access_token`, `refresh_token`, `error`, `error_code` or `error_description`; the owner uses a normal browser tab for `/console`; installed app: email and password first, Google second. Q18: **one human cutover commit, no dual mode, 14-day soak** with `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` left set (for Instant rollback), then delete them, disable the legacy keys and purge the `auth/` keys | Eero chose 14 days, Quinn 7. Leaving two unused env vars set costs nothing, and the owner can shorten it (owner question 11) |
+| **R-13** | Q6, Q7 headers | **[Partly superseded in Wave D: one CSP per site (§7.2)]** No CSRF token; keep `Sec-Fetch-Site` and `Origin`; Bearer only, no cookie fallback, no dual mode, no CORS headers. **One site-wide CSP** = v1 with `connect-src 'self' https://<project-ref>.supabase.co`. A per-path CSP is not used (two CSP headers would intersect and the gain is small, because `guard:dist` already keeps the host to the isolated chunks). COOP `same-origin` + `Referrer-Policy: no-referrer` + `no-store` + `noindex` on `/console*`, `/auth/*`, `/login`, `/signup`, `/account` | Nell, Bastian, Kit. A simple policy is easiest to guard (Tess: `lib.mjs:637`) |
+| **R-14** | Q8, Q9, Q10, Q11, Q13 | **[Sign-ups part superseded by R-31]** PKCE on `auth.html`. Confirm and recovery emails use **`token_hash` + `verifyOtp` on `/auth/confirm`**, which works in any browser context (Mira, Kit). Every response is the same whether or not the account exists. Minimum password length 12. No CAPTCHA. **Sign-ups OFF at launch** (Bastian, Dawn, Wren, Kit agree); `/signup` shows a closed state; **the public site has no Log in or Sign up link**. Custom SMTP is needed only when sign-ups go on | The owner still decides (owner question 3); the build supports both |
+| **R-15** | Q14, Q16, Q18 | **[Env retirement superseded by R-28, R-29; Q16 amended by R-37]** Q14 as Quinn: every `/api/console/*` route runs the guard; `forecast` is public; the background function keeps `JOB_INVOKE_SECRET`; `actorId` on job, proposal and audit; any super_admin may view and cancel jobs. Q16 as Kit: SW bypass for `/auth/*` and for any same-origin GET with `code`, `token_hash`, `access_token`, `refresh_token`, `error`, `error_code` or `error_description`; the owner uses a normal browser tab for `/console`; installed app: email and password first, Google second. Q18: **one human cutover commit, no dual mode, 14-day soak** with `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` left set (for Instant rollback), then delete them, disable the legacy keys and purge the `auth/` keys | Eero chose 14 days, Quinn 7. Leaving two unused env vars set costs nothing, and the owner can shorten it (owner question 11) |
 | **R-16** | Scope of this change | `tests/functions/agents.test.ts` (14 → 15 agents) and `knowledge/agent-console-engineer/examples/01-list-agents.mjs` were updated by the main session. **Accepted** as the one app-file exception: adding an agent changes that count. It's in the DoD (§4.1) | Otherwise the app gate goes red |
 | **R-17** | Who can run checks | Mira, Eero and Wren have **no shell** (their reports say so). Tess runs the validator in Wave C; Mira reviews read-only. Granting Bash to `meta-agent` is a tool-grant change for the owner and Bastian; I don't make it here (owner question 16) | Her own validator is `03-validate-team.py` |
 | **R-18** | Copy location | Auth copy can't live in proposable `src/content/copy.ts`, because `auth.html` and `console.html` may load only deny-listed code. It goes in **`src/auth/copy.ts`** (and in `src/console/**` for console text). Dawn's keys are pasted there at build time | Invariant A (ADR-009) |
@@ -353,7 +355,7 @@ Conrad, 2026-12-01, from the nine Wave A Handoff Reports (A1 Mira, A2 Eero, A3 B
 
 ### 5.4 Owner questions after the rulings
 
-These replace §4.2 for the owner report; §4.2 stays as the original list.
+These replace §4.2 for the owner report; §4.2 stays as the original list. *The owner answered them in §6 and §6.1; the questions still open after Wave D are in §7.5.*
 
 1. Accept **D-009** (with D-008 reserved for your ADR-008 sign-off)?
 2. **Supabase plan:**
@@ -413,3 +415,397 @@ Wave D (Jana, Bastian, Eero, Wren, Dawn) found that answers 4 and 5 together let
 | Client sessions live in memory only (sign in again after a reload) | **Yes, OK for now**; revisit when accounts gain a client feature |
 
 Wave D reports for the reconciliation: `/tmp/.../scratchpad/wave-d/` (session scratchpad, not in the repo).
+
+---
+
+## 7. Wave D rulings (R-19 onward)
+
+Conrad, 2026-12-01. Sources: the five Wave D reports (Jana, Bastian, Eero, Wren, Dawn; session scratchpad `wave-d/D-*.md`, not in the repo) and the owner's answers in §6 and §6.1, **which decide every disputed point**. Everything here is **Planned (D-009, not built)**. Where §7 and §5 differ, §7 wins. The pinned values live in `docs/plans/v2-auth-build-plan.md` §3 (V2-C1…C11); if this section and a contract ever disagree, the contract wins and this section gets fixed.
+
+**What the owner chose:** the Supabase **Free** plan · client sign-ups **on** · **no TOTP** · the console signs in with **Google only** · **option D**, the console and the sign-in pages on their own address (a second Netlify site from the same repo) · the **console password** (v1 `CONSOLE_PASSWORD_HASH`) unlocks the console once per session after Google sign-in and is typed again on every Approve · memory-only sessions for now.
+
+**The core finding (Bastian W-1, Jana §0, Eero §0).** `aal2` was the one thing a same-origin attacker couldn't produce. Without it, any owner session minted on a page that runs proposal-editable code is a console credential. Same-origin code can even mint one silently: Supabase accepts any `redirect_to` path on the Site URL's host, falls back to the implicit flow when there's no `code_challenge`, and passes `prompt=none` through to Google. **Option D alone doesn't fix this**: one Supabase project means one token valid everywhere (Eero). Three layers do:
+1. **Placement.** The auth site serves only deny-listed code, and the Site URL host is the auth site (R-20…R-22).
+2. **Custody.** Memory-only sessions on both auth-site entries, so nothing is stored or broadcast (R-23).
+3. **A factor Supabase and Google can't issue.** The console password unlocks the session, bound to its `session_id`, and is asked again on every Approve (R-25, R-26). This layer also covers a token stolen or phished anywhere else.
+
+### 7.1 Rulings
+
+| # | Topic | Ruling | Why · source |
+|---|---|---|---|
+| **R-19** | Authority and how the change is recorded | `docs/decisions.md` D-009 still says TOTP, no Google on the console, and sign-ups off, and **it wins until it changes** (W-9). Eero drafts **D-009 amendment A1 (Wave D)**. It is appended to the end of D-009's section, the superseded bullets stay visible and are marked "superseded by A1", and the row's Status cell says "amended by A1". It is **not** a new D-010: the log pairs D-NNN with ADR-NNN, and the design stays in ADR-009. The owner reviews it in a human commit (the file is deny-listed). **No build wave starts before A1 is committed.** | The log's "supersede, don't edit" rule, honoured the same way D-003 → D-007 was. Bastian W-9, Wren §0, Eero §12, Jana (Handoff Report) |
+| **R-20** | Option D: two Netlify sites, one repo | **Main site** `<main-host>` (the existing site) serves the public PWA (`index.html`, the main bundle, the service worker, the manifest), Netlify Forms and `/api/forecast`. **Auth site** `<auth-host>` (new; same repo, branch `main`) serves `console.html` (`/console`, `/console/*`) **and** `auth.html` (`/login`, `/signup`, `/auth/*`, `/account`). It also hosts every `/api/console/*` function, `agent-job-background`, `console-reaper` and every console secret. **Yes, the public sign-in pages move too.** | Owner §6.1 ("console and sign-in pages"). The Site URL host must serve no proposal-editable code (Jana §0 (b), F8), and the public pages need that Site URL. The same-origin guard (step 1) needs the console API on the console's origin. Moving functions and secrets leaves the main site's build with no secret (Bastian §5; shrinks ADR-008 H-1) |
+| **R-21** | Auth-site invariant (Invariant A, two-site form) | (1) The auth site serves **only** output built from deny-listed sources and npm packages: no `index.html`, no main-bundle chunk, no service worker, no manifest. (2) **It never answers with a redirect to another origin, on any path.** Unknown paths get `auth.html`, which first strips any `#…` with `history.replaceState`, then shows a not-found state. (3) Both entries refuse to start unless `location.origin === AUTH_ORIGIN` and `window.opener === null`. (4) The main site never loads supabase-js, has no Supabase host and no `sb_publishable_` in `dist/`, and serves no auth page. On the main site, `/login`, `/signup`, `/account*` and `/console*` answer 301 to the same path on `<auth-host>` (main → auth only), and `/auth/*` answers 404 | Point (2) comes from merging the reports (new finding **N-10** for Bastian). A 3xx whose `Location` has no fragment inherits the request's fragment (RFC 9110 §10.2.2; *unverified: rfc-editor.org, httpwg.org and datatracker.ietf.org not reachable from this session*). So an implicit-flow `#access_token` landing on `https://<auth-host>/` would follow a redirect onto the main site. Jana §0, Bastian §5, Eero §1 |
+| **R-22** | Supabase URL configuration with two origins (supersedes R-9's host and list; R-9's pattern stands) | **Site URL = `https://<auth-host>/auth/callback`.** The redirect allow-list has exactly four entries: `https://<auth-host>/auth/callback`, `/auth/confirm`, `/auth/reset-password` and `/console/callback`. **`<main-host>` appears nowhere in Supabase.** Any path on the Site URL's host is valid (F8), and R-21 is what makes that safe. **Callback path: `/console/callback`** (Bastian and Eero; Jana's `/console/auth/callback` is not used). `console.html` serves it through the existing `/console*` rewrite, so no new rewrite, header or service-worker rule is needed. Email templates build their links from `{{ .RedirectTo }}`, `token_hash` and `type`, **never** from `{{ .SiteURL }}` plus a path, because the Site URL has a path. The code always passes `redirectTo` and `emailRedirectTo` explicitly, built from `AUTH_ORIGIN`. `localhost` goes only in the dev project. Google Cloud is unchanged (its redirect URI is Supabase's callback) | Jana §0 and §2, Bastian W-R4 and §1, Eero §5, Jana's note 06 (use `{{ .RedirectTo }}` when `redirectTo` is set) |
+| **R-23** | Token custody on the auth site (supersedes R-3's custody; settles stock PKCE vs our own leg) | **Both entries are memory-only:** `persistSession: false`, `autoRefreshToken: true`, `detectSessionInUrl: false`. Nothing goes in `localStorage`, IndexedDB or cookies, and there is no `BroadcastChannel`. The main site has no Supabase client at all. **Each entry is a single-page app**, so a session survives navigation inside the entry. A reload, a new tab, or moving between `auth.html` and `console.html` means signing in again (owner §6.1). **Google runs through our own PKCE leg** in `src/auth/oauth.ts`, shared by both entries: (1) generate an S256 verifier with WebCrypto and keep it in that tab's `sessionStorage` under a per-entry key (`pb-pkce-console`, `pb-pkce-public`); (2) on return, read it and **delete it before the exchange**, and refuse it if it is older than 5 min; (3) `POST <url>/auth/v1/token?grant_type=pkce` with `{ auth_code, code_verifier }`; (4) `setSession` on the memory client; (5) `replaceState` strips `code`. Fragment tokens are refused and cleared, and the code never calls `setSession` from the URL. **Not Bastian's stock supabase-js PKCE**: a stock client that survives the redirect needs `persistSession: true`, which stores the session and broadcasts it, against the owner's memory-only choice. Stock PKCE (`storage: sessionStorage`, a per-entry `storageKey`) is the **fallback**, used only if our leg fails the real-project check. Then it is acceptable, because R-21 leaves only our code on that origin, and the owner is told that a session would survive a reload in that tab. Eero's P2 (a leg client with a random `storageKey`) is rejected because it relies on library internals | Owner §6.1. Jana §2 option A, Bastian §1 (a) and W-R4, Eero §2 X1/P1. The token endpoint and body are verified in auth-js 2.120.0 and the Auth server source, **not** in the public docs, so supabase-js is pinned exactly and the leg is re-tested on every version bump |
+| **R-24** | Console sign-in: Google only; no MFA anywhere (supersedes R-3's "email + password + TOTP, no Google") | `/console` offers only **Continue with Google**: no email and password form, no TOTP. **No file calls `mfa.*`, `listFactors` or `getAuthenticatorAssuranceLevel`** (Wren AG19). MFA enrolment and verification are switched off in the dashboard for every factor type. If Supabase can't switch them off, the console ignores `aal` and the unlock still gates (*unverified*). `/login` is for clients and has no "Studio sign-in" line. "Studio sign-in" is only the `<h1>` on `/console` (Wren PL-5 over Dawn's "the owner uses the same page": she doesn't any more). R-3's isolated-entry controls stand: the import-closure guard, COOP `same-origin`, `no-referrer`, the opener refusal, the 8 h limit and the 10 min JWT | Owner §6.1. Bastian W-R1 and W-R5, Wren AL-C and AG19 |
+| **R-25** | The console unlock replaces `aal2` (V2-C1 step 6) | Bastian's W-R2. **`POST /api/console/unlock`** with body `{ password }` runs, in order: (1) guard steps 1–5 (`getUser` always runs); (2) the token's `amr` must have an entry with `method: "oauth"`, otherwise 403 `password_failed` with no scrypt and no lockout count; (3) a strict body, ≤ 1,024 chars; (4) the v1 IP lockout (10 failures, then 15 min); (5) scrypt against `CONSOLE_PASSWORD_HASH` with `timingSafeEqual`; (6) write `auth/unlock/<sha256(session_id)>` = `{ sub, unlockedAt, pwv }`; (7) answer **204**. `pwv` = the first 16 hex characters of HMAC(a key derived from `SESSION_SECRET` with the label `"pwv"`, `CONSOLE_PASSWORD_HASH`), so changing either env var cancels every unlock. **Step 6 on every other console route:** the record exists, its `sub` matches, `unlockedAt` is ≤ 8 h old, and `pwv` is current. Otherwise 403 **`unlock_required`**. If the record can't be read, 503 `auth_unavailable`. Unlock records are written and read with **strong consistency**: Blobs reads are eventually consistent by default, up to 60 s. **`POST /api/console/lock`** (guard 1–5) deletes the record. The console calls it on sign-out and on idle sign-out, and the reaper deletes records older than 8 h. Unlock is rate limited to 5 per 60 s per IP. The role check (step 5) runs before the `amr` check and before scrypt, so a `user` account never reaches the password or the lockout. Eero's optional "`oauth`-only `amr` pin" is met here, at unlock | Owner §6.1. Bastian W-R1, W-R2 and §2 (ranked 1st), Eero §3 (candidate pin), the Blobs consistency fact in `docs/README.md` |
+| **R-26** | Approve (supersedes R-5 and V2-C2) | Bastian's W-R3. Order: (1) guard 1–6; (2) strict body `{ password }`; (3) 404; (4) 409; (5) lockout; (6) scrypt; (7) the 60 s lock; (8) the policy and content re-run; (9) the commit; (10) audit `{ …, actorId }`. A wrong password or a lockout gives 403 **`password_failed`**: it counts toward the lockout, takes no lock and makes no GitHub call. **There is no step-up record**, because every Approve carries its own proof: `auth/stepup/*` and the single-use logic go. 404 and 409 come before scrypt, so a stale proposal doesn't burn a lockout attempt. The caller is already an unlocked super_admin, so this leaks nothing. The sheet always asks (Wren AM-R R-2). **Rejected step-ups:** an email one-time code (Jana §1: her inbox is likely the same Google account, the project-wide email quota can be drained by others (W-6), and it is slow); a fresh password `amr` (a Google-only console has no password, and passwords can be phished); a fresh Google re-auth (silent minting, no Google `auth_time`, and `prompt=login` isn't a Google value: W-4); the `reauthenticate` nonce (W-3); passkeys (Supabase's paid Advanced MFA add-on, not on Free); no step-up at all (S0) | Owner §6.1. Bastian W-R3 and §2, Jana §1, Eero §4, Wren §4, Dawn §4 |
+| **R-27** | Error codes, contract 2.0.0 (supersedes R-8's code list; R-8's order rules stand) | Console codes: 403 `forbidden` · 401 `unauthorized` · 401 `session_expired` · 403 `role_required` · 403 **`unlock_required`** · 403 **`password_failed`** · 503 `auth_unavailable`. Plus the v1 codes: `invalid_request`, `payload_too_large`, `unsupported_media_type`, `conflict`, `stale`, `unprocessable`, `budget_exhausted`, `rate_limited`, and `upstream_error` (GitHub and Claude only). **Removed:** `mfa_required`, `step_up_required`, `csrf_failed`, `login_failed`. A wrong password is never a 401, because 401 means "your token is bad". The console reads its state from `GET /api/console/agents`: 401 → the Google sign-in; 401 `session_expired` → sign-in with no refresh retry; 403 `role_required` → the not-owner screen; 403 `unlock_required` → the unlock screen; 200 → the app. There is still no `/me` route (R-7) | Bastian W-R2, Eero §3, Wren AE |
+| **R-28** | Env and secrets per site (supersedes R-15's env retirement and V2-C4's retirement list) | `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` **stay permanently, on the auth site only.** `SESSION_SECRET` derives exactly two keys, with distinct labels: the lockout key `k_ip` and the `pwv` key. The cookie and CSRF keys retire. **Every console variable** (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER/REPO/BRANCH`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `JOB_INVOKE_SECRET`, `CLAUDE_DAILY_TOKEN_BUDGET`) is set **on the auth site only**, in Functions scope, marked secret where v1 marks it so. None of them is ever a team-shared variable. The main site keeps only what `/api/forecast` needs (`OPEN_METEO_API_KEY`, if one is bought). The console password is **new**: at least 16 random characters from a password manager, used nowhere else (W-R6). `scripts/hash-password.mjs` stays. Recommended: a **new** fine-grained PAT and a **new** Anthropic key for the auth site, so the main site's copies can be revoked after the soak. R-1 stands: no `SUPABASE_*` env vars | Bastian W-R6 and §5, Eero §4 (column S2) |
+| **R-29** | Cutover, soak and rollback with two sites (amends R-15's Q18; "one human commit, no dual mode, 14 days" stands) | **Before the merge:** the auth site exists, with its domain and env (R-28). Supabase has the owner's account as `super_admin`, with sign-ups still off (R-32). **One merge to `main` deploys both sites.** The main site loses its console routes and redirects them (R-21), and the auth site goes live. There is no dual mode: after the merge, no console code runs on the main site. **Soak (14 days):** the main site keeps its v1 console env vars and its v1 `console` Blobs store, so an Instant rollback of the **main site** to the last v1 deploy brings back the v1 console at `<main-host>/console`. The owner also stops the auth site from publishing (Nell verifies how). **After the soak:** delete every console variable from the main site; revoke the old PAT and API key if new ones were made; purge `auth/*` from the main site's `console` store; disable the legacy Supabase keys; then one cleanup commit. v1 jobs, proposals and audit records are **not migrated**. They stay in the main site's store until the owner decides (§7.5) | Bastian §5 and W-R6, R-15, merging the reports |
+| **R-30** | Blobs (auth site, store `console`; supersedes V2-C8 and R-5's key) | **New:** `auth/unlock/<sha256(session_id)>` = `{ sub, unlockedAt, pwv }`, read with strong consistency, deleted by `lock` and by the reaper after 8 h. **Kept:** `auth/lockout/<hmac(ip)>` (v1 format). The reaper deletes expired lockout records, so the L-8 fix is permanent in v2. **Gone:** `auth/stepup/*`. `auth/sessions/*` never exists on the auth site. **Unchanged:** `jobs/<id>.actorId`, `proposals/<id>.actorId` and `audit/*.actorId` (UUIDs, never emails). The auth site starts with an empty store and a fresh daily budget counter | Bastian W-R2 and W-R3, Eero §8, R-10 |
+| **R-31** | Sign-ups on (supersedes R-14's "off at launch"; R-14's other points stand) | `/signup` is live. **Confirm email and Confirm phone** are both on, or `signUp` reveals existing accounts. Minimum password length 12; anonymous sign-ins off; **no CAPTCHA at launch.** **Custom SMTP is set before sign-ups open**, because the default sender reaches only team members at 2 per hour. Use a transactional provider sending from its own subdomain, with SPF, DKIM and DMARC; a send-only credential kept only in the Supabase dashboard; click and open tracking **off**; never her personal Gmail or Workspace SMTP. Raise the 30/h limit only as far as needed. Confirm and reset run **on a tap, not on page load**, because mail scanners burn one-time links (Wren AC-10). **Public links** are plain absolute anchors to `AUTH_ORIGIN + "/login"` and `AUTH_ORIGIN + "/signup"`, imported from the deny-listed `src/content/site-origins.ts`. The labels are **"Sign in"** and **"Create account"** (Dawn, Wren). They sit in a footer `nav` on home, the planner and About, and **not** on the booking wizard or Deposit received: Dawn's reason is that they must never look like a booking step or a confirmation, which narrows Wren's PL-1. Deletion goes by a `mailto:` request (Wren AX-7), never a Netlify form. **Launch gates before sign-ups open** (Wren's seven): custom SMTP set and its limit raised; the privacy notice published; `{privacyEmail}` and `{deletionDays}` answered; the owner is `super_admin`; Confirm email is on; the iPhone check is recorded; unconfirmed-account handling is chosen. **CAPTCHA later only with a Bastian ruling**, because a third-party script on the auth origin breaks R-21's "only our code there". His triggers: the email limit is hit, sign-up bursts appear, or a complaint arrives | Owner §6 answer 3. Jana §3, Bastian §3, Wren §1, §2 and §6, Dawn §1–3 |
+| **R-32** | The first super_admin under Google-only | (1) With sign-ups off, the owner creates her user in the Supabase dashboard (Add user, auto-confirmed) with her Google address; the trigger gives it `user`. (2) She sets `super_admin` in the SQL editor (the V2-C3 statement). (3) At the cutover she signs in with Google on `/console`, which links to that user. *Unverified:* that linking works while sign-ups are off. If it doesn't, she opens sign-ups for that minute, signs in, sets the role, then continues. (4) Only then do sign-ups go on. A pre-registered, unconfirmed password identity for her address is removed by her Google sign-in (Jana, from the Auth server source), and could never unlock the console anyway (R-25's `oauth` check) | Jana §3 (sign-ups off blocks a first Google sign-in; unconfirmed identities are removed), Wren gate 4 |
+| **R-33** | Dashboard settings (V2-C10) | Free plan; JWT expiry 600 s. The Pro-only items (time-box, inactivity timeout, leaked-password check, log drains) are unavailable and dropped. MFA enrolment and verification off for every factor type. Confirm email and Confirm phone on; Secure email change on; manual identity linking off. Security notification emails on (password changed, email changed, identity linked, factor added), if Free offers them (*unverified*). Custom SMTP (R-31); CAPTCHA off; anonymous sign-ins off. URL configuration per R-22. Email templates use `{{ .RedirectTo }}` + `token_hash`, with Dawn's wording. "Automatically expose new tables" off; Security Advisor clean. 2FA on the Supabase organization, her Google account (2-Step Verification, passkey preferred), her email account and the SMTP provider account | Bastian W-R5 and §4, Jana §3–4, Eero §7 (V2-C10) |
+| **R-34** | What becomes moot, and what the threat model gains | **Moot:** `aal2` and `mfa_required`; the "no MFA outside `console.html`" rule (replaced by "no MFA anywhere", R-24); "public sessions are `aal1` and treated as exposed"; the TOTP freshness checks and the N-4, N-5 and N-7 tests; the TOTP-user password reset (build plan §6 item 7); `view-mfa.ts`; Sable's TOTP classes; Dawn's `auth.mfa.*` copy; the F6/F7 protections (W-2's gap is contained by R-33's settings and the unlock). **The threat model gains:** N-8, a silent `prompt=none` mint through the implicit flow onto any path of the Site URL's host (Jana §0); N-9, any `otp` session would satisfy an email step-up (the reason it was rejected); N-10, a fragment carried through a cross-origin redirect (R-21); and W-1…W-9 | Bastian W-R7, Eero §1, Wren §3 |
+| **R-35** | Rate limits and the shared-IP risk | Every console function keeps its `config.rateLimit` (v1 numbers), and unlock gets 5 per 60 s per IP. With sign-ups on, a client token that reaches `/api/console/*` costs one REST call (plus one Auth call on POST) and then stops at 403 `role_required`. **W-8 build-time check:** does `GET /auth/v1/user` count toward Supabase's per-IP limit when called from Netlify's shared egress IPs? If it does, step 4 narrows to `unlock`, `approve` and job start (the original Q2 lean), and Bastian re-rules | Bastian W-8 and §4, Eero §3, Wren §3 and §5, Jana §3 |
+| **R-36** | Privacy and retention | Dawn's "Your account" section is the base, for professional review (not legal advice). It names Supabase and the SMTP provider as processors and the region once chosen. It says that accounts are not bookings, and that Supabase keeps its own sign-in logs with IPs (1 day on Free; *unverified for Auth logs*). Bastian recommends a 12-month inactive retention. `{privacyEmail}`, `{retentionPeriod}`, `{deletionDays}` and the handling of unconfirmed accounts are **owner answers and launch gates**: no placeholder ships. Deleting an account doesn't delete Forms submissions unless the client asks (Dawn's sentence) | Dawn §3, Bastian §3, Wren §6 |
+| **R-37** | The installed iPhone app and the auth site | The auth site has **no service worker and no manifest**, and it is not installable. The main site's service worker serves **no app shell** for navigations to `/login`, `/signup`, `/account*`, `/console*` or `/auth/*` (network-only, so the 301 or 404 happens). It keeps the OAuth-parameter bypass as a backstop. The main app's Sign in link leaves the app's scope for another origin. Where that opens on iOS (an in-app browser view or Safari) is *unverified*, and it decides Wren's AP rules: her `navigator.standalone` checks run on the main site, not on the auth pages. Device checks are on a real iPhone only; Android by emulation (owner §6 answer 9). R-15's "use a normal browser tab for `/console`" stands | Wren §7, Kit A8 (R-15), owner §6 |
+| **R-38** | Netlify Free with two sites: verify before Wave 1 | Nell verifies every item in §7.4 from official Netlify pages and records the results in a new note. If any item fails (for example, a second site costs money on Free, or the functions can't be split per site), the build doesn't start and I re-rule. If the Free plan can't host the second site, that is an owner decision against D-005 | Bastian §5 (*unverified* list), Eero §10 |
+| **R-39** | Copy | Dawn's Wave D keys are the base: `auth.signUp.intro` (the honest "you don't need an account" text), the link labels, the privacy section and the pause note (for the runbook). **The unlock and Approve copy talks about "your console password"**, never "your password or Google": Dawn's variant A is rewritten for it. Wren fills the slots and Dawn confirms at build time. Wren's own Wave D copy table is accepted for the slots it fills, minus every `recheck.google.*` and `recheck.email.*` key. Auth strings stay in `src/auth/copy.ts` (R-18). The footer labels and the privacy notice stay in the proposable `src/content/copy.ts` | Dawn §1–5, Wren §10 |
+| **R-40** | Path policy additions for two sites (V2-C7) | `WRITE_DENY` gains: `src/content/site-origins.ts`; nested `(^\|/)netlify\.toml$`; nested `(^\|/)_(headers\|redirects)$`; the auth site's config directory (Nell names it, R-38); any second Vite config (its name must match `vite.config.*`); and the ignore-build script, if it lives outside a denied path. `RESTRICTED_HOSTS` gains `<auth-host>` → `["src/content/site-origins.ts"]`; the Supabase host → `["src/content/supabase-config.ts"]` stands. **Isolation guard:** the import closure of both entries is ⊆ `WRITE_DENY` ∪ npm packages. Inside that closure, none of `persistSession: true`, `BroadcastChannel`, `localStorage`, `indexedDB`, `document.cookie`, `cookieStore`, `postMessage`, `window.open` or `caches.` may appear, and `sessionStorage` may appear only in `src/auth/oauth.ts` (Bastian's custody proof 2). `guard:dist` runs per output, each with its own expected set | Bastian §1 (proofs 1–5). The nested config files and the origins file are new paths that D creates |
+
+### 7.2 Earlier rulings after Wave D
+
+| Ruling | Status |
+|---|---|
+| R-1 | **Stands.** R-40 adds a second deny-listed constants file, `src/content/site-origins.ts` |
+| R-2 | **Stands.** Step 4 may narrow (R-35) |
+| **R-3** | **Superseded:** custody by R-23, console sign-in by R-24, option D (now chosen) by R-20. **Still stands:** the isolated entries, the import-closure guard, COOP, `no-referrer`, the opener refusal, 8 h and the 10 min JWT |
+| R-4 | **Stands.** `_lib/auth-unlock.ts` replaces `_lib/auth-stepup.ts` |
+| **R-5** | **Superseded** by R-25, R-26 and R-30 |
+| R-6 | **Partly superseded.** JWT 10 min, 8 h from the oldest `amr`, 30 min idle and sign-out `global`/`local` stand. "On Pro, also set the time-box and inactivity timeout" is dropped (Free). Idle sign-out also calls `lock` |
+| R-7 | **Stands.** The state machine gains `unlock_required` (R-27) |
+| R-8 | **Partly superseded.** The order rules stand (401 before 403, `WWW-Authenticate: Bearer`, role before step 6, fail closed). The code list is replaced by R-27, and step 6 is now the unlock (R-25) |
+| R-9 | **Partly superseded.** The pattern stands (the Site URL is a callback page in deny-listed code; exact URLs; no wildcards; `localhost` only in dev). The host and the list are replaced by R-22 |
+| R-10 | **Stands** as a v1 fix. In v2 the reaper's lockout purge is permanent (R-30) |
+| R-11, R-12 | **Stand.** V2-C3 is unchanged. With sign-ups on, its metadata-escalation tests matter more |
+| R-13 | **Partly superseded.** No CSRF token, Bearer only and the origin checks stand. "One site-wide CSP" becomes **one CSP per site**: the main site keeps the v1 CSP with no Supabase host; the auth site has `connect-src 'self' https://<project-ref>.supabase.co`. COOP, `no-referrer`, `no-store` and `noindex` cover the whole auth site |
+| **R-14** | **Partly superseded** by R-31 (sign-ups on, public links). `token_hash` + `verifyOtp`, the same answer for every account, minimum length 12 and no CAPTCHA stand |
+| R-15 | **Partly superseded.** Q14 stands (the console functions now run on the auth site). Q16 is amended by R-37. Q18's one commit, no dual mode and 14-day soak stand. **The env retirement is replaced** by R-28 and R-29 |
+| R-16, R-17, R-18 | **Stand.** R-17's owner question (Bash for Mira) is still open |
+
+### 7.3 The conflicts between reports, settled
+
+| Conflict | Settled |
+|---|---|
+| Do the public sign-in pages move to the second site under D? | **Yes** (R-20): the owner said "console and sign-in pages", and the Site URL host must serve only deny-listed code |
+| Bastian's stock supabase-js PKCE on the console origin vs Jana's and Eero's own PKCE leg | **Our own leg** (R-23), because the owner chose memory-only. Stock PKCE is the fallback |
+| Callback path: `/console/callback` vs `/console/auth/callback` | **`/console/callback`** (R-22) |
+| Are both sites' clients memory-only? | **Both auth-site entries are memory-only; the main site has no client** (R-23) |
+| Unlock route and codes | **`POST /api/console/unlock`, `POST /api/console/lock`; 403 `unlock_required`, 403 `password_failed`** (R-25, R-27) |
+| Does `SESSION_SECRET` stay? | **Yes**, on the auth site, for the lockout key and `pwv` only (R-28) |
+| Blobs keys | `auth/unlock/*` new, `auth/lockout/*` kept, `auth/stepup/*` gone (R-30) |
+| Site URL with two origins | **On the auth host only**; four exact URLs; the main host appears nowhere in Supabase (R-22) |
+| Step-up method: email OTP (Jana), password or Google (Wren, Dawn), neutral (Eero), console password (Bastian) | **The console password** (owner §6.1, R-26) |
+| Console sign-in: email + password + Google (Eero, Wren) vs Google only (Bastian) | **Google only** (owner §6.1, R-24) |
+| "Studio sign-in" on `/login` (Dawn drops it, Wren moves it) | **Only on `/console`** (R-24) |
+| Footer links on every page (Wren) vs not in the wizard or Deposit received (Dawn) | **Home, planner and About only** (R-31) |
+| X1 (memory-only), X2 (second Supabase project), X3 (owner habit) | **X1 plus D.** X2 would use the second free project slot, which the dev project needs. X3 breaks Invariant A |
+
+### 7.4 Netlify Free with two sites: what Nell verifies (R-38)
+
+Each item is answered from an official `docs.netlify.com` page (URL and read date), or marked *Unverified* with a build-time check:
+
+1. **Cost and credits.** Does the Free plan allow a second site at no cost? Are credits pooled per team? What does one production deploy cost? Every push to `main` builds both sites unless an ignore rule skips one.
+2. **One repo, two sites.** Both sites linked to the same repo and branch `main`. How the second site gets its own config: a base or package directory with its own `netlify.toml`, or a config path. Its build command (`npm run build:auth`) and its publish directory (`dist-auth/`). Name the exact file paths, so R-40 and V2-C11 can pin them.
+3. **Functions per site.** How the main site deploys only `forecast` and the auth site only the console functions, `agent-job-background` and `console-reaper` (for example, separate functions directories). Do `included_files` (`.claude/**`), background functions, scheduled functions and `config.rateLimit` work on the second site on Free?
+4. **Env per site.** Site-scoped vs team-shared variables. Functions scope and the secret flag on the second site. Does `URL` on the auth site equal its primary custom domain? (Guard step 1 compares `Origin` with it.) Is no console variable visible to either site's **build**?
+5. **Blobs per site.** Is the auth site's `console` store separate from the main site's? Is strong consistency available? How does the owner purge `auth/*` from the main site's store after the soak (CLI or other)?
+6. **Ignore rules.** The ignore-command semantics (which exit code skips the build), the commit-ref variables, the first-build behaviour, and what happens when the command fails. Rules must **fail toward building**. The auth site's inputs include `.claude/**`, because the console functions bundle the agent files.
+7. **Redirects and headers per site.** A 301 from main to auth keeps the query string. A rewrite keeps the query string (`/console/callback?code=`). The auth site's catch-all rewrite to `auth.html` causes no 3xx. Each site gets its own CSP.
+8. **Custom domain and HTTPS** for the second site on Free (DNS steps, HSTS).
+9. **Forms.** Form detection only on the main site; switch it off on the auth site.
+10. **Rollback.** An Instant rollback of one site leaves the other untouched. How the owner stops the auth site from publishing during a rollback.
+11. **No deploy previews or branch deploys** on either site (D-004).
+12. **What the auth site's build runs:** only deny-listed scripts (the guards and `vite build` for the two entries; no `npm test` and no proposal-editable script).
+
+### 7.5 Owner questions still open
+
+1. **Domain names:** the production domain (`<main-host>`) and the auth site's address (`<auth-host>`). Clients see it on the sign-in pages, so a neutral name like `account.<domain>` may read better than `console.<domain>`. A `*.netlify.app` address is free and is its own site, but looks less like your brand.
+2. **Email sender (custom SMTP, needed before sign-ups open):** which provider, which sender address (for example `no-reply@auth.<domain>`), DNS records (SPF, DKIM, DMARC), and budget.
+3. **Privacy and accounts:** the privacy contact email, the days to delete an account, how long to keep unused accounts (12 months recommended), and what happens to accounts that never confirm their email.
+4. **The console password:** a new one, at least 16 random characters from a password manager, used nowhere else (it unlocks the console and approves every change).
+5. **Sign-in link labels:** "Sign in" and "Create account" (recommended), or the literal "Log in" and "Sign up"?
+6. **Deleting an account:** should it also offer to delete that client's session requests in Netlify Forms, or only on request?
+7. **The Supabase region** (US East, near Netlify's Ohio functions, is recommended; the exact list is unverified).
+8. **No CAPTCHA at launch;** turned on only after abuse and a security ruling. Agree?
+9. **The Free-plan pause** now also blocks client sign-in, not only the console (booking still works). Act on Supabase's warning email; no keep-alive pinger. Agree?
+10. **History of the v1 console:** old jobs, proposals and audit records stay on the main site and aren't moved to the new site. Agree?
+11. **New keys for the new site:** a new GitHub token and a new Anthropic key for the auth site (recommended), so the old ones can be revoked after the soak?
+12. **The record form:** D-009 amendment A1 inside D-009 (my ruling, R-19), rather than a new D-010?
+13. **Still unanswered from earlier:** the v1 L-8 lockout purge fix; pulling the V2-C7 deny entries into the live path policy now (Bastian F-2); Bash for Mira (R-17).
+14. **To do, not to decide:** turn on Google 2-Step Verification (a passkey if possible) and 2FA on your email, Supabase and SMTP accounts. If you lose your Google account after the soak, the console stays closed until you recover it. Code changes through GitHub's website still work.
+
+### 7.6 Facts still unverified (each has a check before the cutover)
+
+| Fact | Who checks, when |
+|---|---|
+| Netlify: every §7.4 item | Nell, before Wave 1 (R-38) |
+| A 3xx inherits the request's fragment (RFC 9110 §10.2.2) | Bastian (page), Wave D2; Tess E2E proves R-21 regardless |
+| The Google PKCE exchange gives `amr` method `oauth` on the hosted project | Owner + Tess, dev project (build plan §6 item 9) |
+| `POST /auth/v1/token?grant_type=pkce` `{ auth_code, code_verifier }` works on the hosted project (seen only in source) | Jana Wave 1 (pinned version), dev-project check |
+| Supabase forwards `prompt=none`, so a silent mint completes; the implicit flow can't be switched off | Dev-project check (N-8) |
+| `{{ .RedirectTo }}` when a redirect falls back to the Site URL | Jana, dev project |
+| MFA enrolment and verification can be switched off; Secure email change, manual linking and security notification emails exist on Free | Jana, setup checklist |
+| Linking her Google sign-in to a dashboard-created user while sign-ups are off (R-32) | Owner, dev project |
+| Whether `GET /auth/v1/user` counts toward the per-IP limit from Netlify (W-8) | Tess, dev project (R-35) |
+| Whether Auth-only traffic counts as activity for pausing; Auth log retention on Free; whether unconfirmed users are ever cleaned up | Jana |
+| Which regions are offered; the custom-domain add-on's price on Free | Jana |
+| Google: `max_age`; authorized domains on the consent screen for two hosts | Jana (Google skill) |
+| iPhone: where the main app's cross-origin Sign in link opens; whether a Google return and Mail links land there | Kit, a real iPhone |
+| Whether `sessionStorage` is copied into a tab opened with `noopener` | Tess E2E |
+| Whether a password manager scopes the console password to the exact host, or to the whole domain | Owner + Bastian, at setup |
+| That hosted Supabase runs the Auth server source Jana and Bastian read | Covered by the dev-project checks above |
+
+### 7.7 Wave D2: apply round (parallel, one message) and D3: verify
+
+No file appears in two rows. Conrad's three files (this plan, the build plan, `docs/README.md`) were done in this round. **Dawn** owns no doc file: her copy reaches Wren's criteria now and `src/auth/copy.ts` at build time. **Jana** owns no doc file this round: her setup checklist is a build Wave 1 file, and her notes and skills are Mira's to edit.
+
+| Agent | Owns in D2 |
+|---|---|
+| **Eero** | `docs/decisions.md` (D-009 row status + amendment A1 only), `docs/adr/009-supabase-auth.md`, `docs/adr/008-build-as-gate.md` (the "Related: ADR-009 / D-009" line only), `.claude/skills/system-architecture/SKILL.md`, `knowledge/software-architect/docs/supabase-auth-architecture-facts.md` |
+| **Bastian** | `docs/threat-model-auth-v2.md`, `docs/04-agent-console-and-security.md` (§5.3a only), `.claude/skills/{web-app-security,llm-agent-security,privacy-pii}/SKILL.md`, `knowledge/security-expert/docs/supabase-auth-security.md` |
+| **Nell** | `docs/03-architecture-netlify.md`, `.claude/skills/netlify-config-deploy/SKILL.md`, `knowledge/netlify-engineer/docs/supabase-auth-netlify-side.md`, `knowledge/netlify-engineer/docs/two-sites-one-repo.md` (new) |
+| **Mira** | `CLAUDE.md` (D-009 bullet only), `.claude/agents/supabase-auth-engineer.md`, `.claude/skills/{supabase-auth,supabase-rls-profiles,google-oauth-signin}/SKILL.md`, `knowledge/supabase-auth-engineer/**`, `knowledge/orchestrator/docs/team-routing-and-decisions.md`, `docs/expert-roster.md` |
+| **Wren** | `docs/plans/v2-auth-acceptance-criteria.md` |
+
+**D3 verify (parallel, after D2):**
+- **Tess:** runs `node knowledge/run-examples.mjs`, `python3 knowledge/meta-agent/examples/03-validate-team.py`, the repo `npm ci && npm run build && npm test` (v1 counts unchanged), and `git diff --name-only` (only `docs/`, `.claude/`, `knowledge/`, `CLAUDE.md`). She greps the diff for `sb_secret_`, `service_role`, `eyJ` and real-looking hosts or refs, and greps every changed file for stale `TOTP`, `aal2`, `mfa_required`, `step_up_required` and `auth/stepup` outside history or "superseded" context. Verdict: GO / NO-GO.
+- **Bastian:** reviews every changed file against §7 and V2-C1…C11: consistency, "Planned" labels, sources, no secrets. Verdict: APPROVE / APPROVE WITH NOTES / BLOCK.
+- **Mira (read-only):** a team-file review.
+
+Failures go back to the file owner; then D3 runs again for the failed checks.
+
+### 7.8 Wave D2 prompts (copy-ready; send all five in one message)
+
+The Wave D reports live in the session scratchpad: `/tmp/claude-0/-home-user-DB-AI-agent-team/faf1a91d-39ca-5dc5-8f55-aca97ab7ddef/scratchpad/wave-d/D-{jana,bastian,eero,wren,dawn}.md`. If that folder is gone, §7 holds everything the prompts need.
+
+#### Shared preamble (D2)
+
+```
+You are working on PhotobookingTeam in /home/user/DB-AI-agent-team. This is the Wave D2 APPLY ROUND for the planned Supabase Auth redesign. DOCS AND TEAM FILES ONLY: nothing is built, and nothing gets built now.
+1. Read your own knowledge/<your-agent-name>/ folder first and prefer it over memory. Then read CLAUDE.md, docs/decisions.md, docs/plans/supabase-auth-plan.md §6, §6.1 and §7 (the Wave D rulings R-19…R-40; §7.2 says which earlier rulings they supersede; §7.6 lists the unverified facts), and docs/plans/v2-auth-build-plan.md §3 (contracts V2-C1…C11; a contract wins over prose).
+2. The owner's answers decide every disputed point:
+   - Supabase Free plan; client sign-ups ON; no TOTP or other MFA.
+   - The console signs in with Google ONLY.
+   - Option D: the console AND the sign-in pages move to their own address, a second Netlify site from the same repo (the "auth site", <auth-host>). The existing site is the "main site", <main-host>.
+   - The console password (the v1 CONSOLE_PASSWORD_HASH) unlocks the console once per session after Google sign-in, and is typed again on every Approve.
+   - Memory-only sessions on both auth-site entries.
+   Until Eero's "D-009 amendment A1" is committed, docs/decisions.md still shows the old D-009. Write your files to match plan §7 and cite "D-009 amendment A1 (Wave D)".
+3. Edit ONLY the files listed for you below. No file is listed for two agents. Anything else that needs changing goes under "Needs from others".
+4. NO APP CODE: nothing under src/, netlify/, tests/, public/, supabase/, scripts/, sites/, and not index.html, console.html, auth.html, any netlify.toml, package.json, lockfiles, vite/vitest/playwright/tsconfig configs or .env*.
+5. No git, no deploys, no accounts, no SQL against any real database, no Supabase MCP tools, no `npx skills add`.
+6. No secrets, real keys, real project refs, real domains, real emails or client data. Placeholders only: https://<project-ref>.supabase.co, sb_publishable_EXAMPLE, https://<main-host>, https://<auth-host>, owner@example.com, "Test Client". Never write a string shaped like a Supabase secret key or a service_role JWT.
+7. Facts about Supabase, Google, Netlify or browsers come from an official page cited with its URL and read date, or from the Wave D source reads cited in plan §7 (auth-js 2.120.0 and the Supabase Auth server source, as read by Jana and Bastian). If a page can't be reached, write "*Unverified: <url> not reachable from this session*". Proxy help: /root/.ccr/README.md. Items in plan §7.6 stay unverified unless you verify them yourself.
+8. Label every v2 rule "Planned (D-009, not built)". Keep the v1 descriptions: the v1 console password gate is the only gate in production until the v2 cutover.
+9. In your files, rewrite or mark as superseded every stale statement:
+   - TOTP, aal2, mfa_required, step_up_required, auth/stepup;
+   - "no Google on the console"; console sign-in with "email, password and TOTP";
+   - sign-ups off at launch; a single site; "one site-wide CSP";
+   - the Site URL on the production domain; three redirect URLs;
+   - CONSOLE_PASSWORD_HASH and SESSION_SECRET retiring after the soak;
+   - persistSession: true or sessionStorage sessions on auth.html.
+10. If you have a shell, run `node knowledge/run-examples.mjs` before and after, and report both counts. If you have no shell, say so; Tess runs it in Wave D3.
+11. End with a Handoff Report in the CLAUDE.md format.
+```
+
+#### D2 · Eero (software-architect)
+
+```
+<preamble>
+Your files (only these):
+- docs/decisions.md: only the D-009 row's Status cell, the "superseded by A1" markers on D-009's bullets, and a new "D-009 amendment A1" block at the end of D-009's section. Don't touch any other entry. This file is deny-listed for console proposals, so this is a human-reviewed commit: name it in Changed files.
+- docs/adr/009-supabase-auth.md
+- docs/adr/008-build-as-gate.md: only the existing "Related: ADR-009 / D-009" line. ADR-008's status stays unchanged.
+- .claude/skills/system-architecture/SKILL.md
+- knowledge/software-architect/docs/supabase-auth-architecture-facts.md
+
+1. D-009 amendment A1 (plan R-19). Don't create a D-010. Keep the superseded bullets visible and prefix each with "*Superseded by A1:*". Those bullets are: Console sign-in, the aal2/TOTP sentences of Gate, Sign-ups, What replaces v1, First super_admin, Plans, and Open for the owner. The row's Status cell gains "; amended by A1 (Wave D, 2026-12-01)". A1 states:
+   - Status: accepted by the owner on 2026-12-01 (plan §6, §6.1); it closes D-009's open points.
+   - Supabase Free.
+   - Two Netlify sites (R-20, R-21).
+   - The Site URL on the auth host (R-22).
+   - Memory-only sessions with our own PKCE leg (R-23).
+   - A Google-only console and no MFA anywhere (R-24).
+   - The gate: steps 1–5, then the unlock bound to session_id; Approve with the console password; codes unlock_required and password_failed (R-25–R-27).
+   - CONSOLE_PASSWORD_HASH and SESSION_SECRET stay, on the auth site (R-28).
+   - The cutover and soak with two sites (R-29).
+   - Sign-ups on, with custom SMTP and launch gates (R-31).
+   - The first super_admin order (R-32).
+   - Plans: Supabase Free pausing locks the console and client sign-in, not booking; Netlify Free with two sites, subject to R-38.
+   - Unchanged: Data, Amends D-001, Amends D-002, Keys, the 10 min / 8 h / 30 min limits, D-008 reserved.
+   Paste the final A1 text into your Handoff Report so the owner can read it there.
+2. ADR-009. Status: "Accepted (owner 2026-12-01; planned, not built), amended by Wave D (plan §7)". Then:
+   - §2: rewrite it for the two sites, Invariant A in its two-site form (R-21, including no cross-origin redirect from the auth site and the origin check), memory-only on both entries, our own PKCE leg with stock PKCE as the fallback, /console/callback, and the W-1 finding with why D alone isn't enough (the unlock is the third layer).
+   - §3: add R-35's conditional narrowing of step 4.
+   - §4: contract 2.0.0 per V2-C1 and V2-C2 (the unlock and lock routes, the codes, Approve { password }), and the Blobs per V2-C8.
+   - §5: modules: auth-unlock.ts replaces auth-stepup.ts; add src/auth/oauth.ts, src/content/site-origins.ts, view-callback.ts and view-unlock.ts; remove view-mfa.ts.
+   - §6: limits: scrypt per unlock and per Approve stays inside 60 s; two builds per push.
+   - §7: cutover per R-29.
+   - §8: owner steps per R-32 and R-33.
+   - Consequences.
+   - Alternatives with reasons: X2, X3, D alone, S0–S3, email OTP, stock PKCE (fallback), P2, passkeys, and Google re-auth.
+3. system-architecture skill:
+   - the D-009 line (with A1) and the v2 map (two sites);
+   - Invariant A in its two-site form; the guard order with step 6 = unlock; Approve; sessions;
+   - config (site-origins.ts); the Supabase URL config; the module table;
+   - the retired list (CONSOLE_PASSWORD_HASH and SESSION_SECRET no longer retire);
+   - the review-checklist lines.
+4. Facts note:
+   - Mark the "What these facts force" bullets that changed.
+   - Add the Wave D facts, each sourced: every sign-in creates a new session; the implicit flow is used when there is no code_challenge; /authorize passes non-reserved parameters through; Google's prompt values; the CAPTCHA scope; the two-free-projects limit.
+5. ADR-008's Related line:
+   - the console row's "TOTP codes" becomes the console-password unlock;
+   - the console and the auth pages live on a second site with only deny-listed code;
+   - guard:dist runs per output;
+   - residual H-1 shrinks because the main site holds no console secret.
+```
+
+#### D2 · Bastian (security-expert)
+
+```
+<preamble>
+Your files (only these):
+- docs/threat-model-auth-v2.md
+- docs/04-agent-console-and-security.md: §5.3a only; §5.3 stays the v1 truth
+- .claude/skills/web-app-security/SKILL.md, .claude/skills/llm-agent-security/SKILL.md, .claude/skills/privacy-pii/SKILL.md
+- knowledge/security-expert/docs/supabase-auth-security.md
+Your Wave D report (W-R1…W-R8, W-1…W-9) is the base; plan §7 records what was ruled.
+
+1. Threat model:
+   - The header's list of applied rulings.
+   - §2: trust boundaries for two origins (main and auth) and one Supabase project.
+   - §3: the Wave D verified facts.
+   - T-1: rewrite it as the three layers from plan §7 (placement, custody, unlock) with W-1, N-8 and N-10.
+   - T-5: our own PKCE leg; login CSRF into her own console is harmless (Eero).
+   - T-6: Confirm phone; W-7.
+   - T-7: console-password brute force; the lockout; unlock 5/60 s.
+   - T-8: a fake console-password prompt on the main site; D plus a password manager scoped to the host (unverified whether managers scope to the exact host or the whole domain).
+   - T-9: client accounts are real now.
+   - T-11: Free, no time-box; the 8 h limit and the 8 h unlock.
+   - T-12: a pause also blocks client sign-in; the R-35 shared-IP check (W-8).
+   - T-13: deletion by mailto; 12-month retention recommended.
+   - T-14: Auth logs (retention unverified).
+   - Findings W-1…W-9, N-8, N-9, N-10.
+   - §5: point Q1, Q5, Q11 and Q13 to R-23, R-26 and R-31.
+   - §6: the deny additions per V2-C7 / R-40; the retired names (CONSOLE_PASSWORD_HASH stays); the host pins (plus <auth-host> → site-origins.ts); env per site (R-28).
+   - §7, the S-1…S-8 statuses: S-2 password stays as the unlock and Approve factor; S-5 lockout stays; S-3 sessions and CSRF go.
+   - §8: residual risks (your list of 10, plus N-10).
+   - Try to confirm RFC 9110 §10.2.2 (fragment inheritance on 3xx) from an official page. If you can't reach it, keep it marked unverified. R-21's "no cross-origin redirect" stands either way.
+2. docs/04 §5.3a: rewrite it to match.
+3. web-app-security: the planned v2 block (two sites, CSP per site, unlock, codes, no CSRF token, Bearer only).
+4. llm-agent-security: the planned v2 deny additions from V2-C7, and the review checks:
+   - links to the auth site only through site-origins.ts, as plain anchors;
+   - no Supabase host or auth-host literal in proposable files;
+   - no password prompt anywhere except /console on the auth site;
+   - no MFA calls anywhere.
+   This replaces "no link to /login or /signup while sign-ups are off".
+5. privacy-pii: client accounts are on; the processors (Supabase, the SMTP provider); deletion by a mailto request (never Netlify Forms); retention; Auth logs with IPs.
+6. Your note: bring it in line with the above.
+Needs from others: list anything that touches files outside your list.
+```
+
+#### D2 · Nell (netlify-engineer)
+
+```
+<preamble>
+Your files (only these):
+- docs/03-architecture-netlify.md
+- .claude/skills/netlify-config-deploy/SKILL.md
+- knowledge/netlify-engineer/docs/supabase-auth-netlify-side.md
+- knowledge/netlify-engineer/docs/two-sites-one-repo.md (NEW)
+Do not edit netlify.toml or .env.example.
+
+1. Research first (plan R-38, checklist §7.4). Answer all 12 items from official docs.netlify.com pages, with the URL and read date for each, in the new note two-sites-one-repo.md. Mark each item "verified" or "*Unverified: …*".
+   Then propose the mechanism, with exact file paths:
+   - where the auth site's config file lives and how the site points at it;
+   - its build command (npm run build:auth) and publish directory (dist-auth/);
+   - how functions are split, so the main site deploys only forecast and the auth site only the console functions, agent-job-background and console-reaper;
+   - the ignore command for each site (it must fail toward building, and .claude/** counts as an auth-site input);
+   - how the owner stops the auth site from publishing during a rollback;
+   - how the main site's v1 Blobs auth/* keys get purged after the soak.
+   If Free can't host a second site, or the functions can't be split, say so at the top of your report. That stops the build (D-005).
+2. docs/03:
+   - §2: the diagram with two sites.
+   - §5: the env table split per site (V2-C4 / R-28), with CONSOLE_PASSWORD_HASH and SESSION_SECRET permanent on the auth site, and the retirement table fixed.
+   - §6: the planned config for both sites (V2-C6 and V2-C11: CSP per site, headers, the main → auth 301s, the auth site's catch-all with no cross-origin redirect, no SW on the auth site, Forms detection off there).
+   - The Free-plan impact: two builds per push, the ignore rules, credits.
+3. netlify-config-deploy skill: a "Planned (D-009, not built): two sites" section, kept short.
+4. supabase-auth-netlify-side.md: fix the stale parts (Site URL, redirect URLs, env, CSP).
+Report: your answer to every §7.4 item, and the proposed paths, so the orchestrator can re-pin V2-C7, V2-C9 and V2-C11.
+```
+
+#### D2 · Mira (meta-agent)
+
+```
+<preamble>
+Your files (only these):
+- CLAUDE.md: the D-009 bullet only. It is deny-listed, so this is a human-reviewed commit: name it.
+- .claude/agents/supabase-auth-engineer.md
+- .claude/skills/supabase-auth/SKILL.md, .claude/skills/supabase-rls-profiles/SKILL.md, .claude/skills/google-oauth-signin/SKILL.md
+- knowledge/supabase-auth-engineer/** (the docs, and examples/03-redirects-and-pkce.mjs only if needed)
+- knowledge/orchestrator/docs/team-routing-and-decisions.md: the D-009 row
+- docs/expert-roster.md: the S28 line and definition
+
+1. Replace CLAUDE.md's D-009 bullet with exactly this text:
+- D-009 **Planned, not built** (amended by A1, Wave D). Accounts and roles with **Supabase Auth** (Free plan). Clients sign up and sign in with email and password or Continue with Google; sign-ups are on. `profiles.role` (`user` default, `super_admin`) under RLS decides who may use the Agent Console: **only `super_admin`**, checked by every `/api/console/*` function on every request. The console and the sign-in pages live on **their own address, a second Netlify site from this repo** that serves only deny-listed code and holds the console secrets. The owner signs in to the console with **Google only**, unlocks it with the **console password** (`CONSOLE_PASSWORD_HASH`, kept), and types it again on every Approve. No TOTP or other MFA; sessions live in memory only. The app holds **only the Supabase project URL and the publishable key**, in `src/content/supabase-config.ts` (deny-listed; no `SUPABASE_*` env vars); never a secret key or a `service_role` key. **Bookings stay in Netlify Forms** (D-002); Supabase holds account data only. **D-008 is reserved** for the owner's sign-off on ADR-008. Until the v2 cutover commit (after QA GO and security APPROVE), the v1 console password gate is the only gate in production. Plans: `docs/plans/supabase-auth-plan.md` §5 and §7, and `docs/plans/v2-auth-build-plan.md`. `CLAUDE.md` is deny-listed for console proposals, so this line changes only through a human-reviewed commit.
+2. Jana's agent file (Responsibilities and Rules):
+   - no MFA calls anywhere;
+   - a Google-only console; memory-only clients on both auth-site entries; our own PKCE leg (src/auth/oauth.ts);
+   - the auth site serves only deny-listed code;
+   - the unlock and Approve password belong to agent-console-engineer, not to her;
+   - keep every existing rule.
+3. The three skills, in line with plan §7 and V2-C3/C4/C5/C9/C10:
+   - supabase-auth: two sites, memory-only, the PKCE leg, the Site URL and the four URLs, email templates with {{ .RedirectTo }}, no MFA, sign-ups on with SMTP, rate limits, Free limits.
+   - supabase-rls-profiles: R-32's first-super_admin order; the SQL is unchanged; with sign-ups on, the metadata test matters more.
+   - google-oauth-signin: Google on both entries through our own leg; Google only on the console; the prompt facts (none, consent and select_account only; no Google auth_time in the Supabase JWT); the consent screen with two hosts (unverified); the installed iPhone app (R-37).
+4. Jana's notes 02, 03, 05 and 06, plus any other that is stale. Add the facts she verified in Wave D, each with its source (from her report §0–§4):
+   - every sign-in creates a new session;
+   - reauthenticate can't serve as a step-up;
+   - sign-ups off blocks a first Google sign-in;
+   - the implicit flow is used without a code_challenge, and /authorize passes non-reserved parameters through;
+   - no option turns off the BroadcastChannel when persistSession is true;
+   - exchangeCodeForSession can't take our own verifier;
+   - the rate-limit table, the OTP limits and the CAPTCHA scope;
+   - Free: log retention 1 day, two projects.
+5. Example 03, only if it contradicts the rulings (it does today):
+   - REDIRECT_PATHS becomes the four R-22 URLs on https://<auth-host>;
+   - the gate table gains "super_admin without an unlock → 403 unlock_required" and "super_admin with an unlock → 200".
+   It must keep passing. You have no shell, so say so; Tess runs it in D3.
+6. The routing note's D-009 row and the roster's S28 text: TOTP becomes the console-password unlock; mention the two sites.
+```
+
+#### D2 · Wren (ux-designer-apple-hig)
+
+```
+<preamble>
+Your file (only this): docs/plans/v2-auth-acceptance-criteria.md
+Base: your Wave D report and Dawn's Wave D report in the scratchpad (D-wren.md, D-dawn.md), as ruled in plan §7. Where they differ from §7, §7 wins:
+1. Two sites (R-20, R-21, R-37):
+   - The public links are absolute anchors to the auth site, in a footer nav on home, the planner and About only. They are NOT on the wizard or Deposit received (R-31 narrows your PL-1, for Dawn's reason).
+   - The auth pages are outside the PWA's scope. Rewrite AP: the main app's Sign in link leaves the app, and where it opens on the iPhone is unverified (Kit's device check). Your navigator.standalone rules apply on the main site only.
+2. Console sign-in (R-24): Continue with Google ONLY. No email or password fields, no "Forgot your password?", no MFA views. "Studio sign-in" is the /console h1 only; /login has no studio line.
+3. New section AU, the unlock screen. GET /agents → 403 unlock_required shows:
+   - one field, "Console password", autocomplete="current-password" (your call on a hidden username field for password managers);
+   - primary "Unlock", secondary "Sign out";
+   - one generic message for a wrong password and for a lockout (403 password_failed), with the input kept (SC 3.3.7);
+   - nothing shown before a 200.
+   A client account never sees this screen, because the role check runs first.
+4. Approve (R-26): keep your AM-R frame (R-1…R-6) with ONE method, the console password field, always asked and always empty when it opens. Delete A2 (Google), B (emailed code) and every TOTP row. Errors:
+   - 403 password_failed → an inline message, focus on the field;
+   - 403 unlock_required → the unlock screen;
+   - 403 role_required → AN;
+   - 401 session_expired → the 8 h screen;
+   - 503 → stay on the sheet.
+5. AE table:
+   - add unlock_required and password_failed;
+   - delete mfa_required and step_up_required;
+   - add the 204 from unlock and from lock;
+   - idle sign-out calls lock first.
+6. Keep your Wave D changes that §7 accepts:
+   - AS live, with AS-9 as the closed state;
+   - AC-10 confirm on tap (the recovery link too);
+   - AL-3b as a conditional;
+   - AN as the common case, with a plain client account;
+   - AX with the mailto deletion request;
+   - the gates before sign-ups open;
+   - the WCAG and screen-reader deltas, minus anything about A2, B or TOTP.
+7. Copy slots (§7 of your file):
+   - Paste Dawn's Wave D keys: the signUp intro, the nav labels, the privacy-section pointer, auth.unavailable.booking.
+   - Paste your own W table, minus the recheck.google.* and recheck.email.* keys.
+   - Write the unlock and Approve slots for "your console password". Rewrite Dawn's variant A without "or sign in with Google", and mark each "Dawn confirms at build".
+   - Remove the unused auth.mfa.* and studio reset keys.
+8. Update the "Rulings applied" table to list R-19…R-40 where they apply. Keep the "contract wins" sentence.
+```
