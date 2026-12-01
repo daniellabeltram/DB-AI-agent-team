@@ -53,3 +53,16 @@ Plus security headers (CSP `connect-src 'self'` and `style-src 'self'`, `X-Frame
 ## Diagnose a failed deploy
 
 Read the deploy log → reproduce with `npm ci && npm run build` → check the Node version and that the functions bundle includes `.claude/agents` → check env var scopes → fix in a normal commit.
+
+## Planned v2: Supabase Auth on Netlify (D-009, not built)
+
+The v1 rules above stay in force until the cutover commit (Q18). Full detail: `docs/03-architecture-netlify.md` §2, §5 and §6, and `knowledge/netlify-engineer/docs/supabase-auth-netlify-side.md`.
+
+- **New Functions env vars (names only, scope Functions, not secret):** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`. Eero may replace them with an import from the deny-listed `src/content/supabase-config.ts` (Q17). Don't tick the secret flag on them.
+- **Never in Netlify:** `sb_secret_…` or the legacy `service_role` key, in any scope.
+- **Retire at cutover:** `CONSOLE_PASSWORD_HASH`. `SESSION_SECRET` only when its three derived keys (cookie, CSRF, IP lockout) are all gone. Delete variables only in or after the cutover deploy.
+- **CSP:** add only `https://<project-ref>.supabase.co` to `connect-src`. No Google host: sign-in is a top-level navigation.
+- **Rewrites (no `force`):** `/login`, `/signup`, `/account*`, `/auth/*` → `/index.html`, status 200.
+- **Headers for `/auth/*`:** `no-store`, `noindex`, `Referrer-Policy: no-referrer` (Bastian to confirm).
+- **Supabase dashboard (owner, not Netlify):** Site URL = production; redirect URLs = exact `/auth/callback`, `/auth/reset-password`, `/auth/confirm`; no preview or branch origins.
+- **Unverified this session:** Supabase and Netlify docs could not be reached. Confirm the Supabase endpoints, JWKS path and secret-scan behaviour against the official docs before the build.
