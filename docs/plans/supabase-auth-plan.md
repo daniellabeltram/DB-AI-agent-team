@@ -809,3 +809,9 @@ Base: your Wave D report and Dawn's Wave D report in the scratchpad (D-wren.md, 
    - Remove the unused auth.mfa.* and studio reset keys.
 8. Update the "Rulings applied" table to list R-19…R-40 where they apply. Keep the "contract wins" sentence.
 ```
+
+### 7.9 Late rulings from the D2 round (orchestrator)
+
+- **R-41 (Bastian N-11, Low):** if `<auth-host>` is a subdomain of the main domain, the two sites are same-site. Backstop: `document.domain` joins the V2-C7 isolation forbidden list, and the auth site sends `Origin-Agent-Cluster: ?1` on every response (V2-C6). A `*.netlify.app` or other unrelated auth host is also acceptable; the owner picks (plan §7.5 question 1).
+- **R-42 (Bastian N-10 follow-up):** `<auth-host>` must be the auth site's **primary** domain. Netlify's automatic redirects (domain alias or `*.netlify.app` → primary, HTTP → HTTPS) must stay on the auth site's own hosts; Nell confirms in R-38, and Tess's `curl -I` test checks every auth-site host answers without a cross-origin redirect.
+- **R-43:** the main site's `npm run build` stays as ADR-008 H-1 (typecheck, `guard:src`, `vite build`, `guard:dist`; no tests in the Netlify build). V2-C11 corrected.
