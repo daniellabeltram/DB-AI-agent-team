@@ -5,7 +5,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { logEvent } from "./errors";
+import { logEvent } from "./errors.ts";
 
 /** Agent `model:` alias → Claude API model ID (orchestrator brief, Wave 1). Anything else is rejected. */
 export const MODEL_IDS: Readonly<Record<string, string>> = {

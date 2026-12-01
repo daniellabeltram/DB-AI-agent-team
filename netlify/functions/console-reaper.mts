@@ -2,9 +2,9 @@
 // purges events and checkpoints of finished jobs older than 30 days, and deletes expired session records.
 // Not reachable over HTTP (scheduled functions have no path).
 import type { Config } from "@netlify/functions";
-import { defaultDeps, type ConsoleDeps } from "./_lib/blobs";
-import { logEvent } from "./_lib/errors";
-import { reap, type ReapResult } from "./_lib/jobs";
+import { defaultDeps, type ConsoleDeps } from "./_lib/blobs.ts";
+import { logEvent } from "./_lib/errors.ts";
+import { reap, type ReapResult } from "./_lib/jobs.ts";
 
 /** Stop well inside the 30 s scheduled-function limit. */
 export const REAPER_BUDGET_MS = 25_000;

@@ -4,9 +4,9 @@
 // Writes (Approve only, never from a job): one tree + one commit + one ref update with force: false.
 // The fine-grained token (Contents read/write on this one repository) comes only from env and is never
 // logged or returned. Upstream bodies are never passed to the browser.
-import type { ConsoleDeps } from "./blobs";
-import { HttpError, logEvent } from "./errors";
-import { checkReadPath, type ProposedFile } from "./paths";
+import type { ConsoleDeps } from "./blobs.ts";
+import { HttpError, logEvent } from "./errors.ts";
+import { checkReadPath, type ProposedFile } from "./paths.ts";
 
 export const GITHUB_API = "https://api.github.com";
 export const GITHUB_API_VERSION = "2026-03-10";

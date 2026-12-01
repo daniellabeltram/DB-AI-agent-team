@@ -5,9 +5,9 @@
 //    methods; on GET/HEAD browsers omit it for same-origin requests, so it's checked only when present.
 // 3. State-changing requests also need X-CSRF-Token == HMAC(k_csrf, sid) (see auth.ts).
 // The order is: same-origin → session (401) → CSRF token (403).
-import { csrfTokenMatches, requireSession, type SessionResult } from "./auth";
-import type { ConsoleDeps } from "./blobs";
-import { jsonError, logEvent } from "./errors";
+import { csrfTokenMatches, requireSession, type SessionResult } from "./auth.ts";
+import type { ConsoleDeps } from "./blobs.ts";
+import { jsonError, logEvent } from "./errors.ts";
 
 export const CSRF_HEADER = "x-csrf-token";
 

@@ -1,11 +1,11 @@
 // GET /api/console/agents → 200 { agents: [{ name, persona, model, personality }], budget: { day, used, limit } }
 // Session + same-origin required. The system prompt, tools and skills never leave the server here.
 import type { Config, Context } from "@netlify/functions";
-import { getAgents, toPublicAgent, type AgentDefinition } from "./_lib/agents";
-import { defaultDeps, type ConsoleDeps } from "./_lib/blobs";
-import { getBudgetStatus } from "./_lib/budget";
-import { guardConsoleRequest } from "./_lib/csrf";
-import { json, methodNotAllowed, toErrorResponse } from "./_lib/errors";
+import { getAgents, toPublicAgent, type AgentDefinition } from "./_lib/agents.ts";
+import { defaultDeps, type ConsoleDeps } from "./_lib/blobs.ts";
+import { getBudgetStatus } from "./_lib/budget.ts";
+import { guardConsoleRequest } from "./_lib/csrf.ts";
+import { json, methodNotAllowed, toErrorResponse } from "./_lib/errors.ts";
 
 export async function handleAgents(
   req: Request,

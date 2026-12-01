@@ -4,13 +4,13 @@
 // It never commits to GitHub: the only write path to main is the owner's Approve.
 import type { Config, Context } from "@netlify/functions";
 import { z } from "zod";
-import { buildAgentSystemText, findAgent } from "./_lib/agents";
-import { defaultDeps, type ConsoleDeps } from "./_lib/blobs";
-import { claudeFromEnv } from "./_lib/claude";
-import { expectedOrigin } from "./_lib/csrf";
-import { logEvent, readJsonBody } from "./_lib/errors";
-import { createGitHub, githubConfig } from "./_lib/github";
-import { failIdleJob, invokeBackground, JOB_SECRET_HEADER, jobSecretMatches, runJob, type JobRuntime, type RunOutcome } from "./_lib/jobs";
+import { buildAgentSystemText, findAgent } from "./_lib/agents.ts";
+import { defaultDeps, type ConsoleDeps } from "./_lib/blobs.ts";
+import { claudeFromEnv } from "./_lib/claude.ts";
+import { expectedOrigin } from "./_lib/csrf.ts";
+import { logEvent, readJsonBody } from "./_lib/errors.ts";
+import { createGitHub, githubConfig } from "./_lib/github.ts";
+import { failIdleJob, invokeBackground, JOB_SECRET_HEADER, jobSecretMatches, runJob, type JobRuntime, type RunOutcome } from "./_lib/jobs.ts";
 
 const Payload = z.strictObject({ jobId: z.string().min(1).max(64) });
 

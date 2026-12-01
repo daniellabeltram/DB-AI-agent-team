@@ -8,8 +8,8 @@
 // Lockout:   auth/lockout/<HMAC(k_ip, ip)>: 10 failures within 15 min lock that IP for 15 min.
 // Keys:      k_cookie, k_csrf and k_ip are derived from SESSION_SECRET with distinct labels (C-6).
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { keys, updateJSON, type ConsoleDeps } from "./blobs";
-import { HttpError, jsonError, logEvent } from "./errors";
+import { keys, updateJSON, type ConsoleDeps } from "./blobs.ts";
+import { HttpError, jsonError, logEvent } from "./errors.ts";
 
 // ---------------------------------------------------------------- password (S-2)
 

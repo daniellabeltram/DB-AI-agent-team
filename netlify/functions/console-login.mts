@@ -6,10 +6,10 @@ import { z } from "zod";
 import {
   clearLoginFailures, createSession, ipHmac, isLockedOut, MAX_PASSWORD_LENGTH, recordLoginFailure,
   SESSION_IDLE_MS, verifyPassword, withCookies,
-} from "./_lib/auth";
-import { defaultDeps, type ConsoleDeps } from "./_lib/blobs";
-import { checkSameOrigin } from "./_lib/csrf";
-import { HttpError, json, jsonError, logEvent, methodNotAllowed, readJsonBody, toErrorResponse } from "./_lib/errors";
+} from "./_lib/auth.ts";
+import { defaultDeps, type ConsoleDeps } from "./_lib/blobs.ts";
+import { checkSameOrigin } from "./_lib/csrf.ts";
+import { HttpError, json, jsonError, logEvent, methodNotAllowed, readJsonBody, toErrorResponse } from "./_lib/errors.ts";
 
 const LoginBody = z.strictObject({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
 

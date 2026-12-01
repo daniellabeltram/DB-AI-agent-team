@@ -296,3 +296,200 @@ describe("literal extraction", () => {
     expect(G.extractConstStringArray("export const B = 1;", "A")).toBeNull();
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Security round 2: H-3 (dist guards, confine plugin) and L-5          */
+/* Synthetic values only. Token-shaped strings are built at run time so this file holds none.   */
+/* ------------------------------------------------------------------ */
+
+const FAKE_KEY = "sk-ant-" + "api03-" + "S".repeat(30);
+const FAKE_PAT = "github_pat_" + "Z".repeat(30);
+/** What /proc/self/environ looks like: KEY=value records separated by NUL. */
+const ENVIRON = ["PATH=/usr/local/bin:/usr/bin", "HOME=/root", "NODE_VERSION=22.12.0", `ANTHROPIC_API_KEY=${FAKE_KEY}`, `GITHUB_TOKEN=${FAKE_PAT}`].join("\0") + "\0";
+const b64 = (s: string) => Buffer.from(s, "latin1").toString("base64");
+const entry = (path: string, text: string) => ({ path, bytes: Buffer.from(text, "latin1") });
+const failing = (entries: ReturnType<typeof entry>[]) => G.distContentRules(entries).filter((r) => r.violations.length > 0).map((r) => r.id);
+const CLEAN_BUILD = [
+  entry("index.html", '<!doctype html><link rel="manifest" href="/manifest.webmanifest"><script type="module" src="/assets/index-abc123.js"></script>'),
+  entry("sw.js", "self.addEventListener('fetch',()=>{});"),
+  entry("manifest.webmanifest", '{"display":"standalone"}'),
+  entry("icons/icon-192.png", "\x89PNG\r\n\x1a\n" + "\0\0\0\rIHDR"),
+  entry("assets/index-abc123.js", 'const a="hello";export{a};'),
+  entry("assets/index-abc123.css", "body{margin:0}"),
+];
+
+describe("H-3: dist file set", () => {
+  it("accepts the expected files", () => {
+    expect(G.unexpectedDistFiles(["index.html", "sw.js", "manifest.webmanifest", "icons/icon-192.png", "icons/apple-touch-icon-180.png", "assets/index-B1NHfrTd.css", "assets/main-EgNib-2E.js", "assets/logo-abc.svg", "assets/pic-abc.webp", "assets/f-abc.woff2"])).toEqual([]);
+  });
+  it.each([
+    "assets/environ-DBMQugTU",
+    "assets/environ-DBMQugTU.txt",
+    "assets/index-abc.js.map",
+    "assets/index-abc.json",
+    "assets/nested/index-abc.js",
+    "environ",
+    ".env",
+    "icons/.env",
+    "icons/x.js",
+    "robots.txt",
+    "_redirects",
+    "console/index.html",
+    "icons/../index.js",
+  ])("rejects %s", (p) => {
+    expect(G.unexpectedDistFiles([p])).toEqual([p]);
+  });
+  it("a clean fake build passes every content rule", () => {
+    expect(failing(CLEAN_BUILD)).toEqual([]);
+  });
+});
+
+describe("H-3: environment-dump shapes", () => {
+  it("flags /proc/self/environ layout (NUL separated)", () => {
+    expect(count(G.scanEnvDump(ENVIRON))).toBeGreaterThan(0);
+    expect(count(G.scanEnvDump("FOO_BAR=1\0BAZ_QUX=2\0"))).toBeGreaterThan(0);
+  });
+  it("flags `env` output with known names and the escaped form inside a JS string", () => {
+    expect(count(G.scanEnvDump("PATH=/usr/bin\nHOME=/root\n"))).toBeGreaterThan(0);
+    expect(count(G.scanEnvDump('export default "HOME=/root\\nLANG=C"'))).toBeGreaterThan(0);
+    expect(count(G.scanEnvDump('export default "AB_C=1\\u0000DE_F=2"'))).toBeGreaterThan(0);
+  });
+  it("flags three UPPER_CASE= lines even with unknown names", () => {
+    expect(count(G.scanEnvDump("ALPHA_ONE=1\nBETA_TWO=2\nGAMMA_THREE=3\n"))).toBeGreaterThan(0);
+  });
+  it("does not echo values (they may be secrets)", () => {
+    expect(JSON.stringify(G.scanEnvDump(ENVIRON))).not.toContain(FAKE_KEY);
+  });
+  it("leaves normal JS, CSS and HTML alone", () => {
+    const ok = 'const PATH_SEP="/";a.HOME=1;var x=y===z;if(a==="PATH"){}\n.a{--x:1}\n<a href="/?a=b&c=d">x</a>\nconst T = 1;';
+    expect(G.scanEnvDump(ok)).toEqual([]);
+  });
+});
+
+describe("H-3: data: URLs are decoded and scanned", () => {
+  it("decodes base64 and percent-encoded payloads", () => {
+    const [a] = G.extractDataUrls(`x="data:text/plain;base64,${b64("hello")}";`);
+    expect(a?.text).toBe("hello");
+    expect(a?.mime).toBe("text/plain");
+    const [c] = G.extractDataUrls('a{background:url("data:image/svg+xml,%3Csvg%20a%3D%271%27%3E%3C%2Fsvg%3E")}');
+    expect(c?.text).toBe("<svg a='1'></svg>");
+    const [u] = G.extractDataUrls("a{background:url(data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=)}");
+    expect(u?.text).toBe("<svg></svg>");
+  });
+  it("Bastian's vector: ?url&inline puts the environment into the JS as a base64 data URL", () => {
+    const js = `const p="data:application/octet-stream;base64,${b64(ENVIRON)}";console.log(p);`;
+    const bad = failing([...CLEAN_BUILD.filter((e) => e.path !== "assets/index-abc123.js"), entry("assets/index-abc123.js", js)]);
+    expect(bad).toEqual(expect.arrayContaining(["dist-secrets", "dist-env", "dist-env-dump", "dist-data-urls"]));
+  });
+  it("a plain-text env dump inside the JS (?raw) is caught", () => {
+    const js = `export default ${JSON.stringify(ENVIRON)};`;
+    expect(failing([...CLEAN_BUILD.filter((e) => e.path !== "assets/index-abc123.js"), entry("assets/index-abc123.js", js)])).toEqual(expect.arrayContaining(["dist-secrets", "dist-env-dump"]));
+  });
+  it("a secret hidden in a CSS data: URL (percent-encoded and base64) is caught", () => {
+    const enc = `a{background:url("data:image/svg+xml,${encodeURIComponent(`<svg><!-- ${FAKE_PAT} --></svg>`)}")}`;
+    const bas = `a{background:url(data:image/svg+xml;base64,${b64(`<svg><!-- ${FAKE_KEY} --></svg>`)})}`;
+    for (const css of [enc, bas]) {
+      expect(failing([...CLEAN_BUILD.filter((e) => e.path !== "assets/index-abc123.css"), entry("assets/index-abc123.css", css)])).toContain("dist-secrets");
+    }
+  });
+  it("a data: URL nested inside a data: URL is decoded too", () => {
+    const inner = `data:text/plain;base64,${b64(ENVIRON)}`;
+    const js = `x="data:text/plain;base64,${b64(`<svg href="${inner}"/>`)}";`;
+    expect(failing([entry("assets/a.js", js)])).toContain("dist-env-dump");
+  });
+  it("base64 with JS escapes and url-safe characters still decodes", () => {
+    const raw = b64(ENVIRON);
+    const js = `x="data:application/octet-stream;base64,${raw.slice(0, 40)}\\n${raw.slice(40)}";`;
+    expect(failing([entry("assets/a.js", js)])).toContain("dist-env-dump");
+  });
+  it("flags unknown-type data URLs but not images", () => {
+    expect(count(G.scanDataUrlTypes('x="data:application/octet-stream;base64,AAAA"'))).toBe(1);
+    expect(count(G.scanDataUrlTypes('x="data:;base64,AAAA"'))).toBe(1);
+    expect(G.scanDataUrlTypes('a{background:url("data:image/svg+xml,%3Csvg%2F%3E")} b="data:image/png;base64,AAAA"')).toEqual([]);
+  });
+  it("a clean inlined SVG data URL passes every rule", () => {
+    const css = 'a{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%3E%3C%2Fsvg%3E")}';
+    expect(failing([...CLEAN_BUILD.filter((e) => e.path !== "assets/index-abc123.css"), entry("assets/index-abc123.css", css)])).toEqual([]);
+  });
+});
+
+describe("H-3: the regression build (what `import \"/proc/self/environ?url\"` leaves in dist/)", () => {
+  it("fails on an extension-less environ-<hash> file whatever it contains", () => {
+    expect(failing([...CLEAN_BUILD, entry("assets/environ-DBMQugTU", ENVIRON)])).toEqual(expect.arrayContaining(["dist-file-set", "dist-secrets", "dist-env", "dist-env-dump"]));
+    expect(failing([...CLEAN_BUILD, entry("assets/environ-DBMQugTU", "nothing interesting")])).toEqual(["dist-file-set"]);
+  });
+  it("scans a file with an innocent extension too", () => {
+    expect(failing([...CLEAN_BUILD, entry("assets/logo-abc.svg", `<svg><!-- ${FAKE_KEY} --></svg>`)])).toContain("dist-secrets");
+    expect(failing([...CLEAN_BUILD, entry("assets/pic-abc.png", ENVIRON)])).toContain("dist-env-dump");
+  });
+});
+
+describe("H-3: vite.config.ts must carry the confineToRepo plugin", () => {
+  const plugin = `
+    function confineToRepo(): Plugin {
+      return {
+        name: "confine-to-repo",
+        enforce: "pre",
+        load(id) { if (!inside(id)) this.error("refused"); return null; },
+        generateBundle(_o, bundle) { for (const o of Object.values(bundle)) if (!inside(o.fileName)) this.error("refused"); },
+      };
+    }`;
+  const good = `import { defineConfig } from "vite";${plugin}\nexport default defineConfig({ plugins: [confineToRepo()], build: {} });`;
+  it("accepts the reviewed plugin, called in plugins", () => {
+    expect(G.scanViteConfigConfinement(good)).toEqual([]);
+    expect(G.scanViteConfigConfinement(good.replace("plugins: [confineToRepo()]", "plugins: [other(), confineToRepo()]"))).toEqual([]);
+  });
+  it("accepts an arrow function and a plugins constant", () => {
+    const arrow = good.replace(/function confineToRepo\(\): Plugin \{/, "const confineToRepo = (): Plugin => {");
+    expect(G.scanViteConfigConfinement(arrow)).toEqual([]);
+    expect(G.scanViteConfigConfinement(good.replace("plugins: [confineToRepo()]", "plugins").replace("export default", "const plugins = [confineToRepo()];\nexport default"))).toEqual([]);
+  });
+  it.each([
+    ["no plugin at all", 'import { defineConfig } from "vite";\nexport default defineConfig({ build: {} });'],
+    ["defined but not in plugins", good.replace("plugins: [confineToRepo()]", "plugins: []")],
+    ["only mentioned, not called", good.replace("plugins: [confineToRepo()]", "plugins: [confineToRepo]")],
+    ["commented out", `${plugin}\nexport default defineConfig({ // plugins: [confineToRepo()],\n build: {} });`],
+    ["a stub that checks nothing", good.replace(/this\.error\("refused"\)/g, "void 0")],
+    ["no generateBundle hook", good.replace(/generateBundle\([\s\S]*?\},\n/, "")],
+    ["not enforce pre", good.replace('enforce: "pre"', 'enforce: "post"')],
+  ])("fails: %s", (_n, src) => {
+    expect(count(G.scanViteConfigConfinement(src))).toBeGreaterThan(0);
+  });
+});
+
+describe("L-5: relative imports in netlify/** name a .ts or .mts file", () => {
+  const bad = (src: string) => G.scanImportExtensions(src, "netlify/functions/x.mts");
+  it("accepts explicit extensions and bare package names", () => {
+    const ok = [
+      'import { a } from "./_lib/a.ts";',
+      'import type { B } from "../../src/lib/b.ts";',
+      'import c from "./c.mts";',
+      'export * from "./d.ts";',
+      'export type { E } from "./e.ts";',
+      'import { Z } from "zod";',
+      'import { getStore } from "@netlify/blobs";',
+      'import fs from "node:fs";',
+      'const m = () => import("./f.ts");',
+      'type T = import("./g.ts").G;',
+    ].join("\n");
+    expect(bad(ok)).toEqual([]);
+  });
+  it.each([
+    ["no extension", 'import { a } from "./_lib/a";'],
+    ["type import without extension", 'import type { A } from "../../src/lib/score";'],
+    ["re-export", 'export * from "./a";'],
+    ["named re-export", 'export { x } from "../a";'],
+    ["dynamic import", 'const m = () => import("./a");'],
+    ["import type node", 'type T = import("./a").A;'],
+    [".js extension", 'import { a } from "./a.js";'],
+    [".tsx extension", 'import { a } from "./a.tsx";'],
+    ["directory import", 'import { a } from "./lib/";'],
+    ["bare .ts", 'import { a } from "./.ts";'],
+    ["non-literal dynamic import", "const m = (n: string) => import(`./${n}.ts`);"],
+  ])("flags %s", (_n, src) => {
+    expect(count(bad(src))).toBe(1);
+  });
+  it("ignores comments and strings that look like imports", () => {
+    expect(bad('// import { a } from "./a";\nconst s = \'import x from "./b"\';')).toEqual([]);
+  });
+});

@@ -38,3 +38,15 @@ export function hasEsmExport(js: string): boolean;
 export function scanCsp(toml: string): Violation[];
 export function extractConstStringArray(text: string, name: string): string[] | null;
 export function extractObjectConst(text: string, name: string): Record<string, unknown> | null;
+
+// H-3, L-5 (security round 2)
+export const DIST_EXPECTED: RegExp[];
+export const ENV_DUMP_NAMES: string[];
+export function unexpectedDistFiles(relPaths: string[]): string[];
+export function scanEnvDump(text: string): Violation[];
+export function extractDataUrls(text: string): { index: number; mime: string; header: string; base64: boolean; bytes: Buffer; text: string }[];
+export function expandDistText(text: string, label?: string, depth?: number): { label: string; text: string }[];
+export function scanDataUrlTypes(text: string): Violation[];
+export function distContentRules(entries: { path: string; bytes: Uint8Array | Buffer }[]): { id: string; description: string; violations: { file: string; line: number; message: string }[]; checked: number }[];
+export function scanViteConfigConfinement(text: string, fileName?: string): Violation[];
+export function scanImportExtensions(text: string, fileName: string): Violation[];

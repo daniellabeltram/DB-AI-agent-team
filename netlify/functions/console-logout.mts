@@ -1,10 +1,10 @@
 // POST /api/console/logout → 204, deletes the server-side session record and clears both cookies.
 // Needs a valid session (401 otherwise), same-origin headers and X-CSRF-Token (403 otherwise).
 import type { Config, Context } from "@netlify/functions";
-import { clearedSessionCookies, destroySession, withCookies } from "./_lib/auth";
-import { defaultDeps, type ConsoleDeps } from "./_lib/blobs";
-import { guardConsoleRequest } from "./_lib/csrf";
-import { empty, logEvent, methodNotAllowed, toErrorResponse } from "./_lib/errors";
+import { clearedSessionCookies, destroySession, withCookies } from "./_lib/auth.ts";
+import { defaultDeps, type ConsoleDeps } from "./_lib/blobs.ts";
+import { guardConsoleRequest } from "./_lib/csrf.ts";
+import { empty, logEvent, methodNotAllowed, toErrorResponse } from "./_lib/errors.ts";
 
 export async function handleLogout(req: Request, deps: ConsoleDeps): Promise<Response> {
   try {

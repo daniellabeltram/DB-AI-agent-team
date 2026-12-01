@@ -1,9 +1,9 @@
 // Proposal records in Blobs (`proposals/<id>`) and the view the console gets (contract C-4, docs/api.md §4.2).
 // Proposals are written only by agent-job-background (status "pending") and changed only by the approve and
 // reject endpoints. Banners are computed from the paths on the server every time they're shown (S-8).
-import type { ConsoleDeps } from "./blobs";
-import { keys } from "./blobs";
-import { proposalRiskFlags, type FileAction, type ProposedFile } from "./paths";
+import type { ConsoleDeps } from "./blobs.ts";
+import { keys } from "./blobs.ts";
+import { proposalRiskFlags, type FileAction, type ProposedFile } from "./paths.ts";
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "stale" | "failed";
 

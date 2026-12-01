@@ -18,11 +18,11 @@ import type {
   BetaTool,
   BetaUsage,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import type { Effort } from "./agents";
-import type { ConsoleDeps } from "./blobs";
-import type { UsageLike } from "./budget";
-import { HttpError, logEvent, type ErrorCode } from "./errors";
-import { LIMITS } from "./paths";
+import type { Effort } from "./agents.ts";
+import type { ConsoleDeps } from "./blobs.ts";
+import type { UsageLike } from "./budget.ts";
+import { HttpError, logEvent, type ErrorCode } from "./errors.ts";
+import { LIMITS } from "./paths.ts";
 
 // ---------------------------------------------------------------- settings (llm-cost-control skill)
 

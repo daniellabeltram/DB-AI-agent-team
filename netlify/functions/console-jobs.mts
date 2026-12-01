@@ -7,13 +7,13 @@
 // job starts have their own 5/min window in Blobs.
 import type { Config, Context } from "@netlify/functions";
 import { z } from "zod";
-import { findAgent, type AgentDefinition } from "./_lib/agents";
-import { defaultDeps, keys, type ConsoleDeps } from "./_lib/blobs";
-import { checkBudget } from "./_lib/budget";
-import { JOB_SETTINGS } from "./_lib/claude";
-import { expectedOrigin, guardConsoleRequest } from "./_lib/csrf";
-import { HttpError, json, jsonError, logEvent, methodNotAllowed, readJsonBody, toErrorResponse } from "./_lib/errors";
-import { allowJobStart, createJob, invokeBackground, isJobId, jobView, loadJob, requestCancel, type JobRecord } from "./_lib/jobs";
+import { findAgent, type AgentDefinition } from "./_lib/agents.ts";
+import { defaultDeps, keys, type ConsoleDeps } from "./_lib/blobs.ts";
+import { checkBudget } from "./_lib/budget.ts";
+import { JOB_SETTINGS } from "./_lib/claude.ts";
+import { expectedOrigin, guardConsoleRequest } from "./_lib/csrf.ts";
+import { HttpError, json, jsonError, logEvent, methodNotAllowed, readJsonBody, toErrorResponse } from "./_lib/errors.ts";
+import { allowJobStart, createJob, invokeBackground, isJobId, jobView, loadJob, requestCancel, type JobRecord } from "./_lib/jobs.ts";
 
 const CreateBody = z.strictObject({
   agent: z.string().min(1).max(64),

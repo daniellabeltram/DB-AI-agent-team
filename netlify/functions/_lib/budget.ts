@@ -2,8 +2,8 @@
 // Counts input + output + cache_read + cache_creation tokens per call into `budget/<yyyy-mm-dd>`
 // (the owner's day, America/New_York). CLAUDE_DAILY_TOKEN_BUDGET defaults to 0, which refuses every call.
 // Usage is recorded after each Claude call and before any tool runs (long-running-jobs skill).
-import { keys, updateJSON, type ConsoleDeps } from "./blobs";
-import { jsonError } from "./errors";
+import { keys, updateJSON, type ConsoleDeps } from "./blobs.ts";
+import { jsonError } from "./errors.ts";
 
 /** Structural subset of the SDK's `Usage` (fields can be null/absent depending on the call). */
 export interface UsageLike {

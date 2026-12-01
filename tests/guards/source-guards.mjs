@@ -134,6 +134,15 @@ rule("console-loader-denied", "M-1: src/pages/console.ts (the loader that runs o
   checked: 1,
 }));
 
+/* H-3 / L-5 (security review 2026-12-01) ---------------------------------- */
+rule("vite-confine-to-repo", "H-3: vite.config.ts defines the confineToRepo plugin (enforce pre, load and generateBundle hooks that fail the build) and calls it in `plugins`", () => {
+  if (!has("vite.config.ts")) return { violations: [{ file: "vite.config.ts", line: 0, message: "missing" }] };
+  return scan(["vite.config.ts"], (t, f) => L.scanViteConfigConfinement(t, f));
+});
+
+rule("netlify-import-extensions", "L-5: every relative import, re-export and import() in netlify/** names an explicit .ts or .mts file", () =>
+  scan(files("netlify", TS), (t, f) => L.scanImportExtensions(t, f)));
+
 /* 5 import direction ------------------------------------------------------- */
 const DENY_SRC = (p) => p.startsWith("src/console/") || p === "src/sw.ts" || p === "src/content/payment-links.ts";
 const isDenyListed = (p) => DENY_SRC(p) || p.startsWith("netlify/functions/") || p.startsWith("netlify/") || p.startsWith("tests/guards/");

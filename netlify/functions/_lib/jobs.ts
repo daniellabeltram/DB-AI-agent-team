@@ -13,19 +13,19 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaToolResultBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import type { AgentDefinition } from "./agents";
-import { keys, updateJSON, type ConsoleDeps } from "./blobs";
-import { getBudgetStatus, recordUsage } from "./budget";
+import type { AgentDefinition } from "./agents.ts";
+import { keys, updateJSON, type ConsoleDeps } from "./blobs.ts";
+import { getBudgetStatus, recordUsage } from "./budget.ts";
 import {
   AGENT_TOOLS, ClaudeCallError, echoContent, JOB_SETTINGS, systemBlocks, type ClaudeCaller, type ClaudeResult,
-} from "./claude";
-import { unifiedDiff } from "./diff";
-import { HttpError, logEvent } from "./errors";
-import { GitHubError, type GitHubClient } from "./github";
-import { checkProposalFiles, checkReadPath, LIMITS, type ProposedFile } from "./paths";
+} from "./claude.ts";
+import { unifiedDiff } from "./diff.ts";
+import { HttpError, logEvent } from "./errors.ts";
+import { GitHubError, type GitHubClient } from "./github.ts";
+import { checkProposalFiles, checkReadPath, LIMITS, type ProposedFile } from "./paths.ts";
 import {
   DIFF_MAX_CHARS, PROPOSAL_MAX_TOTAL_BYTES, proposalIdForJob, SUMMARY_MAX_CHARS, type ProposalRecord,
-} from "./proposals";
+} from "./proposals.ts";
 
 // ---------------------------------------------------------------- records
 

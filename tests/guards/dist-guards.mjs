@@ -2,7 +2,7 @@
 // Run after `vite build`: node tests/guards/dist-guards.mjs   (npm run guard:dist; last step of `npm run build`)
 // Exit code 1 when any rule FAILs.
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as L from "./lib.mjs";
@@ -12,11 +12,15 @@ const DIST = join(ROOT, "dist");
 const rel = (p) => relative(ROOT, p).split(sep).join("/");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
 
+// Every file under dist/, whatever its name or extension (H-3). Symlinks are reported, never followed.
+const symlinks = [];
 function walkDist(dir = DIST, out = []) {
   if (!existsSync(dir)) return out;
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) walkDist(p, out);
+    const st = lstatSync(p);
+    if (st.isSymbolicLink()) symlinks.push(rel(p));
+    else if (st.isDirectory()) walkDist(p, out);
     else out.push(rel(p));
   }
   return out.sort();
@@ -41,14 +45,12 @@ const scan = (list, fn) => {
   return { violations, checked: list.length };
 };
 
-rule("dist-secrets", "no secret-shaped strings in dist/, and the CI grep `sk-ant-|github_pat_|ghp_` finds nothing", () => {
-  const shaped = scan(TEXT, (t) => L.scanSecrets(t));
-  const bare = scan(TEXT, (t) => t.split("\n").flatMap((l, i) => (/sk-ant-|github_pat_|ghp_/.test(l) ? [{ line: i + 1, message: "bare secret prefix (CI grep `sk-ant-|github_pat_|ghp_`)" }] : [])));
-  return { violations: [...shaped.violations, ...bare.violations], checked: TEXT.length };
-});
-
-rule("dist-env", "no VITE_ secret names and no server env names (C-6) in dist/", () =>
-  scan(TEXT, (t) => [...L.scanViteSecrets(t), ...L.scanServerEnvNames_raw(t)]));
+// H-3: these rules read EVERY file in dist/ (any extension, or none), decode data: URLs and long base64 runs, and
+// check the file set. The rule bodies live in lib.mjs (distContentRules) so tests/unit/guards.test.ts can feed them a fake build.
+for (const r of L.distContentRules(all.map((f) => ({ path: f.replace(/^dist\//, ""), bytes: readFileSync(join(ROOT, f)) })))) {
+  if (r.id === "dist-file-set") r.violations.push(...symlinks.map((f) => ({ file: f, line: 0, message: "symbolic link in dist/" })));
+  results.push(r);
+}
 
 rule("dist-no-extras", "no source maps, .env files or .pem/.key files in dist/", () => {
   const bad = all.filter((f) => /\.map$|(^|\/)\.env|\.(pem|key)$/.test(f));

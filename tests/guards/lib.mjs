@@ -637,3 +637,217 @@ export function scanCsp(toml) {
   if (!/connect-src 'self'(;|$| )/.test(csp)) v.push({ line: 1, rule: "csp", message: "connect-src must be 'self'" });
   return v;
 }
+
+/* ------------------------------------------------------------------ */
+/* H-3 (security review 2026-12-01): nothing from outside the repo may reach dist/ unseen          */
+/* ------------------------------------------------------------------ */
+
+/** Files that may exist in dist/ (paths relative to dist/). Anything else fails `dist-file-set`: add to this list only with security-expert's say-so. */
+export const DIST_EXPECTED = [
+  /^index\.html$/,
+  /^sw\.js$/,
+  /^manifest\.webmanifest$/,
+  /^icons\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9._-]+\.(?:png|svg|webp|ico)$/,
+  /^assets\/[A-Za-z0-9._-]+\.(?:js|css|png|svg|webp|woff2)$/,
+];
+
+/** Paths (relative to dist/) that match none of DIST_EXPECTED. An `environ-<hash>` file has no extension, so it lands here. */
+export function unexpectedDistFiles(relPaths) {
+  return relPaths.filter((p) => !DIST_EXPECTED.some((re) => re.test(p)));
+}
+
+/** Env names that start a line in a dump of a process environment (/proc/self/environ, `env`, `printenv`). */
+export const ENV_DUMP_NAMES = [
+  "PATH", "HOME", "USER", "LOGNAME", "PWD", "OLDPWD", "SHELL", "HOSTNAME", "LANG", "TERM", "TMPDIR",
+  "NODE_VERSION", "NODE_ENV", "NODE_OPTIONS", "NPM_CONFIG_USER_AGENT", "INIT_CWD", "BUILD_ID", "CONTEXT", "DEPLOY_URL",
+  "SITE_ID", "SITE_NAME", "NETLIFY", "NETLIFY_BUILD_BASE", "REPOSITORY_URL", "COMMIT_REF", "CI",
+];
+
+// Separators between two entries of a dump: a real NUL or newline, or the same written as an escape inside a JS string.
+const ENV_SEP = String.raw`(?:^|[\0\r\n"'\x60]|\\u0000|\\x00|\\0|\\n|\\r)`;
+
+/**
+ * Environment-dump shapes: known names (`PATH=`, `HOME=` ...) at the start of an entry, `KEY=value<NUL>KEY=` runs,
+ * and three or more `UPPER_CASE=` entries. Reports line numbers only, never the matched text (it may be a secret).
+ */
+export function scanEnvDump(text) {
+  const v = [];
+  const known = new RegExp(`${ENV_SEP}(${ENV_DUMP_NAMES.join("|")})=`, "g");
+  for (let m = known.exec(text); m; m = known.exec(text)) {
+    v.push({ line: lineAt(text, m.index), rule: "env-dump", message: `environment-dump shape: an entry starting ${m[1]}= (a process environment may have been copied into the build)` });
+    if (v.length >= 5) break;
+  }
+  const nul = /[A-Z][A-Z0-9_]{1,}=[^\0\n]*(?:\0|\\u0000|\\x00)[A-Z_][A-Z0-9_]*=/g;
+  const hit = nul.exec(text);
+  if (hit) v.push({ line: lineAt(text, hit.index), rule: "env-dump", message: "environment-dump shape: KEY=value followed by a NUL and another KEY= (the layout of /proc/self/environ)" });
+  const entry = new RegExp(`${ENV_SEP}[A-Z][A-Z0-9_]{2,}=`, "g");
+  const entries = [...text.matchAll(entry)];
+  if (entries.length >= 3) v.push({ line: lineAt(text, entries[0].index), rule: "env-dump", message: `environment-dump shape: ${entries.length} UPPER_CASE= entries that each start a line or a NUL-separated record` });
+  return v;
+}
+
+/**
+ * Every `data:` URL in JS, CSS or HTML text, decoded to bytes (base64 or percent-encoded).
+ * The payload ends at the quote that opened the string, at `)` for url(...), or at whitespace.
+ * Returns [{ index, mime, header, base64, bytes, text }] where `text` is the decoded bytes read as latin1 (NULs kept).
+ */
+export function extractDataUrls(text) {
+  const out = [];
+  const re = /data:([^,"'`\s()\\]{0,200}),/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const header = m[1];
+    const start = m.index + m[0].length;
+    const opener = m.index > 0 ? text[m.index - 1] : "";
+    let end = text.length;
+    if (opener === '"' || opener === "'" || opener === "`") {
+      for (let i = start; i < text.length; i++) {
+        if (text[i] === "\\") { i++; continue; }
+        if (text[i] === opener) { end = i; break; }
+      }
+    } else {
+      const stop = /[\s"'`)>]/g;
+      stop.lastIndex = start;
+      const s = stop.exec(text);
+      if (s) end = s.index;
+    }
+    let payload = text.slice(start, end);
+    const base64 = /;base64$/i.test(header);
+    let bytes;
+    if (base64) {
+      payload = payload.replace(/\\[nrt]/g, "").replace(/\\\//g, "/");
+      if (payload.includes("%")) payload = payload.replace(/%([0-9A-Fa-f]{2})/g, (_s, h) => String.fromCharCode(parseInt(h, 16)));
+      bytes = Buffer.from(payload.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/"), "base64");
+    } else {
+      bytes = Buffer.from(payload.replace(/%([0-9A-Fa-f]{2})/g, (_s, h) => String.fromCharCode(parseInt(h, 16))), "latin1");
+    }
+    out.push({ index: m.index, mime: header.split(";")[0].toLowerCase(), header, base64, bytes, text: bytes.toString("latin1") });
+    re.lastIndex = Math.max(re.lastIndex, end);
+  }
+  return out;
+}
+
+/**
+ * The text itself plus everything hidden inside it: `data:` URLs (base64 or percent-encoded, nested up to 3 deep) and long
+ * base64 runs (48+ characters). Each variant is { label, text }, scanned by the same rules as the file.
+ */
+export function expandDistText(text, label = "file", depth = 0) {
+  const out = [{ label, text }];
+  if (depth >= 3) return out;
+  extractDataUrls(text).forEach((d, i) => {
+    out.push(...expandDistText(d.text, `${label} > data: URL #${i + 1} (${d.mime || "no mime type"}${d.base64 ? ", base64" : ""})`, depth + 1));
+  });
+  if (depth === 0) {
+    const seen = new Set();
+    for (const m of text.matchAll(/[A-Za-z0-9+/]{48,}={0,2}/g)) {
+      if (seen.has(m[0]) || seen.size >= 200) continue;
+      seen.add(m[0]);
+      const decoded = Buffer.from(m[0], "base64").toString("latin1");
+      out.push({ label: `${label} > base64 run at offset ${m.index}`, text: decoded });
+    }
+  }
+  return out;
+}
+
+/** Data URLs whose type says "unknown bytes": Vite gives an extension-less file application/octet-stream. */
+export function scanDataUrlTypes(text) {
+  const v = [];
+  for (const d of extractDataUrls(text)) {
+    if (d.mime === "" || d.mime === "application/octet-stream" || d.mime === "text/plain") {
+      v.push({ line: lineAt(text, d.index), rule: "data-url-type", message: `data: URL with type "${d.mime || "(none)"}" (what Vite emits for a file with no known extension); expected an image or font` });
+    }
+  }
+  return v;
+}
+
+/**
+ * The dist/ content rules, on in-memory entries [{ path (relative to dist/), bytes }] so unit tests can feed a fake build.
+ * Every file is read whatever its extension; data: URLs and long base64 runs are decoded and scanned too.
+ * Returns [{ id, description, violations: [{ file, line, message }], checked }].
+ */
+export function distContentRules(entries) {
+  const withBare = (t) => t.split("\n").flatMap((l, i) => (/sk-ant-|github_pat_|ghp_/.test(l) ? [{ line: i + 1, message: "bare secret prefix (CI grep `sk-ant-|github_pat_|ghp_`)" }] : []));
+  const perVariant = (fn) => {
+    const violations = [];
+    for (const e of entries) {
+      const text = Buffer.from(e.bytes).toString("latin1");
+      for (const variant of expandDistText(text, `dist/${e.path}`)) {
+        const seen = new Set();
+        for (const x of fn(variant.text)) {
+          const key = `${x.line}|${x.message}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          violations.push({ file: variant.label, line: variant.label === `dist/${e.path}` ? x.line ?? 0 : 0, message: x.message });
+        }
+      }
+    }
+    return violations;
+  };
+  return [
+    { id: "dist-file-set", description: "dist/ holds only expected files (index.html, sw.js, the manifest, icons/**, assets/*.{js,css,png,svg,webp,woff2}); a file such as environ-<hash> fails", violations: unexpectedDistFiles(entries.map((e) => e.path)).map((p) => ({ file: `dist/${p}`, line: 0, message: "not an expected dist file (H-3: Vite can publish any file it is told to read; add to DIST_EXPECTED only with security-expert's say-so)" })), checked: entries.length },
+    { id: "dist-secrets", description: "every dist/ file, and every data: URL or base64 run inside it, has no secret-shaped string, and the CI grep `sk-ant-|github_pat_|ghp_` finds nothing", violations: perVariant((t) => [...scanSecrets(t), ...withBare(t)]), checked: entries.length },
+    { id: "dist-env", description: "every dist/ file (and decoded data: URL) has no VITE_ secret name and no server env name (C-6)", violations: perVariant((t) => [...scanViteSecrets(t), ...scanServerEnvNames_raw(t)]), checked: entries.length },
+    { id: "dist-env-dump", description: "H-3: no environment-dump shape (PATH=/HOME= entries, KEY=value NUL KEY=) in any dist/ file or decoded data: URL", violations: perVariant(scanEnvDump), checked: entries.length },
+    { id: "dist-data-urls", description: "H-3: data: URLs in JS, CSS and HTML are images or fonts, not unknown bytes (application/octet-stream)", violations: entries.filter((e) => /\.(js|css|html)$/.test(e.path)).flatMap((e) => scanDataUrlTypes(Buffer.from(e.bytes).toString("latin1")).map((x) => ({ file: `dist/${e.path}`, line: x.line, message: x.message }))), checked: entries.length },
+  ];
+}
+
+/**
+ * H-3 source rule: vite.config.ts defines `confineToRepo` (a plugin with enforce "pre", a `load` and a `generateBundle` hook that fail
+ * the build) and lists a call to it in `plugins`. Comments don't count (AST). If it is missing, say so: never weaken this rule.
+ */
+export function scanViteConfigConfinement(text, fileName = "vite.config.ts") {
+  const sf = parseTs(text, fileName);
+  const v = [];
+  let decl = null;
+  walk(sf, (n) => {
+    if (ts.isFunctionDeclaration(n) && n.name?.text === "confineToRepo") decl = n;
+    else if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === "confineToRepo" && n.initializer) decl = n.initializer;
+  });
+  if (!decl) return [{ line: 1, rule: "confine-to-repo", message: "vite.config.ts does not define confineToRepo (H-3: the build must refuse files from outside the repo)" }];
+  const props = new Map();
+  let fails = false;
+  walk(decl, (n) => {
+    if ((ts.isMethodDeclaration(n) || ts.isPropertyAssignment(n)) && ts.isIdentifier(n.name)) props.set(n.name.text, ts.isPropertyAssignment(n) ? n.initializer : n);
+    if (ts.isThrowStatement(n) || (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "error")) fails = true;
+  });
+  const at = lineOf(sf, decl);
+  const pre = props.get("enforce");
+  if (!pre || textOfLiteral(pre) !== "pre") v.push({ line: at, rule: "confine-to-repo", message: 'confineToRepo must have enforce: "pre" so its load() runs before Vite reads the file' });
+  for (const hook of ["load", "generateBundle"]) if (!props.has(hook)) v.push({ line: at, rule: "confine-to-repo", message: `confineToRepo has no ${hook}() hook (load() sees imports; generateBundle() sees CSS url() and index.html links)` });
+  if (!fails) v.push({ line: at, rule: "confine-to-repo", message: "confineToRepo never fails the build (no this.error() or throw)" });
+  let used = false;
+  const arrayHasCall = (arr) => arr.elements.some((e) => ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "confineToRepo");
+  walk(sf, (n) => {
+    if (ts.isPropertyAssignment(n) && (ts.isIdentifier(n.name) || ts.isStringLiteral(n.name)) && n.name.text === "plugins" && ts.isArrayLiteralExpression(n.initializer) && arrayHasCall(n.initializer)) used = true;
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === "plugins" && n.initializer && ts.isArrayLiteralExpression(n.initializer) && arrayHasCall(n.initializer)) used = true;
+  });
+  if (!used) v.push({ line: at, rule: "confine-to-repo", message: "confineToRepo() is defined but not called inside the `plugins` array" });
+  return v;
+}
+
+/**
+ * L-5: every relative import, re-export, dynamic import() and import("...") type in netlify/** names an explicit .ts or .mts file,
+ * so a proposed src/lib/score.tsx can never shadow score.ts. Type-only imports are checked too.
+ */
+export function scanImportExtensions(text, fileName) {
+  const sf = parseTs(text, fileName);
+  const v = [];
+  const check = (spec, node, kind) => {
+    if (!spec.startsWith(".")) return;
+    if (!/[^/]\.m?ts$/.test(spec)) v.push({ line: lineOf(sf, node), rule: "import-extension", message: `relative ${kind} "${spec}" has no .ts or .mts extension (L-5: extension-less imports resolve in esbuild's order and could be shadowed)` });
+  };
+  walk(sf, (n) => {
+    if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) {
+      check(n.moduleSpecifier.text, n, ts.isImportDeclaration(n) ? "import" : "re-export");
+    } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0]) {
+      const a = n.arguments[0];
+      if (ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a)) check(a.text, n, "dynamic import()");
+      else v.push({ line: lineOf(sf, n), rule: "import-extension", message: "dynamic import() with a non-literal specifier cannot be checked (L-5)" });
+    } else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) && ts.isStringLiteral(n.argument.literal)) {
+      check(n.argument.literal.text, n, 'import("...") type');
+    } else if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference) && ts.isStringLiteral(n.moduleReference.expression)) {
+      check(n.moduleReference.expression.text, n, "import =");
+    }
+  });
+  return v;
+}

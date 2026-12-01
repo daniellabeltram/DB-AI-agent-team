@@ -5,14 +5,14 @@
 // The whole reply must end inside Netlify's 60 s sync limit, so the call is aborted at 50 s.
 import type { Config, Context } from "@netlify/functions";
 import { z } from "zod";
-import { buildAgentSystemText, findAgent, type AgentDefinition } from "./_lib/agents";
-import { defaultDeps, type ConsoleDeps } from "./_lib/blobs";
-import { checkBudget, recordUsage } from "./_lib/budget";
+import { buildAgentSystemText, findAgent, type AgentDefinition } from "./_lib/agents.ts";
+import { defaultDeps, type ConsoleDeps } from "./_lib/blobs.ts";
+import { checkBudget, recordUsage } from "./_lib/budget.ts";
 import {
   CHAT_SETTINGS, ClaudeCallError, claudeFromEnv, describeClaudeError, systemBlocks, type ClaudeCaller,
-} from "./_lib/claude";
-import { guardConsoleRequest } from "./_lib/csrf";
-import { consoleHeaders, HttpError, jsonError, logEvent, methodNotAllowed, readJsonBody, toErrorResponse } from "./_lib/errors";
+} from "./_lib/claude.ts";
+import { guardConsoleRequest } from "./_lib/csrf.ts";
+import { consoleHeaders, HttpError, jsonError, logEvent, methodNotAllowed, readJsonBody, toErrorResponse } from "./_lib/errors.ts";
 
 const ChatBody = z.strictObject({
   agent: z.string().min(1).max(64),

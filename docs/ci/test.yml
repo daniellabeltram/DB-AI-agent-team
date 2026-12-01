@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: test-${{ github.ref }}
-  cancel-in-progress: true
+  # L-7: never cancel a run on main. Two Approves in a row must each finish, or the first commit's alarm is lost.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
@@ -24,14 +25,15 @@ jobs:
     timeout-minutes: 20
     # No `secrets.*` anywhere in this file, and no `env:` with tokens. Tests mock every network call.
     steps:
-      # TODO(owner): pin each action to its full commit SHA before enabling (look up the SHA of the release tag on the
-      # action's GitHub page, then write `uses: actions/checkout@<40-hex-sha> # v4.x.y`). Major tags are used here
-      # because full SHAs can't be verified from the QA sandbox.
-      - uses: actions/checkout@v4
+      # L-6: actions are pinned to full commit SHAs. Each SHA was read with `git ls-remote --tags` from the action's own
+      # repository on 2026-12-01 (the tags are lightweight, so the tag's SHA is the commit). Before copying this file,
+      # re-run `git ls-remote --tags https://github.com/actions/<name> 'refs/tags/v4.4.0'` and compare; update by hand
+      # when you want a newer release.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm

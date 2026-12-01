@@ -8,15 +8,15 @@
 // only code path that writes to main.
 import type { Config, Context } from "@netlify/functions";
 import { z } from "zod";
-import { ipHmac, isLockedOut, MAX_PASSWORD_LENGTH, recordLoginFailure, verifyPassword } from "./_lib/auth";
-import { defaultDeps, keys, updateJSON, type ConsoleDeps } from "./_lib/blobs";
-import { guardConsoleRequest } from "./_lib/csrf";
-import { HttpError, json, jsonError, logEvent, methodNotAllowed, readJsonBody, toErrorResponse } from "./_lib/errors";
-import { commitUrl, createGitHub, describeGitHubError, githubConfig, type GitHubClient } from "./_lib/github";
-import { checkProposalFiles } from "./_lib/paths";
+import { ipHmac, isLockedOut, MAX_PASSWORD_LENGTH, recordLoginFailure, verifyPassword } from "./_lib/auth.ts";
+import { defaultDeps, keys, updateJSON, type ConsoleDeps } from "./_lib/blobs.ts";
+import { guardConsoleRequest } from "./_lib/csrf.ts";
+import { HttpError, json, jsonError, logEvent, methodNotAllowed, readJsonBody, toErrorResponse } from "./_lib/errors.ts";
+import { commitUrl, createGitHub, describeGitHubError, githubConfig, type GitHubClient } from "./_lib/github.ts";
+import { checkProposalFiles } from "./_lib/paths.ts";
 import {
   APPROVE_LOCK_MS, loadProposal, REJECT_REASON_MAX_CHARS, toProposalView, writeAudit, type ProposalRecord,
-} from "./_lib/proposals";
+} from "./_lib/proposals.ts";
 
 const ApproveBody = z.strictObject({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
 const RejectBody = z.strictObject({ reason: z.string().trim().max(REJECT_REASON_MAX_CHARS).optional() });
