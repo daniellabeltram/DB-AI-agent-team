@@ -47,22 +47,27 @@ Deny entries are matched **case-insensitively** (so `NETLIFY.TOML` or `src/SW.ts
 
 ### v2, Planned (D-009, not built): deny-list additions for Supabase Auth
 
-**Not enforced yet.** They take effect only when a human commit changes `_lib/paths.ts` (with tests in `tests/functions/paths.test.ts` and `knowledge/security-expert/examples/01-path-policy.mjs`). Until then, the block above is the truth. Reasons and sources: `docs/threat-model-auth-v2.md` §6.
+**Not enforced yet.** They take effect only when a human commit changes `_lib/paths.ts` (with tests in `tests/functions/paths.test.ts` and `knowledge/security-expert/examples/01-path-policy.mjs`). Until then, the block above is the truth. The lists match the pinned contract V2-C7 in `docs/plans/v2-auth-build-plan.md` §3 (the contract wins if they ever differ). Reasons and sources: `docs/threat-model-auth-v2.md` §6.
 
 ```
-WRITE DENY (+): src/auth/**                      (Supabase client, PKCE helper, auth pages' code and CSS: passwords are typed there)
-                src/content/supabase-config.ts   (project URL + publishable key: a changed URL sends passwords to another project)
+WRITE DENY (+): src/auth/**                      (Supabase clients, the `next` validator, auth pages' code, copy and CSS: passwords are typed there)
+                src/content/supabase-config.ts   (project URL + publishable key: a changed URL sends passwords to another project; also in SERVER_RUNTIME_SOURCES)
                 **/console.html(.htm)  **/auth.html(.htm)   (the isolated entries, wherever a copy appears)
                 public/auth*  public/login*  public/signup*  public/account*   (static files would shadow the routes, like M-2)
                 supabase/**                      (migrations, RLS policies, triggers, config, seed)
                 src/pages/{login,signup,account,auth*}.ts   (only if page loaders end up outside src/auth/**)
-READ DENY (+):  name every server auth module netlify/functions/_lib/auth-*.ts (already read-denied by _lib/auth*);
-                backstop: netlify/functions/_lib/*supabase*  and  *stepup*
+READ DENY (+):  server auth modules are named netlify/functions/_lib/auth-*.ts (R-4: auth-supabase.ts, auth-guard.ts,
+                auth-stepup.ts), already read-denied by _lib/auth*;  backstop: netlify/functions/_lib/*supabase*  and  *stepup*
 ```
 
-Plus a `guard:src` rule: `console.html` (and `auth.html`) may import only deny-listed code (`src/console/**`, `src/auth/**`, the Supabase config) and `node_modules`. Without it, a deny-listed page could still run a proposable module.
+Plus a `guard:src` rule: the import closure of `console.html` and `auth.html` (`src/console/main.ts`, `src/auth/main.ts`) may contain only deny-listed code (`src/console/**`, `src/auth/**`, `src/content/supabase-config.ts`) and npm packages. Without it, a deny-listed page could still run a proposable module.
 
-When reviewing any proposal in v2, also check: no new code reads or posts tokens (`localStorage`, `sessionStorage`, `BroadcastChannel`, `postMessage`, `window.open` to `/console`); no new link to `/login` or `/signup` on public pages while sign-ups are off; no `*.supabase.co`, Google auth host or new `redirect_to` in proposable files; no text asking the owner for her password or code outside `/console` (a phishing prompt on a public page).
+When reviewing any proposal in v2, also check:
+- No new code reads or posts tokens (`localStorage`, `sessionStorage`, `BroadcastChannel`, `postMessage`, `window.open` to `/console`).
+- No Supabase MFA call (`mfa.enroll`, `mfa.challenge`, `mfa.verify`, `mfa.challengeAndVerify`) outside `src/console/**`. An MFA verify on a broadcasting page would hand same-origin code an `aal2` session with a fresh `totp` timestamp (threat model N-5).
+- No new link to `/login` or `/signup` on public pages while sign-ups are off.
+- No `*.supabase.co`, Google auth host or new `redirect_to` in proposable files.
+- No text asking the owner for her password or authenticator code outside `/console` (a phishing prompt on a public page).
 
 `CLAUDE.md` is deny-listed because it steers every agent. Changes to it go through a human commit. `docs/decisions.md` is deny-listed so no agent can rewrite the owner's decisions.
 

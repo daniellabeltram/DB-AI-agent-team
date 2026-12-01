@@ -19,15 +19,16 @@ When Supabase Auth ships (v2), the rule becomes: **"Booking data never leaves Ne
 | Account data | Where | Rules |
 |---|---|---|
 | Email, password hash, sign-in times, MFA factors; for Google: Google name, picture URL and identity, stored by Supabase | Supabase Auth (`auth.users`, `auth.identities`), a **new processor** | We copy none of it. `public.profiles` holds only `id`, `role`, `created_at`. We don't show Google pictures. Supabase's own Auth logs (with IPs and emails) are visible only in the dashboard |
-| The user's id (UUID) | Audit records (`actorId`), function logs where needed | A UUID, **never an email** |
-| Tokens, PKCE codes and verifiers, `token_hash` | The owner's browser memory, for minutes | Never logged, stored in Blobs, or put in a URL we log |
+| The user's id (UUID, the token's `sub`) | `actorId` on `jobs/<id>`, `proposals/<id>` and `audit/*` in Blobs (V2-C8), function logs where needed | A UUID, **never an email** |
+| Tokens, PKCE codes and verifiers, `token_hash` | Console (`/console`): browser **memory** only, nothing in any storage (R-3). Public auth pages: the tab's `sessionStorage`, for the PKCE leg and an `aal1` session | Never logged, stored in Blobs, or put in a URL we log. The code and `token_hash` are stripped from the address bar after use |
+| The step-up record `auth/stepup/<sha256(session_id + ":" + totpTimestamp)>` = `{ usedAt }` | Netlify Blobs, store `console` (R-5) | A hash and a time: no email, no token, no IP. The reaper deletes it after 15 min |
 
 - **Booking and questionnaire data never go to Supabase**, and Supabase account data never goes to Netlify Forms, Blobs or prompts. No agent tool reads Supabase.
-- **Sign-ups off at launch** (recommended; owner decides): only the owner has an account. Turning them on needs a privacy-notice update, custom SMTP (Supabase's built-in sender only reaches the project's team, 2 emails per hour), and "Confirm email" **and** "Confirm phone" on so sign-up doesn't reveal which emails have accounts.
+- **Sign-ups off at launch** (R-14, recommended; owner decides): only the owner has an account, `/signup` shows a closed state, and the public site has no Log in or Sign up link. Turning them on needs a privacy-notice update, custom SMTP (Supabase's built-in sender only reaches the project's team, 2 emails per hour), and "Confirm email" **and** "Confirm phone" on so sign-up doesn't reveal which emails have accounts.
 - **Deletion:** the app holds no secret key, so the owner deletes accounts in the Supabase dashboard; the `profiles` row goes with it (`on delete cascade`). Respond to requests within a reasonable time. Retention for accounts that never sign in again: owner's choice (proposed 12 months, like bookings).
 - **Tests:** synthetic accounts only (`owner@example.com`, `Test Client`), a placeholder project URL `https://<project-ref>.supabase.co`, never a real project ref or key.
 - **Privacy notice additions (when accounts exist):** what account data is kept, by whom (Supabase), where, how long, how to delete it, and what Google shares at sign-in. Dawn drafts it; a professional reviews it.
-- **Security:** 2FA on the Supabase and Google accounts that control the console, like the Netlify account.
+- **Security:** 2FA on the Supabase account and organization that control the console (roles, factors and users change only there), like the Netlify account. 2FA on the owner's Google account too, although Google sign-in can't open the console (it gives `aal1`; the console takes email, password and TOTP only, R-3).
 
 ## Collect only what's needed
 
