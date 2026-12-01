@@ -19,7 +19,6 @@
   "include": [
     "netlify",
     "tests/functions",
-    "tests/e2e",
     "src/lib",
     "src/content",
     "vite.config.ts",

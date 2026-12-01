@@ -1,7 +1,7 @@
 // Planner (P1-P10) and the golden-hour card on booking step 3 (B3). /api/forecast is the real handler on a recorded fixture.
 import { expect, test } from "@playwright/test";
 import { COPY } from "../../src/content/copy";
-import { addDays, expectNoAxeViolations, floridaToday, known, mockForecast, type ForecastMode } from "./helpers";
+import { addDays, expectNoAxeViolations, floridaToday, mockForecast, type ForecastMode } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 
@@ -192,7 +192,7 @@ test("booking step 3 sends forecast_score_shown: the integer the client saw, or 
 
 // F-1 (Piper, src/styles/base.css .btn / .btn--block, src/pages/planner.ts): "Book this day" is set `hidden`
 // until a result exists (P7), but .btn { display: inline-flex } beats the [hidden] attribute, so it shows always.
-known("F-1 [P4, P7] 'Book this day' is not shown in the empty state or after a refused date", async ({ page }) => {
+test("F-1 [P4, P7] 'Book this day' is not shown in the empty state or after a refused date", async ({ page }) => {
   await mockForecast(page);
   await page.goto("/planner");
   await expect(page.getByRole("link", { name: "Book this day" })).toBeHidden();

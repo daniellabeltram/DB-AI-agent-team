@@ -3,8 +3,8 @@
 // query string (?agent=, ?job=, ?proposal=) so a reload or a shared link reopens the same place.
 // Deny-listed code: it imports only itself, dompurify and types (ADR-008 decision 5).
 import "./console.css";
-import type { ConsoleAgent } from "../lib/contracts";
-import { ApiError, listAgents, logout, setUnauthorizedHandler, type ConsoleAgents } from "./api";
+import type { AgentsResponse, ConsoleAgent, ConsoleBudget } from "../lib/contracts";
+import { ApiError, listAgents, logout, setUnauthorizedHandler } from "./api";
 import { renderAgents } from "./view-agents";
 import { renderChat } from "./view-chat";
 import { renderJob } from "./view-job";
@@ -80,7 +80,7 @@ export function mountConsole(root: HTMLElement): void {
   });
 
   const startApp = async (focusHeading: boolean) => {
-    let data: ConsoleAgents;
+    let data: AgentsResponse;
     try {
       data = await listAgents();
     } catch (err) {
@@ -99,8 +99,7 @@ export function mountConsole(root: HTMLElement): void {
     const view = h("div", { class: "console-view" });
     main.append(header, view);
 
-    const showBudget = (b: ConsoleAgents["budget"]) => {
-      if (!b) return void (budget.textContent = "");
+    const showBudget = (b: ConsoleBudget) => {
       budget.textContent = b.limit === 0
         ? "AI budget: 0 tokens a day (chat and jobs are off until CLAUDE_DAILY_TOKEN_BUDGET is set)."
         : `AI use today: ${formatInt(b.used)} of ${formatInt(b.limit)} tokens.`;

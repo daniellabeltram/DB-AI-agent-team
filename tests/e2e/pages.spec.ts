@@ -26,10 +26,32 @@ test.describe("global rules (G1-G6, G14)", () => {
       for (const landmark of ["banner", "navigation", "main", "contentinfo"] as const) {
         await expect(page.getByRole(landmark).first(), landmark).toBeAttached();
       }
-      // The skip link is the first tab stop and works.
-      await page.keyboard.press("Tab");
       const skip = page.getByRole("link", { name: "Skip to main content" });
-      await expect(skip).toBeFocused();
+      if (path === "/booking/deposit-received") {
+        // R1 outranks G1 here: a full load (how Stripe returns the client) focuses the h1. The skip link stays first in DOM order.
+        await expect(page.getByRole("heading", { level: 1, name: "Deposit received" })).toBeFocused();
+        const firstFocusable = await page.evaluate(
+          () =>
+            [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex]")]
+              .find((el) => el.tabIndex >= 0 && !(el as HTMLInputElement).disabled && el.getClientRects().length > 0)
+              ?.textContent?.trim(), // the hidden Netlify blueprint forms are skipped: not rendered
+        );
+        expect(firstFocusable).toBe("Skip to main content");
+        // Backwards from the h1 the focus walks through the header links (skip link, brand, nav) and must reach the skip link.
+        const isSkip = () => skip.evaluate((el) => el === document.activeElement);
+        for (let i = 0; i < 12 && !(await isSkip()); i++) await page.keyboard.press("Shift+Tab");
+        if (!(await isSkip())) {
+          // Fallback from the ruling: from the body, Tab must land on the skip link.
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+          await page.locator("body").focus();
+          await page.keyboard.press("Tab");
+        }
+        await expect(skip).toBeFocused();
+      } else {
+        // The skip link is the first tab stop.
+        await page.keyboard.press("Tab");
+        await expect(skip).toBeFocused();
+      }
       await page.keyboard.press("Enter");
       expect(await page.evaluate(() => location.hash)).toBe("#main");
       // Footer: Privacy and a mailto contact link, same place on every page (SC 3.2.6).

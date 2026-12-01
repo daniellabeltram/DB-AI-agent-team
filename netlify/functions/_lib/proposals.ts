@@ -8,8 +8,8 @@ import { proposalRiskFlags, type FileAction, type ProposedFile } from "./paths";
 export type ProposalStatus = "pending" | "approved" | "rejected" | "stale" | "failed";
 
 /**
- * Contract `ProposalBanner` plus "server_runtime" (Wave 2 ruling 2b: a proposable file a function imports
- * at run time). software-architect adds the third value to src/lib/contracts.ts.
+ * Mirrors contract `ProposalBanner` (src/lib/contracts.ts 1.1.0). "server_runtime" is Wave 2 ruling 2b:
+ * a proposable file a function imports at run time.
  */
 export type BannerCode = "booking_payment_flow" | "agent_team" | "server_runtime";
 

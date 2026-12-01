@@ -88,6 +88,7 @@ export function renderBook(ctx: PageContext): PageHandle {
   let destroyed = false;
   let card: ReturnType<typeof createGoldenHourCard> | null = null;
   let stopConnectivity: (() => void) | null = null;
+  let payBarObserver: ResizeObserver | null = null;
   let lastReviewTotal: number | null = null;
   /** Step 5 registers these so connectivity and resize events can reach the live Pay bar. */
   const hooks: { fit: (() => void) | null; online: ((online: boolean, announceChange: boolean) => void) | null } = { fit: null, online: null };
@@ -493,6 +494,7 @@ export function renderBook(ctx: PageContext): PageHandle {
       payBar.classList.remove("pay-bar--static");
       if (payBar.offsetHeight > window.innerHeight * 0.35) payBar.classList.add("pay-bar--static");
       main.classList.toggle("page--pay", !payBar.classList.contains("pay-bar--static"));
+      document.documentElement.style.setProperty("--pay-bar-height", payBar.classList.contains("pay-bar--static") ? "0px" : `${Math.ceil(payBar.getBoundingClientRect().height)}px`);
     };
 
     const showOnline = (online: boolean, announceChange: boolean): void => {
@@ -580,9 +582,9 @@ export function renderBook(ctx: PageContext): PageHandle {
       try {
         const fields = Object.fromEntries(new URLSearchParams(toFormBody("booking", parsed.data)));
         await saveDraft(fields);
-        const synced = await registerBackgroundSync();
         payStatus.textContent = UI.review.savedNotSent;
-        void synced; // when false, the prompt appears on the next open (promptToSendSavedDrafts)
+        // Not awaited: when sync can't register, the prompt appears on the next open (promptToSendSavedDrafts).
+        void registerBackgroundSync().catch(() => undefined);
       } catch {
         append(alertRegion, h("p", {}, UI.review.saveFailed));
       }
@@ -593,6 +595,15 @@ export function renderBook(ctx: PageContext): PageHandle {
       void pay();
     });
     hooks.fit = fit;
+    // F-6: publish the real bar height (CSSOM only, allowed by the CSP) so padding and scroll-padding match it.
+    if (typeof ResizeObserver !== "undefined") {
+      payBarObserver = new ResizeObserver(() => {
+        // A static bar (BP4) is in the flow and reserves no space. Set on <html> so scroll-padding sees it too.
+        const reserve = payBar.classList.contains("pay-bar--static") ? 0 : Math.ceil(payBar.getBoundingClientRect().height);
+        document.documentElement.style.setProperty("--pay-bar-height", `${reserve}px`);
+      });
+      payBarObserver.observe(payBar);
+    }
     hooks.online = (online, announceChange) => showOnline(online, announceChange);
 
     if (q && lastReviewTotal !== null && lastReviewTotal !== q.totalCents) {
@@ -638,11 +649,18 @@ export function renderBook(ctx: PageContext): PageHandle {
     hooks.fit?.();
   }
 
+  function stopPayBarObserver(): void {
+    payBarObserver?.disconnect();
+    payBarObserver = null;
+    document.documentElement.style.removeProperty("--pay-bar-height");
+  }
+
   function showStep(moveFocus: boolean): void {
     if (destroyed) return;
     showingErrors = false;
     hooks.fit = null;
     hooks.online = null;
+    stopPayBarObserver();
     if (state.step !== 3) {
       card?.destroy();
       card = null;
@@ -696,6 +714,7 @@ export function renderBook(ctx: PageContext): PageHandle {
       destroyed = true;
       card?.destroy();
       stopConnectivity?.();
+      stopPayBarObserver();
       window.removeEventListener("resize", onResize);
       ctx.shell.setTabBarHidden(false);
       main.classList.remove("page--pay");

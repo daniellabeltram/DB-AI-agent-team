@@ -56,7 +56,9 @@
   --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.06);
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.12);
   --target-min: 44px;
-  --pay-bar-height: 8rem;        /* room reserved for the sticky Pay bar (scroll-padding and page padding) */
+  /* Safe no-JS default for the sticky Pay bar (measured 150 px at 390 px wide, 209 px at 320 px / 200% text).
+     book.ts overrides it at runtime from a ResizeObserver (style.setProperty on <main>). */
+  --pay-bar-height: 14rem;
   --motion-fast: 150ms; --motion-base: 250ms; --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 

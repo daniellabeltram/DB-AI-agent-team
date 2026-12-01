@@ -1,6 +1,7 @@
 // One job: status, progress events (polled every 2.5 s while it runs, then stopped), Cancel, and a link to the
 // proposal when it's ready. Event text from the agent is rendered as sanitized Markdown; the rest as text.
-import { ApiError, cancelJob, getJob, type ConsoleJob } from "./api";
+import type { JobEvent, JobView } from "../lib/contracts";
+import { ApiError, cancelJob, getJob } from "./api";
 import { h } from "./dom";
 import type { ConsoleContext, View, ViewRender } from "./main";
 import { renderMarkdown } from "./markdown";
@@ -43,7 +44,7 @@ export const renderJob: ViewRender = (ctx: ConsoleContext, view: View) => {
   problem.hidden = true;
   ctx.view.append(back, heading, status, actions, problem, events);
 
-  const addEvent = (e: ConsoleJob["events"][number]) => {
+  const addEvent = (e: JobEvent) => {
     const time = new Date(e.t);
     const li = h("li", { class: `console-event console-event--${e.type}` },
       h("time", { class: "text-footnote text-secondary", attrs: { datetime: e.t }, text: Number.isNaN(time.getTime()) ? "" : time.toLocaleTimeString() }));
@@ -54,7 +55,7 @@ export const renderJob: ViewRender = (ctx: ConsoleContext, view: View) => {
     events.append(li);
   };
 
-  const showState = (job: ConsoleJob) => {
+  const showState = (job: JobView) => {
     const agent = ctx.agents.find((a) => a.name === job.agent);
     heading.textContent = `Job for ${agent?.persona ?? job.agent}`;
     const label = STATUS_TEXT[job.status] ?? job.status;

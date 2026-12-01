@@ -60,7 +60,15 @@ export function renderDepositReceived(ctx: PageContext): void {
   const aside = h("aside", { "aria-label": "Install the app" });
   append(content, aside);
   append(ctx.shell.main, content);
-  mountInstallPrompt(aside, { texts: { dismiss: UI.deposit.dismissInstall } });
+  mountInstallPrompt(aside, {
+    texts: {
+      androidTitle: COPY.install.title,
+      androidText: COPY.install.android,
+      iosTitle: COPY.install.title,
+      iosSteps: COPY.install.ios,
+      dismiss: UI.deposit.dismissInstall,
+    },
+  });
 
   // The page has what it needs. Forget the booking data now (no email or phone is kept).
   clearPendingBookingRef();

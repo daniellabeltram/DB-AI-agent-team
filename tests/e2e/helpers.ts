@@ -1,7 +1,3 @@
-/// <reference lib="dom" />
-// Why the line above: tsconfig.functions.json (Node-only lib) also type-checks tests/e2e, but page.evaluate() callbacks
-// run in the browser and use DOM types. TODO(frontend-engineer): give tests/e2e its own tsconfig with the DOM lib and
-// drop it from tsconfig.functions.json, then delete this line.
 // Shared helpers for the Playwright suites. Nothing here touches a real network:
 //  - POST /            (Netlify Forms)   -> mockForms()
 //  - /api/forecast                       -> mockForecast()   (the real handler runs on the recorded Open-Meteo fixture)

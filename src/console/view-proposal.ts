@@ -1,11 +1,12 @@
 // Proposal review (docs/04 §4 and §7): summary, server-computed banners, file list, the unified diff as
 // escaped text, then Approve (step-up password + a confirm dialog) or Reject. Approve commits to main and
 // deploys the live site (D-004), so the dialog says exactly that.
-import { ApiError, approveProposal, getProposal, rejectProposal, type ConsoleProposal } from "./api";
+import type { ProposalBanner, ProposalView } from "../lib/contracts";
+import { ApiError, approveProposal, getProposal, rejectProposal } from "./api";
 import { formatBytes, h, uid } from "./dom";
 import type { ConsoleContext, View, ViewRender } from "./main";
 
-export const BANNER_LABELS: Readonly<Record<string, string>> = {
+export const BANNER_LABELS: Readonly<Record<ProposalBanner, string>> = {
   booking_payment_flow: "Booking or payment flow",
   agent_team: "Agent team instructions",
   server_runtime: "Runs on the server, next to secrets",
@@ -55,7 +56,7 @@ export const renderProposal: ViewRender = (ctx: ConsoleContext, view: View) => {
     }
   };
 
-  const show = (p: ConsoleProposal) => {
+  const show = (p: ProposalView) => {
     const agent = ctx.agents.find((a) => a.name === p.agent);
     heading.textContent = `Proposal from ${agent?.persona ?? p.agent}`;
     const items: (HTMLElement | null)[] = [];
@@ -83,7 +84,7 @@ export const renderProposal: ViewRender = (ctx: ConsoleContext, view: View) => {
     body.replaceChildren(...items.filter((x): x is HTMLElement => x !== null));
   };
 
-  const decision = (p: ConsoleProposal): HTMLElement => {
+  const decision = (p: ProposalView): HTMLElement => {
     const pwId = uid("approve-password");
     const reasonId = uid("reject-reason");
     const errId = uid("approve-error");

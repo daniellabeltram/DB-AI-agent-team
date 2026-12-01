@@ -3,7 +3,7 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { COPY } from "../../src/content/copy";
 import { POLICY } from "../../src/content/policy";
-import { addDays, expectNoAxeViolations, fillToReview, floridaToday, known, mockForecast, mockForms, mockStripe } from "./helpers";
+import { addDays, expectNoAxeViolations, fillToReview, floridaToday, mockForecast, mockForms, mockStripe } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 
@@ -186,7 +186,7 @@ test.describe("install tip text (iPhone user agent on every project)", () => {
 
   // F-4 (Piper, src/pages/deposit-received.ts): R8 says iOS shows the `install.ios` text from copy.ts. The page
   // overrides only `dismiss`, so the component's own DEFAULT_TEXTS are shown and COPY.install.ios is never used.
-  known("F-4 [R8] iOS install tip uses the copy.ts text (COPY.install.ios)", async ({ page }) => {
+  test("F-4 [R8] iOS install tip uses the copy.ts text (COPY.install.ios)", async ({ page }) => {
     await page.goto("/booking/deposit-received");
     await page.evaluate(() => localStorage.clear());
     await page.goto("/booking/deposit-received");
@@ -205,7 +205,7 @@ test("R1: when the page opens by navigation inside the app, focus moves to the h
 
 // F-5 (Piper, src/main.ts render()): R1 says focus moves to the h1 "Deposit received" on load. The router moves focus
 // only on client-side navigation (`!first`), so a real arrival from Stripe (a full page load) leaves focus on <body>.
-known("F-5 [R1] arriving from Stripe (full page load) puts focus on the h1 'Deposit received'", async ({ page }) => {
+test("F-5 [R1] arriving from Stripe (full page load) puts focus on the h1 'Deposit received'", async ({ page }) => {
   await page.goto("/booking/deposit-received");
   await expect(page.getByRole("heading", { level: 1, name: "Deposit received" })).toBeFocused();
 });

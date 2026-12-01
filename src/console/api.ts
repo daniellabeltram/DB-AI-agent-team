@@ -1,22 +1,12 @@
 // The console's only network code: same-origin calls to /api/console/*. The session cookie is HttpOnly; the
 // CSRF token comes from the login response or, after a reload, the readable __Host-csrf cookie.
-// Types are imported as types only (src/lib is proposal-editable; console code may not run it).
+// Types are imported as types only (src/lib is proposal-editable; console code may not run it). The response
+// shapes are contract C-4 1.1.0 as built, used directly with no local widening.
 import type {
   AgentsResponse, ApproveResponse, CancelJobResponse, CreateJobResponse, JobView, LoginResponse, ProposalView,
   RejectResponse,
 } from "../lib/contracts";
 import { createSseParser } from "./sse";
-
-/** contracts.ts banners plus "server_runtime" (Wave 2 ruling 2b), and the server-written banner sentence. */
-export type Banner = ProposalView["banners"][number] | "server_runtime";
-export type ConsoleProposal = Omit<ProposalView, "banners"> & {
-  banners: Banner[];
-  bannerText: string | null;
-  commitUrl?: string;
-  staleFiles?: string[];
-};
-export type ConsoleAgents = AgentsResponse & { budget?: { day: string; used: number; limit: number } };
-export type ConsoleJob = JobView & { cancelRequested?: boolean };
 
 export class ApiError extends Error {
   constructor(
@@ -126,12 +116,12 @@ export async function logout(): Promise<void> {
   setCsrfToken(null);
 }
 
-export const listAgents = () => getJson<ConsoleAgents>("/api/console/agents");
+export const listAgents = () => getJson<AgentsResponse>("/api/console/agents");
 export const createJob = (agent: string, task: string) => getJson<CreateJobResponse>("/api/console/jobs", { method: "POST", body: { agent, task } });
 export const getJob = (id: string, after: number, signal?: AbortSignal) =>
-  getJson<ConsoleJob>(`/api/console/jobs/${encodeURIComponent(id)}?after=${after}`, signal ? { signal } : {});
+  getJson<JobView>(`/api/console/jobs/${encodeURIComponent(id)}?after=${after}`, signal ? { signal } : {});
 export const cancelJob = (id: string) => getJson<CancelJobResponse>(`/api/console/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
-export const getProposal = (id: string) => getJson<ConsoleProposal>(`/api/console/proposals/${encodeURIComponent(id)}`);
+export const getProposal = (id: string) => getJson<ProposalView>(`/api/console/proposals/${encodeURIComponent(id)}`);
 export const approveProposal = (id: string, password: string) =>
   getJson<ApproveResponse>(`/api/console/proposals/${encodeURIComponent(id)}/approve`, { method: "POST", body: { password }, signal: AbortSignal.timeout(60_000) });
 export const rejectProposal = (id: string, reason: string) =>

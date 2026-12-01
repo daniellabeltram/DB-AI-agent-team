@@ -31,9 +31,6 @@ async function horizontalOverflow(page: Page): Promise<string | null> {
 
 /** Known overflow at 200% text, by page or step. Everything not listed passes and must keep passing. */
 const KNOWN_OVERFLOW: Readonly<Record<string, string>> = {
-  "200% text|book step 1": "F-7",
-  "200% text|book step 5": "F-9",
-  "200% text|/console": "F-8",
 };
 
 for (const zoom of ["100% text", "200% text"] as const satisfies readonly Zoom[]) {
@@ -138,9 +135,6 @@ const VIEWPORTS = [
 
 /** At 100% text the bar is sticky on these phones and taller than --pay-bar-height: F-6. */
 const PAYBAR_KNOWN: Readonly<Record<string, string>> = {
-  "iPhone 13 (390x664 visible)|100% text": "F-6",
-  "Pixel 7 (412x839)|100% text": "F-6",
-  "small phone (320x640)|100% text": "F-6",
 };
 
 test.describe("step 5 Pay bar (BP1-BP6)", () => {

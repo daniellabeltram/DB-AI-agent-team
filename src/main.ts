@@ -62,10 +62,9 @@ function start(app: HTMLElement): void {
     const route = ROUTES.find((r) => r.match(currentPath));
     handle = (route?.render ?? renderNotFound)(ctx);
     resend.setActive(currentPath === "/" || currentPath === "/book");
-    if (!first) {
-      window.scrollTo(0, 0);
-      shell.main.querySelector<HTMLElement>("h1")?.focus();
-    }
+    // Client-side navigation moves focus to the h1. A full load of the Stripe return page does too (R1).
+    if (!first) window.scrollTo(0, 0);
+    if (!first || currentPath === "/booking/deposit-received") shell.main.querySelector<HTMLElement>("h1")?.focus();
     first = false;
   };
 

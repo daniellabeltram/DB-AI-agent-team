@@ -10,7 +10,6 @@ import {
   mockForecast,
   mockForms,
   mockStripe,
-  known,
   readAllDrafts,
 } from "./helpers";
 
@@ -418,7 +417,7 @@ test("steps are a11y-clean (axe) with answers present", async ({ page }) => {
 
 // F-2 (Piper, src/styles/base.css .btn--block / src/pages/book.ts #save-draft): the Save button is `hidden` while
 // online with no failure (O3), but .btn--block { display: flex } beats the [hidden] attribute, so it always shows.
-known("F-2 [O3, B5] 'Save my request and send it later' is hidden while online and nothing has failed", async ({ page }) => {
+test("F-2 [O3, B5] 'Save my request and send it later' is hidden while online and nothing has failed", async ({ page }) => {
   await mockForecast(page);
   await page.goto("/book");
   await fillToReview(page, { pkg: "mini", date: DATE, location: "miami-beach", locationName: "Miami Beach" });

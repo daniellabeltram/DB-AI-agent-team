@@ -17,9 +17,12 @@
 .console-view > .btn:first-child { align-self: flex-start; }
 .console-footer { padding-block: var(--space-6); }
 
+/* Field and "Show password" share a line when there's room. When the row is narrow (320 px, or 200% text)
+   the toggle wraps below the field and fills the line; its label may wrap too, so it never sticks out (F-8).
+   The 999:1 grow ratio keeps the toggle at its natural width while it sits beside the field. */
 .console-login__row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.console-login__row .input { flex: 1 1 14rem; }
-.console-login__toggle { flex: 0 0 auto; min-height: var(--target-min); }
+.console-login__row .input { flex: 999 1 14rem; min-width: 0; }
+.console-login__toggle { flex: 1 1 auto; max-width: 100%; min-height: var(--target-min); }
 
 .console-agents { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .console-agent { display: flex; flex-direction: column; gap: var(--space-2); }
