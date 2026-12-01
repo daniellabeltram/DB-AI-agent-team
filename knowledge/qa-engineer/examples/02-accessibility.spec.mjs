@@ -17,6 +17,9 @@ test("review-and-deposit step has no detectable WCAG A/AA violations", async ({ 
   expect(results.violations).toEqual([]);
 });
 
+// NOTE: this fixture is served through page.route with no CSP header, so editing its <style> text is fine here.
+// Against the REAL site (CSP style-src 'self'), addStyleTag() and style="" fail: use document.adoptedStyleSheets
+// with a CSSStyleSheet (see docs/playwright-accessibility.md and tests/e2e/pages.spec.ts).
 test("the scan really catches problems (an unlabeled field + low-contrast text)", async ({ page }) => {
   const broken = PAGE
     .replace('<label for="email">Email (required)</label>', "")

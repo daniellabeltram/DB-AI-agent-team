@@ -31,16 +31,23 @@ await store.delete("jobs/abc");
 
 ## Stores and keys
 
-| Store | Key | Value |
-|---|---|---|
-| `console` | `jobs/<jobId>` | `{ agent, task, status, leaseUntil, continuations, createdAt, proposalId? }` |
-| `console` | `jobs/<jobId>/events/<seq 6-digit>` | `{ t, type, text }` progress lines for polling |
-| `console` | `jobs/<jobId>/checkpoint` | Claude `messages` array for continuation |
-| `console` | `proposals/<id>` | `{ agent, summary, files[], baseCommitSha, status, diff }` |
-| `console` | `audit/<ISO timestamp>-<id>` | `{ action, proposalId, commitSha, files[] }` |
-| `console` | `auth/lockout/<ip-hash>` | failure counter + until |
-| `console` | `budget/<yyyy-mm-dd>` | `{ inputTokens, outputTokens }` |
-| `forecast-cache` (optional) | `<lat>,<lon>,<date>,<hour-bucket>` | Open-Meteo response, at most 15 min old |
+Source of truth: `docs/api.md` §4.3 (the C-4 key list) and the key builders in `netlify/functions/_lib/blobs.ts` (`keys`). Store `console`, site-wide, `consistency: "strong"`. Ids match `^[A-Za-z0-9_-]{1,128}$`; session and lockout keys take a 64-hex hash.
+
+| Key | Value | Written by | Retention |
+|---|---|---|---|
+| `auth/sessions/<sha256(sid)>` | Session record (never the raw session id) | login; logout deletes | Reaper deletes expired ones |
+| `auth/lockout/<hmac(ip)>` | Failure counter + until (login and approve step-up) | login, approve | 15 min lockout |
+| `jobs/<id>` | `{ jobId, agent, task, status, leaseOwner, leaseUntil, continuations, iterations, nextSeq, cancelRequested, createdAt, updatedAt, proposalId?, error? }` | jobs, background, reaper | 30 days after it finishes |
+| `jobs/<id>/events/<seq 000000>` | `JobEvent` progress line for polling | background, reaper | Same as the job |
+| `jobs/<id>/checkpoint` | `{ baseCommitSha, messages }`: the Claude messages, for resume and continuation | background | Same as the job |
+| `proposals/<id>` | Proposal record: files with content, diff, status, `staleFiles?` (the id is derived from the job id) | background (`onlyIfNew`), approve, reject | Kept |
+| `audit/<iso-ts>-<id>` | `{ action, proposalId, jobId, agent, at, commitSha?, files[] }` | approve, reject | Kept |
+| `budget/<YYYY-MM-DD, Florida>` | `{ inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, calls }` for the day | every Claude call | Kept |
+| `ratelimit/<name>` | `{ starts: number[] }`: epoch-ms timestamps in a sliding 60 s window. v1 has one name, `job-starts` (5 job starts per minute, site-wide). **Timestamps only: no IP, no session id, no PII** | `POST /api/console/jobs` | Rewritten on every attempt; entries older than 60 s are dropped |
+
+Optional second store, not built in v1: `forecast-cache`, key `<lat>,<lon>,<date>,<hour-bucket>`, Open-Meteo response at most 15 min old.
+
+A checkpoint holds the owner's task text, repo file contents and model replies. Tell the owner not to paste client data into a task.
 
 ## Never store
 

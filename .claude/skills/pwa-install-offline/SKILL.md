@@ -18,7 +18,7 @@ Required: `name`/`short_name`, `icons` with **192px and 512px** (plus a 512 mask
 
 - **Android/Chromium:** installable after engagement (a tap plus 30 s on the page). Catch `beforeinstallprompt`, call `preventDefault()`, keep the event, show our own "Install app" button, then call `event.prompt()` on tap.
 - **iOS:** no `beforeinstallprompt`. When on iOS and not standalone (`matchMedia('(display-mode: standalone)')` or `navigator.standalone`), show dismissible instructions: Share → *Add to Home Screen*. Since iOS 16.4 this works from Safari, Chrome, Edge, Firefox and Orion.
-- Don't show install prompts on the first visit or during the booking form. Show them on the confirmation screen.
+- Don't show install prompts on the first visit or during the booking form. Show them on the "Deposit received" page (`/booking/deposit-received`, D-007), the post-payment confirmation.
 
 ## Service worker (`src/sw.ts`; human-reviewed only, deny-listed for console proposals)
 

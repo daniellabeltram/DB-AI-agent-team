@@ -13,8 +13,8 @@ Source: `docs/04-agent-console-and-security.md` §5.3–5.6.
 ## Console password gate
 
 - One owner password. Only `CONSOLE_PASSWORD_HASH` is stored (`scrypt$N$r$p$salt$hash`, Node `crypto.scrypt`, a random 16-byte salt). Compare with `crypto.timingSafeEqual`.
-- `POST /api/console/login`: `rateLimit` 5/60 s per IP, plus a lockout in Blobs (`auth/lockout/<ip-hash>`) for 15 min after 10 failures. The response is the same for every failure.
-- Session cookie: `__Host-session=<payload>.<HMAC-SHA256(SESSION_SECRET)>`; `HttpOnly; Secure; SameSite=Strict; Path=/`; payload `{ sid, exp: now+8h }`. Rotating `SESSION_SECRET` logs everyone out.
+- `POST /api/console/login`: `rateLimit` 5/60 s per IP, plus a lockout in Blobs (`auth/lockout/<hmac(ip)>`) for 15 min after 10 failures. The response is the same for every failure.
+- Session cookie: `__Host-session=<sid>.<HMAC(SESSION_SECRET-derived key, sid)>`; `HttpOnly; Secure; SameSite=Strict; Path=/`. The session is a **server-side record** in Blobs (`auth/sessions/<sha256(sid)>`): 30 min idle, 8 h absolute, and logout deletes it (`netlify/functions/_lib/auth.ts`). Rotating `SESSION_SECRET` logs everyone out.
 - **Every** `/api/console/*` function calls `requireSession(req)` first (401 otherwise). Hiding the page isn't security. On the Free plan there's no Netlify site password, so this gate is the only one (D-005).
 - Login form allows paste and password managers (WCAG 2.2 SC 3.3.8). No CAPTCHA.
 
@@ -24,7 +24,7 @@ State-changing console calls (approve, reject, jobs, cancel, logout) need: `Same
 
 ## Headers (netlify.toml)
 
-CSP `default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`, plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, and `Cache-Control: no-store` on `/console/*`.
+CSP (as in `netlify.toml`): `default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'`. **`style-src 'self'` has no `'unsafe-inline'`**: no `<style>` blocks, no `style="..."` attributes and no `element.setAttribute("style", …)` in shipped code. Style through classes in files under `src/styles/`, or set properties with the CSSOM (`el.style.setProperty(...)`, which CSP allows). Plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, and `Cache-Control: no-store` on `/console/*`.
 
 ## Secrets
 

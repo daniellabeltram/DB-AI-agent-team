@@ -194,12 +194,20 @@ DENY  (always): netlify/functions/**  netlify.toml  _headers  _redirects  public
                 **/package.json  **/package-lock.json  pnpm-lock.yaml  .npmrc  vite.config.*  tsconfig*.json
                 .github/**  .env*  .claude/settings*.json  CLAUDE.md  **/*.pem  **/*.key
                 src/content/payment-links.ts (Stripe Payment Link URLs: changing it could redirect client payments)
-                src/sw.ts (service worker: can hijack every request; human edits only)
+                src/sw.ts  public/sw.js (service worker: can hijack every request; human edits only)
+                src/console/**  src/pages/console.ts (console UI and its loader: the owner types the password there)
+                tests/guards/** (build guard scripts)  docs/decisions.md (owner decisions)
+                src/lib/score.ts  src/lib/golden-hour.ts  src/lib/locations.ts (run inside forecast.mts, next to secrets)
+                **/node_modules/** (a nested copy would shadow a real dependency)
+                also: yarn.lock, npm-shrinkwrap.json, vitest.config.*, playwright.config.*, nested CLAUDE.md
 READ:           everything in ALLOW plus netlify/functions/** (read only, minus _lib/auth*), README.md, CLAUDE.md
+                (never .env*, *.pem, *.key, .claude/settings*)
 LIMITS:         ≤ 20 files per proposal, ≤ 200 KB per file, UTF-8 text only, no binary, no symlinks (mode 120000)
 ```
 
 Why deny `netlify/functions/**`: those files *are* the gate (auth, approve, commit). If an agent could change them, one approved but subtly malicious diff could remove the human-approval step. Why deny `package.json` and lockfiles: supply-chain risk (OWASP LLM03). A human makes those changes in a normal PR. `.claude/agents/**` and `.claude/skills/**` are allowed so the `meta-agent` can improve the team, and every change is still approved by a human. `CLAUDE.md` is denied because it steers every agent; the canonical policy is the `llm-agent-security` skill.
+
+**Banners.** The server computes the proposal banners from the paths (S-8), never from the model. There are four: `booking_payment_flow` (booking or payment files), `agent_team` (`.claude/**`, `knowledge/**`), `console_surface` (`index.html`, `src/main.ts`, `src/pages/console.ts`, `src/components/**`, `src/styles/**`: code or CSS that also loads on `/console`) and `server_runtime` (`src/lib/{golden-hour,locations,score}.ts`; dormant in v1 because those files are deny-listed). Source: `netlify/functions/_lib/paths.ts` (`proposalRiskFlags`) and `_lib/proposals.ts` (`bannersFor`); contract `ProposalBanner` in `src/lib/contracts.ts`.
 
 ### 5.3 Password gate and sessions
 

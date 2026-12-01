@@ -14,7 +14,7 @@ Liquid Glass is Apple's translucent, light-refracting design language. We take i
 
 ```css
 .glass {
-  background: var(--glass-fill);                 /* e.g. rgb(255 255 255 / 0.55) */
+  background: var(--glass-fill);                 /* light: rgb(255 255 255 / 0.72); dark: rgb(30 30 32 / 0.8) */
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   border: 1px solid var(--glass-stroke);          /* thin light edge */
@@ -35,7 +35,8 @@ Glass goes on **controls and bars that float over content** (tab bar, toolbars, 
 - Type: `-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif`. Sizes in `rem`: 34 / 28 / 22 / 17 (body) / 15 / 13. Line height 1.3–1.5. Scales with the user's text size.
 - Radii: 12 (controls), 20 (cards), 28 (sheets), full (pills). Spacing: 4-pt grid (4, 8, 12, 16, 24, 32).
 - Depth: `--shadow-float` and `--shadow-raised`; at most 3 elevation levels.
-- Dark mode: `prefers-color-scheme: dark` with tuned glass fill (`rgb(30 30 32 / 0.55)`).
+- Dark mode: `prefers-color-scheme: dark` with the glass fill at alpha **≥ 0.8** (`rgb(30 30 32 / 0.8)`). Lower alphas fail: at 0.72 the focus ring over a white sky drops below 3:1 and secondary text below 4.5:1. Dark `--focus` is `#6cb0ff`.
+- Contrast-critical values as built (`src/styles/tokens.css`, checked by `tests/unit/contrast.test.ts`): light `--text-secondary` **#3c3c41** (the old #4a4a4f was too light over glass above black), light `--focus` **#0050b8** (the old #0a64d6 was under 3:1 there), light `--glass-fill` `rgb(255 255 255 / 0.72)`. Don't lighten them without re-running the contrast test.
 
 ## Accessibility limits (non-negotiable)
 

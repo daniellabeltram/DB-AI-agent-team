@@ -37,9 +37,11 @@ for (const [theme, T] of [["light", L], ["dark", D]]) {
   check(theme, T, "focus", "bg", 3, "focus ring (UI)");
   for (const [name, bgc] of Object.entries(WORST_BACKGROUNDS)) {
     const behind = over(rgba(T["glass-fill"]), bgc); // what the eye sees through the glass (ignoring blur)
-    const r = ratio(rgba(T["text-primary"]), behind);
-    rows.push([theme, `text-primary on glass over ${name}`, r.toFixed(2), 4.5, "tab bar / sheet"]);
-    assert.ok(r >= 4.5, `${theme}: glass over ${name} = ${r.toFixed(2)}`);
+    for (const [fg, min, note] of [["text-primary", 4.5, "tab bar / sheet"], ["text-secondary", 4.5, "secondary text on glass"], ["focus", 3, "focus ring over glass"]]) {
+      const r = ratio(rgba(T[fg]), behind);
+      rows.push([theme, `${fg} on glass over ${name}`, r.toFixed(2), min, note]);
+      assert.ok(r >= min, `${theme}: ${fg} on glass over ${name} = ${r.toFixed(2)} < ${min}`);
+    }
   }
 }
 for (const s of ["score-great", "score-good", "score-fair", "score-poor"]) check("light", L, "on-accent", s, 4.5, "score badge (white label)");

@@ -27,7 +27,7 @@ Sources: https://open-meteo.com/en/docs (read 2026-11-30) · a live response cap
 | `cloud_cover_low` | Low clouds and fog **up to 3 km** | % |
 | `cloud_cover_mid` | Mid clouds **3–8 km** | % |
 | `cloud_cover_high` | High clouds **from 8 km** | % |
-| `visibility` | Viewing distance in **meters**, influenced by low clouds, humidity and aerosols | **m** (divide by 1000 for km) |
+| `visibility` | Viewing distance in **meters**, influenced by low clouds, humidity and aerosols | **m** (divide by 1000 for km) with default units. **Feet (`ft`) when `precipitation_unit=inch` is requested**, which the built function does: always read `hourly_units.visibility`, convert `m` or `ft` to km, and fail (502) on any other unit (`netlify/functions/_lib/open-meteo.ts` `visibilityToKm`) |
 | `apparent_temperature` | Feels-like temperature combining wind chill, humidity and solar radiation | °F |
 | `is_day` | 1 if the time step has daylight, 0 at night | — |
 | `sunshine_duration` | Seconds per day with direct normal irradiance > 120 W/m² (WMO); always less than daylight duration | s |

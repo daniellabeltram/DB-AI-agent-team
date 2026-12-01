@@ -29,14 +29,34 @@ Normalize first, then reject: absolute paths, `..`, `\`, URL-encoded dots (`%2e`
 ```
 WRITE ALLOW: src/**  public/**  docs/**  tests/**  index.html  .claude/agents/**  .claude/skills/**  knowledge/**
 DENY:        netlify/functions/**  netlify.toml  _headers  _redirects  public/_headers  public/_redirects
-             **/package.json  **/package-lock.json  pnpm-lock.yaml  .npmrc  vite.config.*  tsconfig*.json
-             .github/**  .env*  .claude/settings*.json  CLAUDE.md  src/sw.ts  **/*.pem  **/*.key
+             **/package.json  **/package-lock.json  pnpm-lock.yaml  yarn.lock  npm-shrinkwrap.json  .npmrc
+             vite.config.*  vitest.config.*  playwright.config.*  tsconfig*.json
+             .github/**  .env*  .claude/settings*.json  CLAUDE.md (also nested)  **/*.pem  **/*.key
+             src/sw.ts  public/sw.js  (service worker source and its built copy)
              src/content/payment-links.ts  (Stripe Payment Link URLs: a changed link could send client money elsewhere)
+             src/console/**  src/pages/console.ts  (the console UI and its loader: the owner types the password there)
+             tests/guards/**  (the build's guard scripts)  docs/decisions.md  (the owner's decisions)
+             src/lib/score.ts  src/lib/golden-hour.ts  src/lib/locations.ts  (run inside forecast.mts, next to secrets: H-2)
+             **/node_modules/**  (a nested node_modules shadows a real dependency for every file below it)
 READ ALLOW:  WRITE ALLOW + netlify/functions/** (except _lib/auth*) + README.md + CLAUDE.md
+READ DENY:   netlify/functions/_lib/auth*  .env*  *.pem  *.key  .claude/settings*
 LIMITS:      ≤ 20 files, ≤ 200 KB each, UTF-8 text only, mode 100644 only (no symlinks or executables)
 ```
 
-`CLAUDE.md` is deny-listed because it steers every agent. Changes to it go through a human commit.
+Deny entries are matched **case-insensitively** (so `NETLIFY.TOML` or `src/SW.ts` fail too); allow entries are case-sensitive. Paths also fail on `%`, trailing dots in a segment, hidden Unicode and characters outside `A-Za-z0-9._@+-/`. Source of truth: `netlify/functions/_lib/paths.ts` (`WRITE_DENY`, `READ_DENY`); if this block and that file disagree, the code and its tests are right, so fix this block.
+
+`CLAUDE.md` is deny-listed because it steers every agent. Changes to it go through a human commit. `docs/decisions.md` is deny-listed so no agent can rewrite the owner's decisions.
+
+### Server-computed banners (S-8)
+
+The server computes the banners from the proposed paths (`proposalRiskFlags` in `paths.ts`, `bannersFor` in `_lib/proposals.ts`); the agent never sets them. The console shows them above the diff. Contract type: `ProposalBanner` in `src/lib/contracts.ts`.
+
+| Banner | Fires for | Notes |
+|---|---|---|
+| `booking_payment_flow` | pricing, booking-ref, reschedule, policy, deposit-received, booking schema or contracts, `copy.ts`, `index.html`, `src/main.ts`, `src/api.ts`, `src/offline/`, book and questionnaire pages, or any path matching payment, deposit, stripe, price, booking, questionnaire or form | One banner for both the booking and the payment areas |
+| `agent_team` | `.claude/**`, `knowledge/**` | Changes how agents behave |
+| `console_surface` | `index.html`, `src/main.ts`, `src/pages/console.ts`, `src/components/**`, `src/styles/**` | This code or CSS also loads on `/console`, where the owner types the password (M-1) |
+| `server_runtime` | `src/lib/{golden-hour,locations,score}.ts` | Dormant backstop: those files are deny-listed, so they can't be on an approvable proposal in v1 |
 
 ## Reviewing a proposal (security-expert sign-off)
 

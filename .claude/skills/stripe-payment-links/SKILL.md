@@ -18,7 +18,7 @@ Sources: https://docs.stripe.com/payment-links · https://docs.stripe.com/paymen
 | portrait | Deposit · Portrait session | $90.00 | 1 |
 | couples | Deposit · Couples session | $97.50 | 1 |
 | family | Deposit · Family session | $112.50 | 1 |
-| event | Deposit · Event (per hour) | $60.00 | **adjustable, min 2** (set a sensible max, e.g. 12) |
+| event | Deposit · Event (per hour) | $60.00 | **adjustable, min 2, max 8** (`EVENT_MAX_HOURS` in `src/lib/pricing.ts`; keep the Dashboard max and that constant in step, see `docs/stripe-setup-checklist.md`) |
 
 - **After the payment → Redirect** to `https://<site>/booking/deposit-received`. Stripe can also add `{CHECKOUT_SESSION_ID}` to the URL, but we don't need it because we have no key to look it up.
 - Turn on email receipts, and **email notifications for all successful payments** (Dashboard → Personal details).

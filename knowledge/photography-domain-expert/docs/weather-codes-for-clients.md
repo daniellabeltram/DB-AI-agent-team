@@ -15,4 +15,4 @@ Source: https://open-meteo.com/en/docs (WMO weather interpretation codes, read 2
 
 - `precipitation_probability` = the chance of more than 0.1 mm in the **preceding hour** (30-member ensemble). Say "40% chance of rain around 5 PM", never "it will rain".
 - `apparent_temperature` = feels-like (humidity, wind, sun): "Feels like 92°F: we'll take shade breaks".
-- `visibility` is in **meters**. Under about 2,000 m, say "hazy".
+- `visibility` is in **meters** by default (feet when `precipitation_unit=inch`, as the built function requests; it converts to km before scoring). Under about 2,000 m, say "hazy".

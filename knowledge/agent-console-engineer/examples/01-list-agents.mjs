@@ -4,9 +4,10 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 
-// Alias → API model ID (Claude API reference, cached 2026-11). Full IDs must be on this allow-list too.
-const MODEL_IDS = { opus: "claude-opus-5-5", inherit: "claude-opus-5-5", sonnet: "claude-sonnet-5-5",
-  haiku: "claude-haiku-5-5", fable: "claude-fable-5-2" };
+// Alias → API model ID, as built in netlify/functions/_lib/agents.ts (MODEL_IDS). Only opus, sonnet and haiku map.
+// `inherit` and `fable` (valid in Claude Code) are REJECTED by the console, and so is a missing `model:`.
+// Full IDs must be on this allow-list too.
+const MODEL_IDS = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
 const ALLOWED_FULL_IDS = new Set(Object.values(MODEL_IDS));
 
 // Minimal YAML frontmatter reader for our files: "key: value" scalars and "- item" lists.
@@ -26,7 +27,8 @@ export function parseAgent(text, file) {
   const pers = /^## Personality\n([\s\S]*?)(?:\n## |\s*$)/.exec(body);
   if (!fm.name || !fm.description) throw new Error(`${file}: name and description are required`);
   if (!pers) throw new Error(`${file}: body must start with ## Personality`);
-  const alias = fm.model ?? "inherit";
+  const alias = fm.model;
+  if (!alias) throw new Error(`${file}: model missing`);
   const model = MODEL_IDS[alias] ?? (ALLOWED_FULL_IDS.has(alias) ? alias : null);
   if (!model) throw new Error(`${file}: model ${alias} is not allowed`);
   return { name: fm.name, description: fm.description, model, effort: fm.effort ?? "medium",
@@ -43,4 +45,21 @@ assert.ok(agents.every((a) => a.personality.length > 20));
 assert.equal(agents.find((a) => a.name === "ui-designer-apple-liquid-glass").personality.startsWith("You are **Sable**"), true);
 assert.equal(agents.find((a) => a.name === "payments-stripe-expert").model, "claude-opus-5-5");
 assert.throws(() => parseAgent("---\nname: x\ndescription: y\nmodel: gpt-9\n---\n## Personality\nHi there, I am x.", "x.md"), /not allowed/);
+for (const rejected of ["inherit", "fable"]) {
+  assert.throws(() => parseAgent(`---\nname: x\ndescription: y\nmodel: ${rejected}\n---\n## Personality\nHi there, I am x.`, "x.md"), /not allowed/);
+}
+assert.throws(() => parseAgent("---\nname: x\ndescription: y\n---\n## Personality\nHi there, I am x.", "x.md"), /model missing/);
+
+// Budget with a server-side fallback: sum usage.iterations (every attempt is billed), as billedUsage() does in
+// netlify/functions/_lib/claude.ts. Without iterations, the top-level usage counts. Haiku 5.5 has no fallback.
+export function billedTokens(usage) {
+  const rows = Array.isArray(usage.iterations) && usage.iterations.length > 0 ? usage.iterations : [usage];
+  return rows.reduce((n, u) => n + (u.input_tokens ?? 0) + (u.output_tokens ?? 0)
+    + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), 0);
+}
+assert.equal(billedTokens({ input_tokens: 100, output_tokens: 50 }), 150);
+assert.equal(billedTokens({ input_tokens: 10, output_tokens: 5, iterations: [
+  { type: "message", input_tokens: 100, output_tokens: 20 },
+  { type: "fallback_message", input_tokens: 100, output_tokens: 30, cache_read_input_tokens: 40 },
+] }), 290);
 console.log(`\n${agents.length} agents parsed; every card has a personality and an allowed model.`);

@@ -16,6 +16,7 @@ Detail: `docs/05-testing-and-accessibility.md`.
 - **MSW** (or undici `MockAgent`) for Open-Meteo, the Claude API and the GitHub API. **No real network calls in tests.** Use recorded fixtures in `tests/fixtures/` with synthetic data only.
 - **Playwright** (`--trace off` unless debugging) with `devices['iPhone 15']` and `devices['Pixel 7']`, against `netlify dev` or a deploy URL.
 - **@axe-core/playwright** in every page test.
+- **CSP in tests:** the site's CSP is `style-src 'self'` (no `'unsafe-inline'`). Playwright `addStyleTag()` and inline `style=` fail against it, so inject test CSS with `document.adoptedStyleSheets` and a `CSSStyleSheet` (see `tests/e2e/layout.spec.ts`).
 
 ## Must-have suites
 

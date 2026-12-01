@@ -12,7 +12,7 @@ Sources (read 2026-11-30): https://developer.mozilla.org/en-US/docs/Web/CSS/back
 
 - Detects whether the user asked the device to **reduce transparent or translucent effects**. Values: `no-preference`, `reduce`.
 - **Experimental**, with limited support: Chrome/Edge 118+, Chrome Android 118+, Samsung Internet 25+, Opera. **Not Safari, not iOS Safari, not Firefox.**
-- Consequence: on iPhone we **can't detect** Reduce Transparency from CSS. So the **default glass must already be legible** (0.72 fill, verified by `examples/02-contrast-check.mjs`), rather than relying on the media query to rescue it. Also honor `prefers-contrast: more`.
+- Consequence: on iPhone we **can't detect** Reduce Transparency from CSS. So the **default glass must already be legible** (light 0.72 fill; **dark fill alpha ≥ 0.8**, because at 0.72 the dark focus ring and secondary text fail over a white sky; verified by `examples/02-contrast-check.mjs` and, as built, `tests/unit/contrast.test.ts` on `src/styles/tokens.css`), rather than relying on the media query to rescue it. Also honor `prefers-contrast: more`.
 
 ```css
 .glass { background: var(--glass-fill); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); }

@@ -7,7 +7,7 @@ export const PACKAGES = {
   portrait: { label: "Portrait", totalCents: 30000, minutes: 60, photos: 25 },
   couples:  { label: "Couples",  totalCents: 32500, minutes: 60, photos: 30 },
   family:   { label: "Family",   totalCents: 37500, minutes: 60, photos: 35, maxPeople: 6 },
-  event:    { label: "Event",    perHourCents: 20000, minHours: 2 },
+  event:    { label: "Event",    perHourCents: 20000, minHours: 2, maxHours: 8 }, // max = the Payment Link's adjustable-quantity max (src/lib/pricing.ts EVENT_MAX_HOURS)
 };
 export const DEPOSIT_PERCENT = 30;
 export const depositCents = (total) => Math.round((total * DEPOSIT_PERCENT) / 100);
@@ -18,6 +18,7 @@ export function quote(id, { hours } = {}) {
   let total;
   if (id === "event") {
     if (!Number.isInteger(hours) || hours < p.minHours) throw new Error("Events are booked by the hour, 2-hour minimum");
+    if (hours > p.maxHours) throw new Error("Events are booked by the hour, 8-hour maximum");
     total = p.perHourCents * hours;
   } else total = p.totalCents;
   const deposit = depositCents(total);
@@ -44,8 +45,11 @@ for (const h of [2, 3, 5]) {
 }
 assert.throws(() => quote("event", { hours: 1 }), /2-hour minimum/);
 assert.throws(() => quote("event", { hours: 2.5 }), /2-hour minimum/);
-// Floating point trap the integer-cents rule avoids:
-console.log("\nWhy cents: 325 * 0.3 =", 325 * 0.3, "but depositCents(32500) =", depositCents(32500));
+assert.throws(() => quote("event", { hours: 9 }), /8-hour maximum/);
+assert.equal(quote("event", { hours: 8 }).total, 160000);
+// Floating point trap the integer-cents rule avoids. (Not 325 * 0.3: that is exactly 97.5, so it proves nothing.)
+assert.notEqual(0.1 + 0.2, 0.3);
+console.log("\nWhy cents: 0.1 + 0.2 =", 0.1 + 0.2, "in dollars, but 10 + 20 =", 10 + 20, "in cents; depositCents(32500) =", depositCents(32500));
 // The Stripe Payment Link for events uses a $60.00 unit price and adjustable quantity with min 2.
 assert.equal(depositCents(PACKAGES.event.perHourCents), 6000);
 console.log("All D-007 amounts verified.");

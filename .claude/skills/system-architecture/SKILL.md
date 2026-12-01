@@ -34,12 +34,18 @@ Push to main → Netlify build → production deploy
 
 | Path | Owns | Rules |
 |---|---|---|
-| `src/lib/` | Pure shared logic: `golden-hour.ts`, `score.ts`, `booking-schema.ts`, `locations.ts` | No DOM, no `fetch`, no env. Imported by the browser **and** functions. 100% unit-tested |
-| `src/pages/`, `src/components/` | UI | Talks only to `/api/*` and `POST /` (Forms) |
-| `src/sw.ts` | Service worker | Human-reviewed only (deny-listed for console proposals) |
+| `src/lib/` | Pure shared logic: `golden-hour.ts`, `score.ts`, `locations.ts`, `booking-schema.ts`, `pricing.ts`, `contracts.ts` | No DOM, no `fetch`, no env. Imported by the browser **and** functions. 100% unit-tested. **`golden-hour.ts`, `score.ts` and `locations.ts` are deny-listed for console proposals** (H-2): `forecast.mts` runs them next to the secrets, so score tuning is a human commit |
+| `src/pages/`, `src/components/` | UI | Talks only to `/api/*` and `POST /` (Forms). Proposable, **except `src/pages/console.ts`** (the console loader, deny-listed, M-1). Changes to `src/main.ts`, `src/components/**`, `src/styles/**` and `index.html` get the `console_surface` banner |
+| `src/console/**` | Agent Console UI | Deny-listed. Imports only from itself or other deny-listed files (`import type` for proposable ones) |
+| `src/sw.ts`, `public/sw.js` | Service worker | Human-reviewed only (both deny-listed for console proposals) |
+| `src/content/payment-links.ts` | Stripe Payment Link URLs | Deny-listed: a changed link could redirect client money |
 | `netlify/functions/*.mts` | HTTP endpoints | Thin: auth → validate → call `_lib` → respond |
-| `netlify/functions/_lib/` | auth, paths allow-list, github, claude, blobs, budget | Security-critical; deny-listed for console proposals |
-| `.claude/agents`, `.claude/skills` | Agent team | Bundled into functions with `included_files` |
+| `netlify/functions/_lib/` | auth, paths allow-list, github, claude, blobs, budget, jobs, proposals | Security-critical; deny-listed for console proposals |
+| `tests/guards/**` | Build guard scripts (`guard:src`, `guard:dist`) | Deny-listed: parse-only, independent copies of the contracts (ADR-008) |
+| `docs/decisions.md` | Owner decisions | Deny-listed: no agent rewrites them |
+| `.claude/agents`, `.claude/skills` | Agent team | Bundled into functions with `included_files`; proposals get the `agent_team` banner |
+
+Source of truth for every deny entry: `netlify/functions/_lib/paths.ts` (`WRITE_DENY`); full list in the `llm-agent-security` skill.
 
 ## API contract rules
 
@@ -58,7 +64,7 @@ Write new ones as `docs/adr/NNN-title.md` (Context, Decision, Consequences, Alte
 
 ## Review checklist for any design
 
-- [ ] Fits D-001…D-006
+- [ ] Fits D-001…D-007
 - [ ] No secret or client PII reaches the browser bundle, Blobs or agent prompts
 - [ ] Each step stays within the function time and size limits
 - [ ] Shared logic lives in `src/lib`, not duplicated

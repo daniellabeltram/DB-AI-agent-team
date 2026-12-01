@@ -18,11 +18,11 @@
   --bg: #faf7f2;               /* warm paper */
   --surface: #ffffff;
   --text-primary: #1d1d1f;
-  --text-secondary: #4a4a4f;
+  --text-secondary: #3c3c41;   /* dark enough to stay >= 4.5:1 even over light glass above black (was #4a4a4f); as built in src/styles/tokens.css */
   --accent: #8a4b08;           /* golden-hour amber, dark enough for white text */
   --on-accent: #ffffff;
   --twilight: #1f2a37;         /* blue hour */
-  --focus: #0a64d6;
+  --focus: #0050b8;            /* >= 3:1 on the page and over glass above black (was #0a64d6) */
   --score-great: #1e6b3a;      /* always with a text label */
   --score-good: #2f5d8a;
   --score-fair: #7a4f00;
@@ -47,7 +47,9 @@
     --bg: #111113; --surface: #1c1c1e;
     --text-primary: #f5f5f7; --text-secondary: #c7c7cc;
     --accent: #f0a640; --on-accent: #1d1d1f;
-    --glass-fill: rgb(30 30 32 / 0.72); --glass-stroke: rgb(255 255 255 / 0.12);
+    --focus: #6cb0ff;          /* the light-mode blue is only ~2.5:1 on the dark page */
+    /* Dark glass alpha >= 0.8: at 0.72 secondary text over a white sky drops to ~3.9:1 and the focus ring to ~2.9:1 */
+    --glass-fill: rgb(30 30 32 / 0.8); --glass-stroke: rgb(255 255 255 / 0.12);
     --surface-solid: #1c1c1e;
   }
 }

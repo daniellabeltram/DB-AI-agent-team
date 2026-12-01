@@ -20,13 +20,17 @@ Use the hours that overlap the session window. Default: evening golden hour plus
 rain  (35): p = max precipitation_probability
             35 if p ≤ 20; linear to 0 at p = 70
 light (25): start 25; minus 0.25 × max(0, cloud_cover_low − 40)
-            +5 bonus (cap 25) if 20 ≤ (cloud_cover_mid + cloud_cover_high)/2 ≤ 70 and cloud_cover_low ≤ 40
+            +5 bonus (cap 25) if 20 ≤ (cloud_cover_mid + cloud_cover_high)/2 ≤ 70 and cloud_cover_low ≤ 40   ← can never change the score, see "Open items"
 wind  (20): g = max wind_gusts_10m (mph); 20 if g ≤ 12; linear to 0 at 30 (beach presets: 0 at 25)
 heat  (10): a = mean apparent_temperature (°F); 10 if a ≤ 88; linear to 0 at 100
-haze  (10): v = mean visibility / 1000 (Open-Meteo returns METERS); 10 if v ≥ 10 km; linear to 0 at 2 km
+haze  (10): v = mean visibility in km; 10 if v ≥ 10 km; linear to 0 at 2 km. UNIT: Open-Meteo returns METERS by default but FEET
+            when precipitation_unit=inch is requested (the built forecast function does). Read hourly_units.visibility:
+            "m" → ÷ 1000; "ft" → × 0.0003048; any other unit → error (502 forecast_unavailable). Never assume meters.
 storm cap: any weather_code in {95, 96, 97, 99} in the window (97 = heavy thunderstorm per Open-Meteo docs) → value = min(value, 30) + a warning reason
 round to an integer, clamp 0..100
 ```
+
+As built: `src/lib/score.ts` (`score()`, `STORM_CODES` = 95, 96, 97, 99, `MAX_POINTS`, `STORM_CAP` = 30) and `netlify/functions/_lib/open-meteo.ts` (`visibilityToKm`). The score function takes `visibilityKm`, so the unit conversion happens before it. Both `src/lib/score.ts` and `src/lib/locations.ts` are deny-listed for console proposals, so rule changes are human commits.
 
 | Label | Range | UI text |
 |---|---|---|
@@ -41,7 +45,7 @@ Generate one short reason for each factor that lost more than 3 points, worst fi
 
 ## Confidence by lead time
 
-Days 0–3 **High** · 4–7 **Medium** ("check again closer to the date") · 8–16 **Low** ("early outlook") · > 16: no score, show sun times and "Forecast opens 16 days before".
+Lead 0–3 days **High** · 4–7 **Medium** ("check again closer to the date") · 8–15 **Low** ("early outlook"; the 16th forecast day is lead 15) · 16 or more: no score (`score: null`, `confidence.level: "none"`), show sun times and "Forecast opens 16 days before". As built in `confidenceForLead()` (`src/lib/golden-hour.ts`) and contract C-3.
 
 ## Session-type notes
 
@@ -53,9 +57,10 @@ Days 0–3 **High** · 4–7 **Medium** ("check again closer to the date") · 8�
 
 If bad weather cancels an outdoor shoot, the deposit moves free. Daniella decides; the app shows the evidence. **Proposed guideline (owner to confirm):** offer a weather move when the session window has a thunderstorm code (95, 96, 97 or 99), **or** a max rain chance of 60% or more, **or** a score below 40. Show it as "Weather move available" with the reasons, and never refund automatically.
 
-## Open tuning item (2026-11-30)
+## Open items for `photography-domain-expert` (Dawn) and the owner
 
-Real data (Miami Beach, Dec 1, 2026) scored **85 "Great"** with **100% low cloud** across the window. Proposal for the domain expert: if mean `cloud_cover_low` ≥ 90%, cap the label at "Good", with the reason "Overcast: soft, even light, no golden glow". See `knowledge/photography-domain-expert/examples/01-weather-reschedule-decisions.md`.
+1. **The +5 mid/high cloud bonus can never change the light score as written.** The bonus needs `cloud_cover_low ≤ 40`, but then the low-cloud penalty `0.25 × max(0, low − 40)` is already 0, so light is 25 + 5 = 30 and the cap of 25 removes the bonus. In `src/lib/score.ts` the line is `Math.min(25, 25 - 0.25 * max(0, low - 40) + bonus)`. The photographic idea (some mid/high cloud makes a better sunset) is not scored at all today. Dawn and the owner should either drop the bonus line or rebalance, for example by lowering the base to 20 when there is no mid/high cloud. Until they decide, do not change the code: the build follows this skill.
+2. **100% low cloud still scores high.** Real data (Miami Beach, Dec 1, 2026) scored **85 "Great"** with **100% low cloud** across the window. Proposal: if mean `cloud_cover_low` ≥ 90%, cap the label at "Good", with the reason "Overcast: soft, even light, no golden glow". **Owner default for v1 (build plan §3): this cap is NOT applied.** See `knowledge/photography-domain-expert/examples/01-weather-reschedule-decisions.md`.
 
 ## Changing the rules
 
@@ -63,4 +68,4 @@ Only `photography-domain-expert` changes the weights or curves, and records why 
 
 ## Test cases (minimum)
 
-Clear and calm → Great; p = 70 → Poor; storm code → ≤ 30; beach gusts 25 → wind 0; low cloud 100 → light 10; all inputs at the boundaries.
+Clear and calm → Great; **p = 70 → rain 0 and, with every other factor at its best (25 + 20 + 10 + 10), a total of 65 = "Good", not Poor** (the earlier "→ Poor" was wrong: rain alone can cost at most 35 of the 100); p = 70 with other factors also bad → Fair or Poor; storm code (95, 96, **97** and 99 each) → ≤ 30; beach gusts 25 → wind 0; low cloud 100 → light 10; visibility in feet (`ft`) gives the same score as the same distance in meters; an unknown visibility unit → error; all inputs at the boundaries.

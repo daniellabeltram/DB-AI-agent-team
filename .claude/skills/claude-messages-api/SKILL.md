@@ -18,11 +18,12 @@ Sources: https://platform.claude.com/docs/en/build-with-claude/streaming · http
 
 | Frontmatter | API model | $/MTok in/out |
 |---|---|---|
-| `opus`, `inherit`, omitted | `claude-opus-5-5` | 4 / 20 |
+| `opus` | `claude-opus-5-5` | 4 / 20 |
 | `sonnet` | `claude-sonnet-5-5` | 2 / 10 |
 | `haiku` | `claude-haiku-5-5` | 0.10 / 0.50 |
-| `fable` | `claude-fable-5-2` | 8 / 40 |
-| full ID | must be on an allow-list | — |
+| full ID | accepted only if it equals one of the three IDs above | — |
+
+**Only `opus`, `sonnet` and `haiku` map** (`MODEL_IDS` in `netlify/functions/_lib/agents.ts`). The console **rejects `inherit`, `fable` and a missing `model:`**, even though Claude Code accepts them.
 
 ## Current-model rules (don't use old patterns)
 
@@ -30,7 +31,7 @@ Sources: https://platform.claude.com/docs/en/build-with-claude/streaming · http
 - **Forced tool choice** (`tool_choice` `any` or `tool`) returns **400** on Opus 5.5, Sonnet 5.5 and Fable 5.2. Use `auto` + `strict: true` on the tool + a system-prompt instruction.
 - **No assistant prefill.**
 - No `temperature`/`top_p`/`top_k`.
-- **Refusals:** check `stop_reason === "refusal"` before using content or running tools. Enable server-side fallbacks for Opus 5.5 / Sonnet 5.5 via `client.beta.messages…` with beta `server-side-fallback-2026-07-01` and `fallbacks: "default"`, and tell the user when a fallback model answered.
+- **Refusals:** check `stop_reason === "refusal"` before using content or running tools. Enable server-side fallbacks for Opus 5.5 / Sonnet 5.5 via `client.beta.messages…` with beta `server-side-fallback-2026-07-01` and `fallbacks: "default"`, and tell the user when a fallback model answered. **Haiku 5.5 has no server-side fallback**: a Haiku refusal stays a refusal (no 400), so the refusal path must still run no tools.
 
 ## Streaming chat (sync function, must finish in 60 s)
 
@@ -59,7 +60,7 @@ Use the SDK helpers and typed errors (`Anthropic.RateLimitError` etc.). Don't wr
 ## Caching and usage
 
 - System prompt first with `cache_control`; keep the tool list fixed and in a stable order. Check `usage.cache_read_input_tokens`.
-- After each call, add `usage.input_tokens + output_tokens` to the daily budget (the `llm-cost-control` skill).
+- After each call, add input + output + cache read + cache creation tokens to the daily budget (the `llm-cost-control` skill; S-6). When a server-side fallback ran, **sum `usage.iterations`** (every attempt is billed; the top-level `usage` covers only the serving attempt), as `billedUsage()` does in `netlify/functions/_lib/claude.ts`.
 
 ## Errors
 

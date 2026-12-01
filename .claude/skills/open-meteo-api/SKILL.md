@@ -21,6 +21,8 @@ Sources: https://open-meteo.com/en/docs · https://open-meteo.com/en/terms · de
 - `daily=sunrise,sunset,daylight_duration,sunshine_duration,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,weather_code,temperature_2m_max`
 - `hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation_probability,wind_speed_10m,wind_gusts_10m,uv_index,visibility,is_day,weather_code,relative_humidity_2m,temperature_2m,apparent_temperature`
 
+**Visibility unit trap:** `visibility` is in meters by default, but in **feet when `precipitation_unit=inch`** (which we send). Read `hourly_units.visibility` (`"m"` or `"ft"`), convert to km, and treat any other unit as an upstream error (502). As built: `visibilityToKm()` in `netlify/functions/_lib/open-meteo.ts`.
+
 The response holds `utc_offset_seconds`, `timezone`, `daily_units`, `hourly_units`, and `daily`/`hourly` objects of parallel arrays keyed by `time`. `daylight_duration` and `sunshine_duration` are in **seconds**.
 
 **First build task:** make one live call and save it as a test fixture (`tests/fixtures/open-meteo-miami-beach.json`) to confirm the names. The research session couldn't reach the API.

@@ -19,15 +19,19 @@ Sources: https://docs.netlify.com/build/configure-builds/file-based-configuratio
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
-  included_files = [".claude/agents/*.md"]   # Agent Console lists agents from these
+  included_files = [".claude/agents/*.md", ".claude/skills/*/SKILL.md"]   # Agent Console lists agents and skills from these
 ```
 
-Plus security headers (CSP `connect-src 'self'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`), `Cache-Control: no-cache` for `/sw.js`, and `no-store` + `X-Robots-Tag: noindex` for `/console/*`. The full starter is in `docs/03-architecture-netlify.md` §6. `netlify.toml` is **deny-listed** for Agent Console proposals; change it only in human-reviewed commits.
+Plus security headers (CSP `connect-src 'self'` and `style-src 'self'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`), `Cache-Control: no-cache` for `/sw.js`, and `no-store` + `X-Robots-Tag: noindex` for `/console` and `/console/*`. The real file is `netlify.toml` (the starter is in `docs/03-architecture-netlify.md` §6). `netlify.toml` is **deny-listed** for Agent Console proposals; change it only in human-reviewed commits.
+
+## The build is the gate (ADR-008, H-1)
+
+`npm run build` = `typecheck && guard:src && vite build && guard:dist` (`package.json`; `docs/adr/008-build-as-gate.md`). **No tests run in the Netlify build**: Vitest executes code a console proposal can edit, and the Netlify build may see every env var. Tests (`npm test`, `npm run test:e2e`) run locally and in a secrets-free GitHub Actions alarm workflow (`docs/ci/test.yml`, which the owner commits). A check that must block a deploy goes in `tests/guards/` (parse-only, deny-listed). Don't set `NODE_ENV=production` in the build environment (npm would skip the devDependencies that `typescript` and `vite` need). A failed build keeps the previous deploy live.
 
 ## Environment variables
 
 - Set them in the UI, CLI or API, **not** in `netlify.toml` (functions can't see those).
-- Scope: **Functions**. Mark secrets with *Contains secret values* or `netlify env:set NAME value --secret`.
+- Scope: **Functions**. Mark secrets with *Contains secret values* or `netlify env:set NAME value --secret`. **Caveat (H-1):** per-scope env vars may need a paid plan; on Free, every variable may also be visible to the build. The design doesn't depend on scoping, because the build runs no proposal-editable code (`docs/api.md` §7, ADR-008). `netlify-engineer` is confirming this in the UI, so don't promise scoping to the owner.
 - **Changes apply only after a new deploy.**
 - Variables: `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH=main`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `JOB_INVOKE_SECRET`, `CLAUDE_DAILY_TOKEN_BUDGET`, optional `OPEN_METEO_API_KEY`.
 - Never a `VITE_` secret. Free plan has no secret "smart detection", so CI greps `dist/` for `sk-ant-`, `github_pat_` and `ghp_`.

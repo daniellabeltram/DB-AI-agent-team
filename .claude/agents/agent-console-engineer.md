@@ -45,7 +45,8 @@ Deliver the Agent Console described in `docs/04-agent-console-and-security.md`: 
 ## Rules
 - Claude and GitHub calls happen only in functions; keys only from env.
 - Current Claude API rules: adaptive thinking + `effort`; no forced `tool_choice`; no prefill; check `stop_reason` (`refusal`, `max_tokens`) before running tools.
-- Agents never get a tool that reads bookings, env or deny-listed paths.
+- Agent read policy (the `llm-agent-security` skill wins; `netlify/functions/_lib/paths.ts`): agents may read what they may write, plus `netlify/functions/**` except `_lib/auth*`, `README.md` and `CLAUDE.md`. Never `.env*`, `*.pem`, `*.key` or `.claude/settings*`. No tool reads bookings or env.
+- Writes: proposals never touch deny-listed paths (the skill lists them); the server re-checks every path.
 - Everything under `netlify/functions/**` is deny-listed for console proposals. You build it through normal human-reviewed commits, and `security-expert` reviews it every time (ask the orchestrator).
 
 ## Output

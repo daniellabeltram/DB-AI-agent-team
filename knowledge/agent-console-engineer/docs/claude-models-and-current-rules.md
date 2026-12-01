@@ -6,12 +6,11 @@ Sources: Claude API reference skill bundled with Claude Code (model table cached
 
 | Agent `model:` | API ID | $ per million tokens, input / output | Notes |
 |---|---|---|---|
-| `opus`, `inherit`, omitted | `claude-opus-5-5` | 4 / 20 | Default. Thinking can't be disabled; effort default **medium** |
-| `sonnet` | `claude-sonnet-5-5` | 2 / 10 | Most specialists |
-| `haiku` | `claude-haiku-5-5` | 0.10 / 0.50 | Cheap helpers |
-| `fable` | `claude-fable-5-2` | 8 / 40 | Only if explicitly chosen |
+| `opus` | `claude-opus-5-5` | 4 / 20 | Thinking can't be disabled; effort default **medium**. Server-side fallback available |
+| `sonnet` | `claude-sonnet-5-5` | 2 / 10 | Most specialists. Server-side fallback available |
+| `haiku` | `claude-haiku-5-5` | 0.10 / 0.50 | Cheap helpers. **No server-side fallback**: a Haiku refusal stays a refusal |
 
-Claude Code agent files accept `sonnet`, `opus`, `haiku`, `fable`, a full model ID, or `inherit`. The console allow-lists the IDs above and rejects anything else (`examples/01-list-agents.mjs`).
+**Only `opus`, `sonnet` and `haiku` map to API IDs** (as built: `MODEL_IDS` in `netlify/functions/_lib/agents.ts`). Claude Code itself also accepts `fable`, a full model ID or `inherit`, but the console **rejects `inherit` and `fable`** (and a missing `model:`) with "model is not allowed". A full ID is accepted only if it equals one of the three IDs above. Claude Code agent files must therefore use `opus`, `sonnet` or `haiku` to show up in the console (`examples/01-list-agents.mjs`).
 
 ## Rules that changed recently (don't use old patterns)
 
@@ -19,6 +18,7 @@ Claude Code agent files accept `sonnet`, `opus`, `haiku`, `fable`, a full model 
 - **Forced tool choice** (`tool_choice: { type: "any" }` or `{ type: "tool", ... }`) returns **400** on Opus 5.5, Sonnet 5.5 and Fable 5.2. Use `tool_choice: auto`, `strict: true` on the tool, and an instruction in the system prompt. (The streaming docs' tool example still shows `tool_choice: any` on `claude-opus-5`, an older model; don't copy that for 5.5.)
 - **No assistant prefill.** No `temperature`, `top_p` or `top_k`.
 - **Refusals:** check `stop_reason === "refusal"` before using content or running tools. For Opus 5.5 / Sonnet 5.5, enable server-side fallbacks (beta `server-side-fallback-2026-07-01`, `fallbacks: "default"`) and tell the user when a fallback model answered.
+- **Budget with a fallback:** when a server-side fallback ran, the top-level `usage` covers only the serving attempt. `usage.iterations` is the per-attempt billing record, so **sum `usage.iterations`** (input + output + cache read + cache creation) for the daily budget, and use the top-level `usage` only when `iterations` is absent. Source: `billedUsage()` in `netlify/functions/_lib/claude.ts`. **Haiku 5.5 has no server-side fallback**: with `fallbacks: "default"` it neither errors nor falls back, so the refusal path (no tools run) must cover it.
 - **Prompt caching:** put the agent's system prompt first with `cache_control: { type: "ephemeral" }`; keep tools stable; check `usage.cache_read_input_tokens`.
 
 ## Defaults for the console

@@ -40,10 +40,10 @@ Dependencies are pinned in `package.json`: `suncalc@1.9.0`, `@playwright/test@1.
 
 ## Findings these examples surfaced (already fed back into skills and docs)
 
-1. Open-Meteo returns **visibility in meters** (not km) and wind as `mp/h`; it **snaps coordinates** to its grid.
+1. Open-Meteo returns **visibility in meters** (not km; **feet** when `precipitation_unit=inch`, so read `hourly_units.visibility`) and wind as `mp/h`; it **snaps coordinates** to its grid.
 2. Thunderstorm codes include **97** (heavy thunderstorm). Our storm cap now uses 95/96/97/99.
 3. With the only submit button disabled offline, **Enter can't submit**: the offline draft needs its own "Save my request and send it later" button.
 4. Stripe Payment Links **can't prefill the event's hours**: the client re-picks the quantity on Stripe's page.
-5. A fully overcast window (100% low cloud) still scores **85 "Great"**: a tuning proposal for the domain expert.
+5. A fully overcast window (100% low cloud) still scores **85 "Great"**: a tuning proposal for the domain expert (owner default for v1: no cap). Also open: the +5 mid/high cloud bonus can never change the light score as written (see the `shoot-day-scoring` skill).
 6. Node's `crypto.scrypt` needs `maxmem` raised to use OWASP's N=2^17 parameters.
 7. Dec 21, 2026 is a **Monday**: format dates with `Intl`, never by hand.

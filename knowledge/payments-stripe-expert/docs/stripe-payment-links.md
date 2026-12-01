@@ -18,7 +18,7 @@ Sources (read 2026-11-30): https://docs.stripe.com/payment-links · https://docs
 | Portrait | $90.00 | fixed 1 |
 | Couples | $97.50 | fixed 1 |
 | Family | $112.50 | fixed 1 |
-| Event | $60.00 per hour | **adjustable, minimum 2** (and a sensible maximum, e.g. 12) |
+| Event | $60.00 per hour | **adjustable, minimum 2** and **maximum 8** (as built: `EVENT_MAX_HOURS = 8` in `src/lib/pricing.ts`; the Dashboard's adjustable-quantity max must match) |
 
 **Event hours gap:** none of the documented URL parameters (`client_reference_id`, `prefilled_email`, `prefilled_promo_code`, `locale`, UTM codes) can preset the **quantity**. The client picks the hours again on Stripe's page, so they could pay for 2 hours after requesting 3. Mitigations: our page says "Choose {hours} hours on the next screen"; Daniella checks the paid quantity against the request; or move events to a Checkout Session created by a function (needs a Stripe key and an owner decision).
 

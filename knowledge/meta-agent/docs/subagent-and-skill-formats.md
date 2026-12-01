@@ -18,7 +18,7 @@ Markdown with YAML frontmatter. Fields:
 | `effort` | — | `low`…`max` (depends on model) |
 | `color` | — | `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan` |
 
-Other facts: spawn depth up to 3; changes on disk are picked up within seconds; project agents outrank user agents; `claude --agent <name>` runs an agent as the main thread (its prompt replaces the default system prompt).
+Other facts: spawn depth up to 3 (but team builds need the orchestrator as the main thread, `claude --agent orchestrator`; invoked as a subagent it may have no `Agent` tool, seen 2026-11-30, `docs/plans/v1-build-plan.md` §6); changes on disk are picked up within seconds; project agents outrank user agents; `claude --agent <name>` runs an agent as the main thread (its prompt replaces the default system prompt).
 
 ## Skills (`.claude/skills/<skill-name>/SKILL.md`)
 

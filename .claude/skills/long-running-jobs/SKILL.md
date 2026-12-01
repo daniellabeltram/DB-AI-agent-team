@@ -20,13 +20,13 @@ Sync 60 s · background **15 min**, **256 KB** payload, **no response body** (20
 2. `agent-job-background`:
    - Compare `x-job-secret` with `timingSafeEqual`; reject a mismatch.
    - Read the job. Exit if `done`/`failed`/`cancelled`, or if `running` with `leaseUntil > now` (a duplicate or retry).
-   - Take the lease with a conditional write: `status:"running", leaseUntil: now+3 min`. Renew it every iteration.
+   - Take the lease with an etag-conditional write: `status:"running", leaseOwner, leaseUntil: now + LEASE_MS`. **`LEASE_MS` is 5 min** (`netlify/functions/_lib/jobs.ts`). Renew it at the top of every iteration **and again right after `recordUsage`, before any tool runs**: one Claude call can take up to 4 min and the tools come after it, so a single renewal could let the lease lapse mid-step. The renewal throws `LeaseLost` if another run took the job, so then no tool runs. A new job starts with an already-expired lease so the reaper can catch one that never starts.
    - Load the `checkpoint` (messages) if it exists, otherwise build the first prompt.
    - Loop: Claude call (stream + `finalMessage()`) → run tools → append events `jobs/<id>/events/<seq>` → save the checkpoint → check `cancelRequested` → stop at **25 iterations** or when done.
    - At **13 min** elapsed: `status:"continuing"`, `continuations += 1`, re-invoke itself with the same `jobId`. More than **3** continuations → `failed: "too long"`.
    - On `propose_changes`: write `proposals/<pid>`, set the job `done` with `proposalId`.
 3. Browser polls `GET /api/console/jobs/<id>?after=<seq>` every 2–3 s, renders the new events, and stops polling on done, failed or cancelled.
-4. `console-reaper` (scheduled, `@hourly`): mark `running` jobs whose lease expired more than 10 min ago as `failed: "stalled"`.
+4. `console-reaper` (scheduled, `@hourly`): mark non-finished jobs whose lease expired more than 10 min ago as `failed: "stalled"` (and delete old events and checkpoints).
 
 ## Idempotency rules
 

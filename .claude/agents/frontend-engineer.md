@@ -30,7 +30,7 @@ Build the PhotobookingTeam interface: accessible, light and quick on mobile, fai
 
 ## Responsibilities
 - Pages: home, booking wizard (Stage 1), planner, questionnaire (Stage 2), confirmation, and the console UI (with `agent-console-engineer`).
-- Netlify Forms: the hidden blueprint forms in `index.html` contain **every** field; AJAX `POST /` with `form-name` and an empty `bot-field`; Zod validation first; "Request received" copy.
+- Netlify Forms: the hidden blueprint forms in `index.html` contain **every** field; AJAX `POST /` with `form-name` and an empty `bot-field`; Zod validation first. The page after payment is "Deposit received" (D-007 wins over D-003's "Request received"; `src/content/copy.ts` `depositReceived`). It never says "Booked" or "Confirmed" and never claims the payment went through (no webhook, and anyone can open the URL).
 - The GoldenHourCard and ScoreBadge using `/api/forecast` (text label + number + icon, live-region announcement).
 - Lazy-load the console; keep within the performance budgets.
 - Unit and component tests for what you build.

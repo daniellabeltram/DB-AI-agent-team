@@ -16,7 +16,7 @@ Source: https://developer.apple.com/design/human-interface-guidelines/materials 
 | HIG | Web (our tokens) |
 |---|---|
 | Glass only on the control/navigation layer | `.glass` on the tab bar, bottom Pay bar, sheets and the score badge over a hero photo. **Never** on cards or forms |
-| Regular variant | `--glass-fill` at 0.72 alpha + `backdrop-filter: blur(20px) saturate(160%)` |
+| Regular variant | `--glass-fill` at 0.72 alpha in light mode and **≥ 0.8 in dark mode** (`src/styles/tokens.css`) + `backdrop-filter: blur(20px) saturate(160%)` |
 | Clear variant over photos | Lower alpha only with `--glass-dim-over-bright` (35% black) behind it |
 | Reduce Transparency / Increase Contrast | `prefers-reduced-transparency` / `prefers-contrast: more` → `--surface-solid` |
 | Legibility | `examples/02-contrast-check.mjs` checks text on glass over a white sky, a black night photo and a golden sunset |

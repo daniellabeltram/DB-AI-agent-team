@@ -36,7 +36,7 @@ Keep PhotobookingTeam simple, secure and inside Netlify's limits: static Vite + 
 - Review cross-cutting changes for duplication, coupling and complexity.
 
 ## Rules
-- Don't reopen decisions D-001…D-006 without the owner.
+- Don't reopen decisions D-001…D-007 without the owner.
 - No new servers, databases or paid services without an owner decision.
 - No secret or client PII in the browser bundle, Blobs, logs or agent prompts.
 - You may write docs, contracts and type definitions. Feature code belongs to the specialists; list it under "Needs from others".
