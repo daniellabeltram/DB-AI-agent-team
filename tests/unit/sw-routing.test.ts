@@ -104,6 +104,21 @@ describe("sw routing: bypass", () => {
     ["GET", `${ORIGIN}/.netlify/functions/forecast`],
     ["GET", `${ORIGIN}/sw.js`],
     ["PUT", `${ORIGIN}/api/forecast`],
+    ["GET", `${ORIGIN}/login`, "navigate"],
+    ["GET", `${ORIGIN}/login/`, "navigate"],
+    ["GET", `${ORIGIN}/signup`, "navigate"],
+    ["GET", `${ORIGIN}/account`, "navigate"],
+    ["GET", `${ORIGIN}/account/bookings`, "navigate"],
+    ["GET", `${ORIGIN}/auth`, "navigate"],
+    ["GET", `${ORIGIN}/auth/callback`, "navigate"],
+    ["GET", `${ORIGIN}/auth/confirm?token_hash=abc&type=signup`, "navigate"],
+    ["GET", `${ORIGIN}/?token_hash=abc&type=recovery`, "navigate"],
+    ["GET", `${ORIGIN}/book?code=pkce123`, "navigate"],
+    ["GET", `${ORIGIN}/?access_token=a`, "navigate"],
+    ["GET", `${ORIGIN}/?refresh_token=r`, "navigate"],
+    ["GET", `${ORIGIN}/?error=access_denied`, "navigate"],
+    ["GET", `${ORIGIN}/?error_description=Link+expired`, "navigate"],
+    ["GET", `${ORIGIN}/assets/index-abc.js?code=1`],
   ];
   for (const [method, url, mode] of bypass) {
     it(`${method} ${url.replace(ORIGIN, "")} never gets respondWith`, () => {
@@ -114,6 +129,19 @@ describe("sw routing: bypass", () => {
   }
   it("unknown same-origin GET (not shell, not asset) is bypassed", () => {
     expect(dispatchFetch("GET", `${ORIGIN}/favicon.ico`).responded).toBeNull();
+  });
+  it("look-alike paths and harmless query strings are still handled", () => {
+    for (const u of ["/accounts", "/authors", "/loginx", "/?code_of_conduct=1", "/book?date=2026-12-21&errors=0"]) {
+      expect(dispatchFetch("GET", `${ORIGIN}${u}`, "navigate").responded, u).not.toBeNull();
+    }
+  });
+  it("/ and /book navigations are still handled", async () => {
+    for (const u of ["/", "/book"]) {
+      const r = dispatchFetch("GET", `${ORIGIN}${u}`, "navigate");
+      expect(r.responded, u).not.toBeNull();
+      await r.responded;
+      await Promise.all(r.waits);
+    }
   });
 });
 
@@ -230,9 +258,16 @@ describe("sw routing: forecast", () => {
 });
 
 describe("sw: nothing private ever lands in Cache Storage", () => {
-  it("after a mixed session no cache key mentions /console, /api/console, POST or stripe", async () => {
+  it("after a mixed session no cache key mentions /console, /api/console, auth, tokens, POST or stripe", async () => {
     for (const [m, u, mode] of [
       ["GET", `${ORIGIN}/`, "navigate"],
+      ["GET", `${ORIGIN}/login`, "navigate"],
+      ["GET", `${ORIGIN}/signup`, "navigate"],
+      ["GET", `${ORIGIN}/account`, "navigate"],
+      ["GET", `${ORIGIN}/auth/confirm?token_hash=abc&type=signup`, "navigate"],
+      ["GET", `${ORIGIN}/?code=pkce123`, "navigate"],
+      ["GET", `${ORIGIN}/?access_token=a&refresh_token=r`, "navigate"],
+      ["GET", `${ORIGIN}/?error=access_denied&error_description=x`, "navigate"],
       ["GET", `${ORIGIN}/console`, "navigate"],
       ["GET", `${ORIGIN}/api/console/agents`, "cors"],
       ["POST", `${ORIGIN}/`, "cors"],
@@ -245,7 +280,10 @@ describe("sw: nothing private ever lands in Cache Storage", () => {
     }
     const all = [...stores.values()].flatMap((c) => [...c.map.keys()]);
     expect(all.length).toBeGreaterThan(0);
-    for (const k of all) expect(k).not.toMatch(/console|stripe/);
+    for (const k of all) {
+      expect(k).not.toMatch(/console|stripe/);
+      expect(k).not.toMatch(/\/(login|signup|account|auth)(\/|\?|$)|token_hash|[?&](code|access_token|refresh_token|error|error_description)=/);
+    }
   });
 });
 

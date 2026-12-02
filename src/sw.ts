@@ -4,7 +4,9 @@
 // Routes (see knowledge/mobile-pwa-expert/docs/service-worker.md):
 //   shell (navigations, entry assets, icons, manifest) -> precache; navigations are network-first
 //   GET /api/forecast                                   -> network-first, cache fallback <= 3 h
-//   everything else (POST /, buy.stripe.com, /console*, /api/console/*, other APIs, other origins)
+//   everything else (POST /, buy.stripe.com, /console*, /api/console/*, /login, /signup, /account*,
+//   /auth/*, any URL with token_hash/code/access_token/refresh_token/error[_description] in its query,
+//   other APIs, other origins)
 //     -> BYPASS: respondWith() is never called, so the browser handles it as if no worker existed.
 
 // Makes this file a module for TypeScript only; Rollup emits no export statement for it.
@@ -62,6 +64,19 @@ const STATIC_SHELL = [
 
 type Route = "bypass" | "navigate" | "asset" | "forecast";
 
+// Account pages and auth callbacks (Supabase email links, OAuth returns) are private and carry
+// one-time tokens: the worker must never answer or store them.
+const AUTH_PATHS = ["/login", "/signup", "/account", "/auth"];
+const AUTH_PARAMS = ["token_hash", "code", "access_token", "refresh_token", "error", "error_description"];
+
+function isAuthPath(p: string): boolean {
+  return AUTH_PATHS.some((a) => p === a || p.startsWith(`${a}/`));
+}
+
+function hasAuthParam(url: URL): boolean {
+  return AUTH_PARAMS.some((k) => url.searchParams.has(k));
+}
+
 function routeFor(req: Request): Route {
   if (req.method !== "GET") return "bypass"; // POST / (Netlify Forms) is never touched
   let url: URL;
@@ -74,6 +89,7 @@ function routeFor(req: Request): Route {
   const p = url.pathname;
   if (p.startsWith("/console") || p.startsWith("/api/console")) return "bypass"; // private
   if (p === "/sw.js" || p.startsWith("/.netlify/")) return "bypass";
+  if (isAuthPath(p) || hasAuthParam(url)) return "bypass"; // client accounts: the network only, never stored
   if (p === "/api/forecast") return "forecast";
   if (p.startsWith("/api/")) return "bypass";
   if (req.mode === "navigate") return "navigate";

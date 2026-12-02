@@ -7,11 +7,17 @@ import assert from "node:assert/strict";
 const ORIGIN = "https://photobookingteam.example";
 const SHELL = new Set(["/", "/index.html", "/book", "/planner", "/assets/app.js", "/assets/app.css", "/icons/icon-192.png"]);
 
+const AUTH_PATHS = ["/login", "/signup", "/account", "/auth"];
+const AUTH_PARAMS = ["token_hash", "code", "access_token", "refresh_token", "error", "error_description"];
+
 export function strategyFor({ method, url }) {
   const u = new URL(url);
   if (u.origin !== ORIGIN) return "bypass";                        // buy.stripe.com, api.open-meteo.com, etc.
   if (method !== "GET") return "bypass";                           // POST / (Netlify Forms) is never cached
   if (u.pathname.startsWith("/console") || u.pathname.startsWith("/api/console")) return "bypass"; // private: never cache
+  // Client accounts (phase 1): pages and auth callbacks are private and carry one-time tokens.
+  if (AUTH_PATHS.some((a) => u.pathname === a || u.pathname.startsWith(`${a}/`))) return "bypass";
+  if (AUTH_PARAMS.some((k) => u.searchParams.has(k))) return "bypass";
   if (u.pathname === "/api/forecast") return "network-first";      // fresh weather, cache fallback ≤ 3 h
   if (u.pathname.startsWith("/booking/deposit-received")) return "network-first";
   if (SHELL.has(u.pathname) || u.pathname.startsWith("/assets/")) return "cache-first";
@@ -26,6 +32,21 @@ const cases = [
   [{ method: "GET", url: `${ORIGIN}/console` }, "bypass"],
   [{ method: "POST", url: `${ORIGIN}/api/console/chat` }, "bypass"],
   [{ method: "GET", url: "https://buy.stripe.com/test_eVa5nPg1j1wmfXq5kr?client_reference_id=PB-20261221-K7Q3" }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/book` }, "cache-first"],
+  [{ method: "GET", url: `${ORIGIN}/login` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/signup` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/account` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/account/bookings` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/auth` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/auth/callback` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/auth/confirm?token_hash=abc&type=signup` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/?token_hash=abc` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/book?code=pkce123` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/?access_token=a` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/?refresh_token=r` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/?error=access_denied` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/?error_description=expired` }, "bypass"],
+  [{ method: "GET", url: `${ORIGIN}/accounts` }, "network-first"],
 ];
 for (const [req, want] of cases) {
   const got = strategyFor(req);
@@ -42,4 +63,4 @@ self.addEventListener("fetch", (event) => {
 });
 self.addEventListener("activate", (event) => event.waitUntil(deleteOldCaches()));`;
 assert.match(swSnippet, /if \(s === "bypass"\) return;/);
-console.log("Routing verified: forms, payments and the console never touch the cache.");
+console.log("Routing verified: forms, payments, the console and account/auth pages never touch the cache.");
