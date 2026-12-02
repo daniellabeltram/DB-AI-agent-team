@@ -190,6 +190,11 @@ export const PRIVACY = {
       body: "Weather data by Open-Meteo.com. Forecasts are fetched without your personal details.",
     },
     {
+      heading: "Your account",
+      body:
+        "You do not need an account to request a session. An account does not hold a date, and it is not a booking. If you create one, we keep your email address and a password that is stored in scrambled form, so even we cannot read it, plus the times you sign in. Your account is stored by Supabase, our sign-in service. The emails that confirm your address and reset your password are sent through an email provider, which sees your email address. TODO(owner): name the email provider and the Supabase region once chosen. Supabase also keeps its own sign-in logs, which include your IP address. We do not link your account to your session requests, and we do not put your account details in your booking. We keep an account for 12 months after you last sign in, then delete it. TODO(owner): confirm the retention period (12 months is proposed). To delete your account sooner, use the Email a deletion request button on your account page, or write to hello@example.com (TODO(owner): confirm the privacy email). Daniella will delete it within 30 days (TODO(owner): confirm the number of days). Deleting an account does not delete session requests you already sent. Tell us if you want those deleted too.",
+    },
+    {
       heading: "Questions or deletion",
       body: "Reply to any email from Daniella and include your booking reference.",
     },
