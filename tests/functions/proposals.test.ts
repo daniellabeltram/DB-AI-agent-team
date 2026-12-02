@@ -86,7 +86,7 @@ describe("GET /api/console/proposals/:id", () => {
     for (const p of ["src/components/dom.ts", "src/styles/base.css"]) expect(bannersFor([p]).banners).toEqual(["console_surface"]);
     for (const p of ["index.html", "src/main.ts"]) expect(bannersFor([p]).banners).toEqual(["booking_payment_flow", "console_surface"]);
     expect(bannersFor(["src/styles/app.css", "src/lib/pricing.ts", ".claude/agents/x.md"]).banners).toEqual(["booking_payment_flow", "agent_team", "console_surface"]);
-    expect(bannersFor(["src/components/sheet.ts"]).bannerText).toMatch(/where you type your console password/);
+    expect(bannersFor(["src/components/sheet.ts"]).bannerText).toMatch(/also runs on the console and on the sign-in pages, where you and your clients type passwords/);
     expect(proposalRiskFlags(["src/lib/score.ts"])).toEqual({
       flags: ["server-runtime"],
       banner: "Runs on the server, next to secrets: it changes code that a server function runs. Read every line before you approve; Approve deploys to the live site.",

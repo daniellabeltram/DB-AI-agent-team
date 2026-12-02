@@ -2,12 +2,12 @@
 import { describe, expect, it } from "vitest";
 import { jobInstructions } from "../../netlify/functions/_lib/claude";
 import {
-  checkProposalFiles, checkReadPath, checkWritePath, isDenied, LIMITS, pathShapeProblem, proposalRiskFlags, scanContent,
-  SERVER_RUNTIME_SOURCES,
+  checkProposalFiles, checkReadPath, checkWritePath, CONSOLE_SURFACE_SENTENCE, isDenied, LIMITS, pathShapeProblem, proposalRiskFlags,
+  scanContent, SERVER_RUNTIME_SOURCES,
 } from "../../netlify/functions/_lib/paths";
 
 const ALLOWED = [
-  "src/lib/pricing.ts", "src/lib/score.test-notes.md", "src/pages/planner.ts", "src/pages/console-help.md", "src/components/sheet.ts", "public/icons/icon-192.png.txt", "docs/plans/deposit.md",
+  "src/lib/pricing.ts", "src/lib/score-notes.md", "src/pages/planner.ts", "src/pages/console-help.md", "src/components/sheet.ts", "public/icons/icon-192.png.txt", "docs/plans/deposit.md",
   "tests/unit/score.test.ts", "index.html", ".claude/agents/qa-engineer.md", ".claude/skills/pwa-install-offline/SKILL.md",
   "knowledge/qa-engineer/docs/playwright-emulation.md", "src/content/copy.ts", "docs/adr/009-x.md",
   // M-2: the rest of public/ stays proposable (it only gets the console_surface banner)
@@ -15,6 +15,28 @@ const ALLOWED = [
   // P1 item 12: near-misses of the client-account deny entries stay proposable
   "src/authors.md", "src/pages/author-notes.md", "src/content/supabase-notes.md", "docs/supabase/setup.md",
   "docs/plans/supabase-auth-plan.md", "src/scripts/x.ts", "tests/scripts/x.test.ts", "knowledge/supabase-auth-engineer/docs/x.md",
+  // F-1 and F-3: the stem deny needs "." or "/" right after the stem, so near-miss names stay proposable
+  "src/content/payment-links-notes.md", "src/content/supabase-configs.md", "src/lib/scores.ts", "src/lib/locations-extra.ts",
+  "src/lib/golden-hours.md", "src/pages/consoles.ts", "src/pages/authorize-notes.md", "src/pages/logins.md", "src/pages/accounting.ts",
+  "src/pages/signups.md", "docs/auth/x.md", "tests/unit/auth-pages.test.ts", "src/components/login-link.ts", "public/icons/login.svg.txt",
+];
+
+/** F-1: every way Vite (.mjs, .js, .mts, .ts) or esbuild (.tsx first) could resolve an extension-less import to a stem. */
+const STEM_VARIANTS = (stem: string) => [
+  `${stem}.ts`, `${stem}.js`, `${stem}.mjs`, `${stem}.mts`, `${stem}.cjs`, `${stem}.cts`, `${stem}.tsx`, `${stem}.jsx`, `${stem}.json`,
+  `${stem}.d.ts`, `${stem}/index.ts`, `${stem}/index.js`, `${stem}/index.mjs`, `${stem}/x/y.ts`,
+];
+/** Mixed-case spellings of one path (a case-insensitive checkout or bundler treats them as the same file). */
+const CASE_VARIANTS = (p: string) => [p.toUpperCase(), p.replace(/[a-z]/g, (c, i: number) => (i % 2 ? c.toUpperCase() : c)), p.replace(/\/([a-z])/g, (_, c: string) => "/" + c.toUpperCase())];
+const F1_STEMS = [
+  "src/content/payment-links", "src/content/supabase-config", "src/pages/console",
+  "src/lib/golden-hour", "src/lib/locations", "src/lib/score",
+];
+const F3_STEMS = ["src/pages/auth", "src/pages/login", "src/pages/signup", "src/pages/account"];
+const F3_PUBLIC = [
+  "public/auth", "public/auth/callback/index.html", "public/auth.html", "public/authorize.html", "public/login.html", "public/login",
+  "public/login/index.html", "public/login.htm", "public/signup.html", "public/signup/index.html", "public/account.html",
+  "public/account/index.html", "public/accounts.html", "public/auth-callback.html",
 ];
 
 // [path, expected reason]
@@ -107,6 +129,25 @@ const REJECTED: [string, string][] = [
   ["src/lib/locations.ts", "deny-listed"],
   ["src/lib/Score.ts", "deny-listed"],
   ["src/lib/GOLDEN-HOUR.ts", "deny-listed"],
+  // F-1: a same-stem file or folder would replace the .ts in the build, so it's denied by stem
+  ["src/lib/score.test-notes.md", "deny-listed"],
+  ["src/lib/score.js", "deny-listed"],
+  ["src/content/payment-links.js", "deny-listed"],
+  ["src/content/payment-links.mjs", "deny-listed"],
+  ["src/content/supabase-config.mts", "deny-listed"],
+  ["src/pages/console.tsx", "deny-listed"],
+  ["src/lib/locations/index.ts", "deny-listed"],
+  ["src/content/Payment-Links.JS", "deny-listed"],
+  // F-3: the client-account page loader and static files that would shadow the sign-in pages
+  ["src/pages/auth.ts", "deny-listed"],
+  ["src/pages/auth.js", "deny-listed"],
+  ["src/pages/login.ts", "deny-listed"],
+  ["src/pages/signup/index.ts", "deny-listed"],
+  ["src/pages/Account.mjs", "deny-listed"],
+  ["public/login.html", "deny-listed"],
+  ["public/auth/callback/index.html", "deny-listed"],
+  ["public/Signup.html", "deny-listed"],
+  ["public/ACCOUNT/index.html", "deny-listed"],
   // M-1: the console loader shares the page with the console
   ["src/pages/console.ts", "deny-listed"],
   ["src/pages/Console.ts", "deny-listed"],
@@ -189,6 +230,7 @@ describe("checkWritePath", () => {
       "netlify.toml", "src/sw.ts", "src/content/payment-links.ts", "claude.md", "package.json", "docs/decisions.md",
       ...SERVER_RUNTIME_SOURCES, "src/pages/console.ts", "public/console.html", "public/console/index.html",
       "src/auth/client.ts", "src/content/supabase-config.ts", "supabase/migrations/0001_profiles.sql", "scripts/hash-password.mjs",
+      "src/content/payment-links.js", "src/lib/score.mjs", "src/pages/auth.ts", "src/pages/login.js", "public/login.html", "public/auth/x.html",
     ];
     for (const base of denied) {
       for (let mask = 0; mask < 32; mask++) {
@@ -210,7 +252,55 @@ describe("checkWritePath", () => {
 
   it("H-2 and M-1: agents are told about the new deny entries in the job instructions", () => {
     const text = jobInstructions();
-    for (const p of [...SERVER_RUNTIME_SOURCES, "src/pages/console.ts", "node_modules/"]) expect(text, p).toContain(p);
+    // F-1: the reserved names are listed by stem ("src/lib/score.*"), with every extension and as a folder
+    for (const p of [...SERVER_RUNTIME_SOURCES, "src/pages/console.ts"]) expect(text, p).toContain(p.replace(/\.ts$/, ".*"));
+    expect(text).toContain("node_modules/");
+    expect(text).toContain("ANY extension");
+  });
+
+  describe("F-1: protected modules are denied by stem (any extension, a folder, any letter case)", () => {
+    const cases = F1_STEMS.flatMap((stem) => STEM_VARIANTS(stem).flatMap((p) => [p, ...CASE_VARIANTS(p)]));
+    it.each(cases)("denies %s", (p) => {
+      expect(isDenied(p), p).toBe(true);
+      expect(checkWritePath(p)).toEqual({ ok: false, reason: "deny-listed" });
+    });
+
+    it("blocks the reproduced attack: a proposal adding src/content/payment-links.js is refused (create and Approve's re-check)", () => {
+      const res = checkProposalFiles([
+        { path: "docs/notes.md", action: "update", content: "x" },
+        { path: "src/content/payment-links.js", action: "create", content: "export const LINKS = {};\n" },
+      ]);
+      expect(res).toEqual({ ok: false, errors: ['"src/content/payment-links.js": deny-listed'] });
+    });
+
+    it("agents are told every reserved stem", () => {
+      const text = jobInstructions();
+      for (const stem of F1_STEMS) expect(text, stem).toContain(`${stem}.*`);
+    });
+  });
+
+  describe("F-3: client-account page loaders and public/ shadows of the sign-in pages are denied", () => {
+    const cases = [
+      ...F3_STEMS.flatMap((stem) => STEM_VARIANTS(stem).flatMap((p) => [p, ...CASE_VARIANTS(p)])),
+      ...F3_PUBLIC.flatMap((p) => [p, ...CASE_VARIANTS(p)]),
+    ];
+    it.each(cases)("denies %s", (p) => {
+      expect(isDenied(p), p).toBe(true);
+      expect(checkWritePath(p)).toEqual({ ok: false, reason: "deny-listed" });
+    });
+
+    it("Approve's re-check refuses a proposal that adds one, and agents are told so", () => {
+      for (const p of ["src/pages/auth.ts", "public/login.html", "public/auth/callback/index.html"]) {
+        expect(checkProposalFiles([{ path: p, action: "create", content: "<!doctype html><title>Sign in</title>\n" }]).ok, p).toBe(false);
+      }
+      const text = jobInstructions();
+      for (const s of F3_STEMS) expect(text, s).toContain(`${s}.*`);
+      for (const s of ["public/auth*", "public/login*", "public/signup*", "public/account*"]) expect(text, s).toContain(s);
+    });
+
+    it("the loader stays readable for context", () => {
+      expect(checkReadPath("src/pages/auth.ts").ok).toBe(true);
+    });
   });
 
   it("M-2: no proposal can add a static file that shadows the console page, and agents are told so", () => {
@@ -229,7 +319,7 @@ describe("checkWritePath", () => {
       expect(checkProposalFiles([{ path: "docs/notes.md", action: "update", content: "x" }, { path: p, action: "update", content: "export {};\n" }]).ok, p).toBe(false);
     }
     const text = jobInstructions();
-    for (const p of ["src/auth/**", "src/content/supabase-config.ts", "supabase/**", "scripts/**"]) expect(text, p).toContain(p);
+    for (const p of ["src/auth/**", "src/content/supabase-config.*", "supabase/**", "scripts/**"]) expect(text, p).toContain(p);
   });
 
   it("P1 item 12: read rules are unchanged (auth pages and the public config stay readable; scripts and supabase/ don't)", () => {
@@ -358,10 +448,18 @@ describe("proposalRiskFlags (S-8 banner)", () => {
 });
 
 describe("proposalRiskFlags: console surface (M-1)", () => {
-  const SENTENCE = "Loads on the console page too: this code or style also runs where you type your console password.";
+  const SENTENCE = "Loads on sensitive pages too: this code or style also runs on the console and on the sign-in pages, where you and your clients type passwords.";
+
+  it("F-2: the banner says the change also runs on the console and on the sign-in pages", () => {
+    expect(CONSOLE_SURFACE_SENTENCE).toBe(SENTENCE);
+    expect(SENTENCE).toContain("also runs on the console and on the sign-in pages, where you and your clients type passwords");
+    expect(proposalRiskFlags(["src/components/sheet.ts"]).banner).toContain("where you and your clients type passwords");
+  });
 
   it.each(["src/main.ts", "index.html", "src/components/dom.ts", "src/components/ui-text.ts", "src/styles/base.css", "src/styles/tokens.css", "src/pages/console.ts",
-    "public/robots.txt", "public/icons/a.png.txt", "public/manifest.webmanifest", "public/console.html", "Public/x.txt"])(
+    "public/robots.txt", "public/icons/a.png.txt", "public/manifest.webmanifest", "public/console.html", "Public/x.txt",
+    // F-2: the client sign-in page loaders render into the same shell
+    "src/pages/auth.ts", "src/pages/login.ts", "src/pages/signup.ts", "src/pages/account.ts", "src/pages/Auth.ts", "src/pages/auth/index.ts", "src/pages/console.js"])(
     "flags %s, which loads on the same page as the console", (p) => {
       const r = proposalRiskFlags([p]);
       expect(r.flags).toContain("console-surface");
@@ -369,7 +467,8 @@ describe("proposalRiskFlags: console surface (M-1)", () => {
       expect(r.banner).toMatch(/Approve deploys to the live site\.$/);
     });
 
-  it.each(["src/pages/planner.ts", "src/lib/pricing.ts", "src/content/copy.ts", "docs/styles/x.md", "tests/unit/x.test.ts", "src/console-notes.md", "docs/public/x.md", "tests/public/x.ts"])(
+  it.each(["src/pages/planner.ts", "src/lib/pricing.ts", "src/content/copy.ts", "docs/styles/x.md", "tests/unit/x.test.ts", "src/console-notes.md", "docs/public/x.md", "tests/public/x.ts",
+    "src/pages/author-notes.md", "src/pages/accounting.ts", "docs/auth/x.md"])(
     "doesn't flag %s", (p) => {
       expect(proposalRiskFlags([p]).flags).not.toContain("console-surface");
     });

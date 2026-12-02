@@ -290,7 +290,7 @@ describe("job and proposal views", () => {
       id: "p-AAAAAAAAAAAAAAAAAAAAAA", agent: "qa-engineer", summary: "Tighten <b>tests</b>", status: "pending", baseCommitSha: "a".repeat(40),
       createdAt: "2026-12-01T15:00:00Z", files: [{ path: "src/components/sheet.ts", action: "update", bytes: 120 }],
       diff: "diff --git a/src/components/sheet.ts b/src/components/sheet.ts\n-<img src=x onerror=alert(1)>\n", banners: ["console_surface"],
-      bannerText: "Loads on the console page too: this code or style also runs where you type your console password.",
+      bannerText: "Loads on sensitive pages too: this code or style also runs on the console and on the sign-in pages, where you and your clients type passwords.",
     };
     let approved = false;
     mockFetch((url, init) => {
@@ -305,7 +305,7 @@ describe("job and proposal views", () => {
     mountConsole(root);
     await flush();
     expect(root.querySelector('[role="note"] .banner__title')!.textContent).toBe("Loads on the console page");
-    expect(root.querySelector('[role="note"]')!.textContent).toContain("where you type your console password");
+    expect(root.querySelector('[role="note"]')!.textContent).toContain("where you and your clients type passwords");
     expect(root.querySelector(".console-summary")!.textContent).toBe("Tighten <b>tests</b>");
     expect(root.querySelector("img, b")).toBeNull();
     const approve = [...root.querySelectorAll("button")].find((b) => b.textContent === "Approve and deploy")!;

@@ -27,14 +27,28 @@ export const WRITE_DENY: readonly RegExp[] = [
   /(^|\/)vitest\.config\.[^/]*$/, /(^|\/)playwright\.config\.[^/]*$/, // (+) build/test tooling run by `npm run build`
   /^\.github\//, /(^|\/)\.env/, /^\.claude\/settings[^/]*\.json$/,
   /(^|\/)claude(\.local)?\.md$/, // CLAUDE.md, plus (+) nested CLAUDE.md files, which also steer agents
-  /^src\/sw\.ts$/, /^public\/sw\.js$/, /^src\/content\/payment-links\.ts$/, /^src\/console\//,
+  // F-1 (phase-1 review): protected modules are denied by STEM, not just by their .ts name. Vite resolves an
+  // extension-less import in the order .mjs, .js, .mts, .ts (esbuild, which bundles the functions, tries .tsx
+  // first), so a proposed `payment-links.js` or `score.tsx` next to the real .ts file silently replaces it in
+  // the build, and a `payment-links/index.ts` folder is the same trick one level down. `(\.|\/)` after the stem
+  // denies every extension and a folder of that name; `payment-links-notes.md` stays proposable.
+  /^src\/sw\.ts$/, /^public\/sw\.js$/, /^src\/content\/payment-links(\.|\/)/, /^src\/console\//,
   /^tests\/guards\//, /^docs\/decisions\.md$/,
   /\.pem$/, /\.key$/, // (+) from the skill
   // H-2 (security review v1): every SERVER_RUNTIME_SOURCES file. Code in them runs inside forecast.mts, next to
   // the secrets, and a token scan can't prove it harmless. A test fails if SERVER_RUNTIME_SOURCES ⊄ this list.
-  /^src\/lib\/(golden-hour|locations|score)\.ts$/,
+  // F-1: by stem, so score.js or locations/index.ts can't shadow them either.
+  /^src\/lib\/(golden-hour|locations|score)(\.|\/)/,
   // M-1: the console loader. It runs on /console, where the owner types the console and step-up password.
-  /^src\/pages\/console\.ts$/,
+  // F-1: by stem (console.js, console.mjs, console/index.ts).
+  /^src\/pages\/console(\.|\/)/,
+  // F-3 (phase-1 review): the client-account page loader (src/pages/auth.ts, Piper's lazy loader for /login,
+  // /signup, /account and /auth/*) and any sibling loader under those names, by stem. It decides which code runs
+  // on the pages where clients type passwords, so it is as sensitive as src/auth/**.
+  /^src\/pages\/(auth|login|signup|account)(\.|\/)/,
+  // F-3: a static file wins over the SPA fallback (like M-2 for /console), so public/login.html or
+  // public/auth/callback/index.html would replace a sign-in page. Prefix match, like public/console.
+  /^public\/(auth|login|signup|account)/,
   // (+) A nested node_modules/ shadows a real dependency for every file below it (Node, esbuild and Vite all
   // resolve bare imports from the nearest node_modules first). Without this, src/node_modules/suncalc/index.js
   // would replace suncalc inside the forecast function, and src/node_modules/dompurify the console's sanitizer.
@@ -49,7 +63,8 @@ export const WRITE_DENY: readonly RegExp[] = [
   // supabase-config.ts holds the project URL and publishable key (a changed URL would send client passwords to
   // another project); supabase/** is the reviewed SQL (RLS, the role-guard trigger); scripts/** holds owner
   // tools such as hash-password.mjs. src/authors.md and src/auth.ts stay proposable (the match needs "auth/").
-  /^src\/auth\//, /^src\/content\/supabase-config\.ts$/, /^supabase\//, /^scripts\//,
+  // F-1: supabase-config by stem (supabase-config.js would replace the project URL in the build).
+  /^src\/auth\//, /^src\/content\/supabase-config(\.|\/)/, /^supabase\//, /^scripts\//,
 ];
 
 /** Read allow-list: the write allow-list plus netlify/functions (minus _lib/auth*), README.md and CLAUDE.md. */
@@ -75,7 +90,13 @@ export type PathReason =
 export type PathCheck = { ok: true; path: string } | { ok: false; reason: PathReason };
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-const HIDDEN = /[؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/;
+/**
+ * Bidi controls and zero-width characters (all Unicode category Cf). F-4: written as \u escapes so this file
+ * holds no literal invisible characters. U+061C Arabic letter mark, U+180E Mongolian vowel separator,
+ * U+200B-U+200F zero-width space/non-joiner/joiner and LRM/RLM, U+202A-U+202E bidi embeddings and overrides,
+ * U+2060-U+2064 word joiner and invisible operators, U+2066-U+2069 bidi isolates, U+FEFF BOM / zero-width no-break space.
+ */
+const HIDDEN = /[\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 const SAFE_CHARS = /^[A-Za-z0-9._@+\-/]+$/;
 
 /** Shape rules shared by read and write. Returns a reason, or null when the path is a clean relative path. */
@@ -137,7 +158,8 @@ const KEY_PATTERNS: readonly { name: string; re: RegExp }[] = [
   { name: "private key", re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
   { name: "scrypt password hash", re: /scrypt\$\d+\$\d+\$\d+\$[A-Za-z0-9_-]{16,}\$[A-Za-z0-9_-]{32,}/ },
 ];
-const BIDI_OR_ZERO_WIDTH = /[؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/;
+/** Same character set as HIDDEN (F-4: \u escapes, no literal invisible characters). */
+const BIDI_OR_ZERO_WIDTH = /[\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 /** C0 controls except tab, LF, CR (and DEL): a sign of binary content. */
 const BINARY = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
@@ -239,11 +261,18 @@ const AGENT_TEAM: readonly RegExp[] = [/^\.claude\//, /^knowledge\//];
  * ever changes. v1.1 moves the console to its own entry (console.html) that loads only deny-listed code.
  * M-2: every public/ file too. Netlify serves a real file before the `/console*` rewrite, so a static file can
  * shadow console routes; public/console* is deny-listed, and this flag keeps the banner if that deny is lifted.
+ * F-2 (phase-1 review): the client sign-in pages (/login, /signup, /account, /auth/*) render into the same
+ * shell through src/pages/auth.ts, so the router, components and styles also run where clients type their
+ * passwords. The page loaders are deny-listed (F-3); they're listed here too, like console.ts.
  */
 const CONSOLE_SURFACE: readonly RegExp[] = [
-  /^index\.html$/i, /^src\/main\.ts$/i, /^src\/pages\/console\.ts$/i, /^src\/components\//i, /^src\/styles\//i,
+  /^index\.html$/i, /^src\/main\.ts$/i, /^src\/pages\/console(\.|\/)/i, /^src\/components\//i, /^src\/styles\//i,
+  /^src\/pages\/(auth|login|signup|account)(\.|\/)/i,
   /^public\//i,
 ];
+/** The console_surface banner sentence (F-2). Exported so tests and the console UI fixture can't drift from it. */
+export const CONSOLE_SURFACE_SENTENCE =
+  "Loads on sensitive pages too: this code or style also runs on the console and on the sign-in pages, where you and your clients type passwords.";
 
 /**
  * Which sensitive areas a proposal touches. The console shows `banner` above the diff; it's computed
@@ -266,7 +295,7 @@ export function proposalRiskFlags(paths: readonly string[]): { flags: RiskFlag[]
   const words = { payment: "the deposit and payment flow", booking: "the booking flow", "agent-team": "the agent team's instructions" };
   const sentences: string[] = [];
   if (areas.length) sentences.push(`This change touches ${areas.map((f) => words[f]).join(", ")}.`);
-  if (surface) sentences.push("Loads on the console page too: this code or style also runs where you type your console password.");
+  if (surface) sentences.push(CONSOLE_SURFACE_SENTENCE);
   if (server) sentences.push("Runs on the server, next to secrets: it changes code that a server function runs.");
   sentences.push("Read every line before you approve; Approve deploys to the live site.");
   return { flags: list, banner: sentences.join(" ") };
