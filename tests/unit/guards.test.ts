@@ -278,12 +278,12 @@ describe("service worker", () => {
 });
 
 describe("CSP", () => {
-  const good = `[[headers]]\n[headers.values]\nContent-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'"`;
+  const good = `[[headers]]\n[headers.values]\nContent-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://${G.SUPABASE_HOST}; frame-ancestors 'none'"`;
   it("accepts a strict policy and rejects loosened ones", () => {
     expect(G.scanCsp(good)).toEqual([]);
     expect(count(G.scanCsp(good.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")))).toBeGreaterThan(0);
     expect(count(G.scanCsp(good.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")))).toBeGreaterThan(0);
-    expect(count(G.scanCsp(good.replace("connect-src 'self'", "connect-src *")))).toBeGreaterThan(0);
+    expect(count(G.scanCsp(good.replace("connect-src 'self' https://" + G.SUPABASE_HOST, "connect-src *")))).toBeGreaterThan(0);
     expect(count(G.scanCsp(good.replace("frame-ancestors 'none'", "")))).toBeGreaterThan(0);
     expect(count(G.scanCsp("[build]"))).toBe(1);
   });
@@ -491,5 +491,228 @@ describe("L-5: relative imports in netlify/** name a .ts or .mts file", () => {
   });
   it("ignores comments and strings that look like imports", () => {
     expect(bad('// import { a } from "./a";\nconst s = \'import x from "./b"\';')).toEqual([]);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 1 client accounts (D-009 A2). Every value below is synthetic. */
+/* ------------------------------------------------------------------ */
+
+const HOST = G.SUPABASE_HOST;
+const CONFIG = "src/content/supabase-config.ts";
+// Built at run time so this file holds no key-shaped literal.
+const fakeSecretKey = "sb_secret_" + "x".repeat(24);
+const fakePublishable = "sb_publishable_" + "EXAMPLE";
+const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const fakeJwt = (payload: Record<string, unknown>) => `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url(payload)}.${"s".repeat(16)}`;
+
+describe("Supabase host (restricted)", () => {
+  it("is registered with exactly two owners", () => {
+    expect(G.RESTRICTED_HOSTS[HOST]).toEqual([CONFIG, "netlify.toml"]);
+  });
+  it("passes in the two owner files", () => {
+    expect(G.scanSupabaseHost(`export const URL = "https://${HOST}";`, CONFIG)).toEqual([]);
+    expect(G.scanSupabaseHost(`connect-src 'self' https://${HOST};`, "netlify.toml")).toEqual([]);
+  });
+  it("fails in any other file, with or without a scheme", () => {
+    expect(count(G.scanSupabaseHost(`const u = "https://${HOST}/auth/v1";`, "src/api.ts"))).toBe(1);
+    expect(count(G.scanSupabaseHost(`const h = "${HOST}";`, "src/auth/client.ts"))).toBe(1);
+    expect(count(G.scanHostsTs(`const u = "https://${HOST}";`, "x.ts", "src/pages/book.ts"))).toBe(1);
+    expect(G.scanHostsTs(`const u = "https://${HOST}";`, "x.ts", CONFIG)).toEqual([]);
+  });
+  it("fails on look-alike hosts, even in an owner file", () => {
+    const lookalikes = [
+      `${HOST}.evil.example`, `evil-${HOST}`, `${HOST.replace("supabase.co", "supabase.com")}`, "other-project.supabase.co",
+      "xyzcompany.supabase.co", `${HOST.split(".")[0]}.supabase.co.attacker.invalid`, "KZLSRVOOFSFGESFWFBKY.SUPABASE.CO.evil.example", "supabase.co",
+    ];
+    for (const h of lookalikes) {
+      expect(count(G.scanSupabaseHost(`const u = "https://${h}";`, CONFIG)), h).toBeGreaterThan(0);
+      expect(count(G.scanHostsTs(`const u = "https://${h}";`, "x.ts", CONFIG)), h).toBeGreaterThan(0);
+    }
+  });
+  it("does not flag the package name or unrelated hosts", () => {
+    expect(G.scanSupabaseHost(`import { createClient } from "@supabase/supabase-js";`, "src/auth/client.ts")).toEqual([]);
+    expect(G.scanSupabaseHost('const u = "https://api.open-meteo.com";', "src/api.ts")).toEqual([]);
+  });
+});
+
+describe("Supabase publishable key (source)", () => {
+  it("is allowed only in supabase-config.ts", () => {
+    expect(G.scanPublishableKey(`export const KEY = "${fakePublishable}";`, CONFIG)).toEqual([]);
+    expect(count(G.scanPublishableKey(`const k = "${fakePublishable}";`, "src/auth/client.ts"))).toBe(1);
+    expect(count(G.scanPublishableKey(`// sb_publishable_ goes in the config only`, "src/lib/x.ts"))).toBe(1);
+    expect(G.scanPublishableKey("const k = 1;", "src/lib/x.ts")).toEqual([]);
+  });
+});
+
+describe("Supabase publishable key and supabase-js (dist)", () => {
+  const lib = 'const c="supabase-js-web";fetch(u+"/auth/v1/token");';
+  const mk = (extra: ReturnType<typeof entry>[], indexJs = 'const a=1;export{a};') => [
+    entry("index.html", '<!doctype html><script type="module" src="/assets/index-aaa.js"></script><link rel="modulepreload" href="/assets/vendor-bbb.js">'),
+    entry("assets/index-aaa.js", indexJs),
+    entry("assets/vendor-bbb.js", "export const v=1;"),
+    ...extra,
+  ];
+  const ids = (e: ReturnType<typeof entry>[]) => G.distSupabaseRule(e).violations.length;
+  it("passes a lazy auth chunk that holds the key, the host and supabase-js", () => {
+    const lazy = entry("assets/auth-ccc.js", `${lib}const k="${fakePublishable}",h="https://${HOST}";`);
+    expect(ids(mk([lazy], 'const l=()=>import("./auth-ccc.js");export{l};'))).toBe(0);
+    expect(ids(mk([lazy]))).toBe(0);
+  });
+  it("fails when the main entry holds the key, supabase-js or the host", () => {
+    expect(ids(mk([], `const k="${fakePublishable}";`))).toBe(1);
+    expect(ids(mk([], lib))).toBe(1);
+    expect(ids(mk([], `const h="https://${HOST}";`))).toBe(1);
+  });
+  it("fails when the key sits in a chunk the entry imports statically", () => {
+    const shared = entry("assets/shared-ddd.js", `export const k="${fakePublishable}";`);
+    expect(ids(mk([shared], 'import{k}from"./shared-ddd.js";export{k};'))).toBe(1);
+    expect(ids(mk([shared], 'export*from"./shared-ddd.js";'))).toBe(1);
+    expect(ids(mk([shared], 'import"./shared-ddd.js";'))).toBe(1);
+  });
+  it("follows chains of static imports and modulepreload links", () => {
+    const a = entry("assets/a-111.js", 'import"./b-222.js";');
+    const b = entry("assets/b-222.js", lib);
+    expect(ids(mk([a, b], 'import"./a-111.js";'))).toBe(1);
+    // vendor-bbb.js is reached only through the modulepreload link in index.html
+    const preloaded = [mk([])[0]!, mk([])[1]!, entry("assets/vendor-bbb.js", lib)];
+    expect(ids(preloaded)).toBe(1);
+  });
+  it("does not follow a dynamic import()", () => {
+    const lazy = entry("assets/lazy-eee.js", lib);
+    expect(ids(mk([lazy], 'import("./lazy-eee.js");'))).toBe(0);
+  });
+  it("fails for the key in html, css, sw.js or a manifest", () => {
+    for (const p of ["index.html", "sw.js", "assets/x.css", "manifest.webmanifest"]) {
+      const base = mk([]).filter((e) => e.path !== p);
+      const html = p === "index.html" ? entry(p, `<script type="module" src="/assets/index-aaa.js"></script><!-- ${fakePublishable} -->`) : entry(p, `/* ${fakePublishable} */`);
+      expect(ids([...base, html]), p).toBeGreaterThan(0);
+    }
+  });
+  it("fails when the key is found and no entry script can be identified", () => {
+    expect(ids([entry("index.html", "<!doctype html>"), entry("assets/auth-ccc.js", `const k="${fakePublishable}";`)])).toBe(1);
+  });
+  it("is part of distContentRules, and the clean build still passes", () => {
+    expect(G.distContentRules(CLEAN_BUILD).find((r) => r.id === "dist-supabase")?.violations).toEqual([]);
+    expect(failing([...CLEAN_BUILD.filter((e) => e.path !== "assets/index-abc123.js"), entry("assets/index-abc123.js", lib)])).toContain("dist-supabase");
+  });
+  it("finds a key hidden in a data URL inside the main entry", () => {
+    const hidden = "data:text/javascript;base64," + Buffer.from(fakePublishable).toString("base64");
+    expect(ids(mk([], `const k="${hidden}";`))).toBe(1);
+  });
+});
+
+describe("Supabase secret keys and JWT literals", () => {
+  it("flags sb_secret_ with a 20+ character body, in source scans and in dist", () => {
+    expect(count(G.scanSecrets(`const k = "${fakeSecretKey}";`))).toBe(1);
+    expect(count(G.scanSecrets(`const k = "sb_secret_${"A1_-".repeat(6)}";`))).toBe(1);
+    expect(failing([...CLEAN_BUILD, entry("assets/leak.js", `var k="${fakeSecretKey}";`)])).toContain("dist-secrets");
+    expect(failing([...CLEAN_BUILD, entry("assets/leak.js", `var k="data:text/plain;base64,${b64(fakeSecretKey)}";`)])).toContain("dist-secrets");
+  });
+  it("does not flag the bare prefix or a short body (supabase-js itself contains the bare prefix)", () => {
+    expect(G.scanSecrets('if (key.startsWith("sb_secret_")) throw new Error("no");')).toEqual([]);
+    expect(G.scanSecrets(`const k = "sb_secret_${"y".repeat(19)}";`)).toEqual([]);
+    expect(G.scanSecrets("// sb_secret_ keys never ship")).toEqual([]);
+  });
+  it("decodes JWT-shaped literals and fails on service_role and anon", () => {
+    expect(count(G.scanSecrets(`const k = "${fakeJwt({ iss: "supabase", role: "service_role" })}";`))).toBe(1);
+    expect(count(G.scanSecrets(`const k = "${fakeJwt({ iss: "supabase", role: "anon" })}";`))).toBe(1);
+    expect(failing([...CLEAN_BUILD, entry("assets/leak.js", `var k="${fakeJwt({ role: "service_role" })}";`)])).toContain("dist-secrets");
+  });
+  it("lets other JWT payloads and non-JWT dotted text through", () => {
+    expect(G.scanSecrets(`const t = "${fakeJwt({ role: "authenticated", sub: "00000000-0000-0000-0000-000000000000" })}";`)).toEqual([]);
+    expect(G.scanSecrets('const t = "eyJ.eyJ.x";')).toEqual([]);
+    expect(G.scanSecrets('const t = "eyJnotjson12345.eyJnotjson12345.sig";')).toEqual([]);
+  });
+  it("fails on a literal service_role role claim in any quoting", () => {
+    expect(count(G.scanSecrets('{"role":"service_role"}'))).toBe(1);
+    expect(count(G.scanSecrets('{ "role" : "service_role" }'))).toBe(1);
+    expect(count(G.scanSecrets("const c = { role: 'service_role' };"))).toBe(1);
+    expect(count(G.scanSecrets('const s = "{\\"role\\":\\"service_role\\"}";'))).toBe(1);
+    expect(G.scanSecrets('{"role":"authenticated"}')).toEqual([]);
+    expect(G.scanSecrets('const role = "super_admin";')).toEqual([]);
+  });
+});
+
+describe("Supabase env names", () => {
+  const names = ["SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SERVICE_ROLE_KEY", "SUPABASE_JWT_SECRET"];
+  it("bans each name as identifier, property or string in code", () => {
+    for (const n of names) {
+      expect(count(G.scanSupabaseEnvNames(`const k = process.env.${n};`, "src/auth/x.ts")), n).toBe(1);
+      expect(count(G.scanSupabaseEnvNames(`const k = env["${n}"];`, "netlify/functions/x.mts")), n).toBe(1);
+      expect(count(G.scanServerEnvNames(`const k = "${n}";`, "src/auth/x.ts")), n).toBe(1);
+      expect(G.scanServerEnvNames_raw(`var k="${n}"`).length, n).toBe(1);
+    }
+  });
+  it("counts SUPABASE_SERVICE_ROLE_KEY once, not twice", () => {
+    expect(count(G.scanSupabaseEnvNames('const k = "SUPABASE_SERVICE_ROLE_KEY";', "x.ts"))).toBe(1);
+  });
+  it("ignores comments in code and # comments in env files, but not assignments", () => {
+    expect(G.scanSupabaseEnvNames("// never set SUPABASE_SECRET_KEY\nexport const a = 1;", "x.ts")).toEqual([]);
+    expect(G.scanSupabaseEnvNames("# never set SUPABASE_JWT_SECRET\nOTHER=1\n", ".env.example")).toEqual([]);
+    expect(count(G.scanSupabaseEnvNames("SUPABASE_JWT_SECRET=\n", ".env.example"))).toBe(1);
+    expect(count(G.scanSupabaseEnvNames('[build.environment]\nSERVICE_ROLE_KEY = "x"\n', "netlify.toml"))).toBe(1);
+  });
+  it("leaves unrelated names alone", () => {
+    expect(G.scanSupabaseEnvNames("const a = process.env.NODE_ENV; const b = SUPABASE_URL_NOT_USED;", "x.ts")).toEqual([]);
+  });
+  it("bans any VITE_SUPABASE_*, not only secret-looking ones", () => {
+    expect(count(G.scanViteSecrets("import.meta.env.VITE_SUPABASE_URL"))).toBe(1);
+    expect(count(G.scanViteSecrets("import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY"))).toBe(1);
+    expect(count(G.scanViteSecrets("VITE_SUPABASE_ANON=1"))).toBe(1);
+    expect(G.scanViteSecrets("import.meta.env.VITE_APP_TITLE")).toEqual([]);
+  });
+  it("fails the same names in built output", () => {
+    expect(failing([...CLEAN_BUILD, entry("assets/leak.js", 'var e="SUPABASE_SERVICE_ROLE_KEY";')])).toContain("dist-env");
+    expect(failing([...CLEAN_BUILD, entry("assets/leak.js", "var e=import.meta.env.VITE_SUPABASE_URL;")])).toContain("dist-env");
+  });
+});
+
+describe("CSP with the Supabase host", () => {
+  const csp = (connect: string) => `[[headers]]\n[headers.values]\nContent-Security-Policy = "default-src 'self'; connect-src ${connect}; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'"`;
+  const exact = `'self' https://${HOST}`;
+  it("accepts exactly connect-src 'self' plus the one host", () => {
+    expect(G.scanCsp(csp(exact))).toEqual([]);
+  });
+  it("fails on the old 'self'-only policy (the host is now required)", () => {
+    expect(count(G.scanCsp(csp("'self'")))).toBe(1);
+  });
+  it("fails on wildcards, scheme sources, a bare * and extra hosts", () => {
+    const bad = [
+      "'self' https://*.supabase.co", "'self' *.supabase.co", "'self' https:", "'self' wss:", "*", `* https://${HOST}`,
+      `${exact} https://accounts.google.com`, `${exact} https://other.example`, `${exact} wss://${HOST}`, `${exact} *`,
+      `'self' https://${HOST}.evil.example`, `'self' https://evil-${HOST}`, "'self' https://other-project.supabase.co",
+      `https://${HOST}`, `'self' https://${HOST}/auth/v1`, `'self' http://${HOST}`, `${exact} 'unsafe-eval'`, `'self' 'self' https://${HOST}`,
+    ];
+    for (const b of bad) expect(count(G.scanCsp(csp(b))), b).toBeGreaterThan(0);
+  });
+  it("fails when connect-src is missing or repeated", () => {
+    const missing = csp(exact).replace(`connect-src ${exact}; `, "");
+    expect(count(G.scanCsp(missing))).toBe(1);
+    expect(count(G.scanCsp(csp(exact).replace("img-src", `connect-src ${exact}; img-src`)))).toBe(1);
+  });
+  it("fails when the host or a wildcard is smuggled into another directive", () => {
+    expect(count(G.scanCsp(csp(exact).replace("img-src 'self' data:", `img-src 'self' data: https://${HOST}`)))).toBe(1);
+    expect(count(G.scanCsp(csp(exact).replace("img-src 'self' data:", "img-src 'self' data: https:")))).toBe(1);
+    expect(count(G.scanCsp(csp(exact).replace("img-src 'self' data:", "img-src *")))).toBe(1);
+    expect(count(G.scanCsp(csp(exact).replace("style-src 'self'", "style-src 'self' *.supabase.co")))).toBeGreaterThan(0);
+  });
+  it("still enforces the old rules", () => {
+    expect(count(G.scanCsp(csp(exact).replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")))).toBeGreaterThan(0);
+    expect(count(G.scanCsp(csp(exact).replace("frame-ancestors 'none'", "")))).toBeGreaterThan(0);
+  });
+});
+
+describe("hidden characters (src/auth/** included)", () => {
+  const hidden = ["\u200B", "\u200D", "\u202E", "\u2066", "\u2069", "\uFEFF", "\u00AD", "\u061C", "\u2060", "\u0000", "\u001B", String.fromCodePoint(0xe0041)];
+  it("flags each invisible or control character with its code point", () => {
+    for (const h of hidden) {
+      const v = G.scanHiddenChars(`const a = 1;\nconst b${h} = 2;`);
+      expect(count(v), JSON.stringify(h)).toBe(1);
+      expect(v[0]?.line).toBe(2);
+    }
+  });
+  it("passes plain text, tabs, CRLF, accents and emoji", () => {
+    expect(G.scanHiddenChars("const a = 'caf\u00e9 \ud83d\udcf7';\r\n\tconst b = 2;\n")).toEqual([]);
   });
 });

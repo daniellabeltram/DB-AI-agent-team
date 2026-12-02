@@ -47,6 +47,11 @@ export const BANNED_SERVER_SHARED_TOKENS = [
   "process", "Netlify", "globalThis", "fetch", "eval", "Function", "require", "XMLHttpRequest", "atob", "fromCharCode",
 ];
 
+/** Phase 1 client accounts (D-009 A2): the one Supabase project the app may talk to. */
+export const SUPABASE_HOST = "kzlsrvoofsfgesfwfbky.supabase.co";
+/** Repo-relative files that may hold the Supabase host and the publishable key. */
+export const SUPABASE_CONFIG_FILE = "src/content/supabase-config.ts";
+
 /** Hosts allowed anywhere in source (documentation, namespaces, tests). */
 export const OPEN_HOSTS = ["open-meteo.com", "www.w3.org", "localhost", "example.com", "example.org", "github.com"];
 /** Hosts allowed only in the listed repo-relative files (ruling 8 and the plan). */
@@ -57,6 +62,7 @@ export const RESTRICTED_HOSTS = {
   "buy.stripe.com": ["src/content/payment-links.ts", "src/sw.ts"],
   "api.github.com": ["netlify/functions/_lib/github.ts"],
   "api.anthropic.com": ["netlify/functions/_lib/claude.ts"],
+  [SUPABASE_HOST]: [SUPABASE_CONFIG_FILE, "netlify.toml"],
 };
 
 /** Secret shapes. A bare prefix in a comment is fine, a token body is not. */
@@ -68,13 +74,24 @@ export const SECRET_PATTERNS = [
   { name: "Stripe publishable key (the app holds no Stripe key)", re: /\bpk_(live|test)_[A-Za-z0-9]{10,}/ },
   { name: "Stripe webhook secret", re: /\bwhsec_[A-Za-z0-9]{10,}/ },
   { name: "AWS access key id", re: /\bAKIA[0-9A-Z]{16}\b/ },
+  { name: "Supabase secret key (sb_secret_)", re: /sb_secret_[A-Za-z0-9_-]{20,}/ },
   { name: "Private key block", re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
 ];
+
+/** Supabase env names that no file may use at all (the app holds only the URL and the publishable key, in supabase-config.ts). */
+export const SUPABASE_BANNED_ENV_NAMES = ["SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SERVICE_ROLE_KEY", "SUPABASE_JWT_SECRET"];
 
 /** Env names that must never reach the browser (C-6), and never appear as VITE_*. */
 export const SERVER_ENV_NAMES = [
   "ANTHROPIC_API_KEY", "GITHUB_TOKEN", "CONSOLE_PASSWORD_HASH", "SESSION_SECRET", "JOB_INVOKE_SECRET", "OPEN_METEO_API_KEY",
+  ...SUPABASE_BANNED_ENV_NAMES,
 ];
+
+/** Names from `names` found in `piece`; a name that is part of a longer matched name (SERVICE_ROLE_KEY inside SUPABASE_SERVICE_ROLE_KEY) counts once. */
+function matchedNames(piece, names) {
+  const hit = names.filter((n) => piece.includes(n));
+  return hit.filter((n) => !hit.some((o) => o !== n && o.includes(n)));
+}
 
 /* ------------------------------------------------------------------ */
 /* AST helpers                                                         */
@@ -490,7 +507,29 @@ export function scanSecrets(text, { exemptBare = true } = {}) {
   const lines = text.split("\n");
   lines.forEach((l, i) => {
     for (const p of SECRET_PATTERNS) if (p.re.test(l)) v.push({ line: i + 1, rule: "secret", message: `${p.name} shape` });
+    v.push(...scanJwtLine(l).map((x) => ({ line: i + 1, ...x })));
   });
+  return v;
+}
+
+/** Roles a Supabase JWT may never carry in our files: the legacy service_role and anon keys (R-1: only the publishable key is ours). */
+const BANNED_JWT_ROLES = ["service_role", "anon"];
+
+/**
+ * JWT-shaped literals (three base64url parts, the first two starting `eyJ`) are decoded; a payload with role service_role or anon fails.
+ * A raw `"role":"service_role"` (also single-quoted or unquoted key) fails too. Reports the role only, never the token.
+ */
+export function scanJwtLine(l) {
+  const v = [];
+  for (const m of l.matchAll(/eyJ[A-Za-z0-9_-]{4,}\.(eyJ[A-Za-z0-9_-]{4,})\.[A-Za-z0-9_-]*/g)) {
+    let payload = null;
+    try { payload = JSON.parse(Buffer.from((m[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")); } catch { payload = null; }
+    const role = payload && typeof payload === "object" ? payload.role : undefined;
+    if (BANNED_JWT_ROLES.includes(role)) v.push({ rule: "secret", message: `JWT literal whose payload has role "${role}" (a legacy Supabase key: it bypasses RLS or is the old public key; the app holds only sb_publishable_)` });
+  }
+  if (/["']?\brole["']?\s*:\s*["']service_role["']/.test(l) || /\\?["']role\\?["']\s*:\s*\\?["']service_role/.test(l)) {
+    v.push({ rule: "secret", message: '"role":"service_role" literal (a Supabase service key payload)' });
+  }
   return v;
 }
 
@@ -500,7 +539,8 @@ export function scanViteSecrets(text) {
   const lines = text.split("\n");
   lines.forEach((l, i) => {
     for (const m of l.matchAll(/VITE_[A-Z0-9_]+/g)) {
-      if (/KEY|SECRET|TOKEN|PASSWORD|HASH|CREDENTIAL|PRIVATE/.test(m[0])) v.push({ line: i + 1, rule: "vite-secret", message: `${m[0]} would be bundled into the browser` });
+      if (/^VITE_SUPABASE/.test(m[0])) v.push({ line: i + 1, rule: "vite-secret", message: `${m[0]}: no VITE_SUPABASE_* variable is allowed (the URL and publishable key live only in ${SUPABASE_CONFIG_FILE})` });
+      else if (/KEY|SECRET|TOKEN|PASSWORD|HASH|CREDENTIAL|PRIVATE/.test(m[0])) v.push({ line: i + 1, rule: "vite-secret", message: `${m[0]} would be bundled into the browser` });
     }
   });
   return v;
@@ -516,7 +556,7 @@ export function scanServerEnvNames(text, fileName = "x.ts") {
     if (ts.isIdentifier(n)) piece = n.text;
     else if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) piece = n.text;
     if (piece === null) return;
-    for (const name of SERVER_ENV_NAMES) if (piece.includes(name)) v.push({ line: lineOf(sf, n), rule: "server-env-in-browser", message: `${name} referenced in browser-bound code` });
+    for (const name of matchedNames(piece, SERVER_ENV_NAMES)) v.push({ line: lineOf(sf, n), rule: "server-env-in-browser", message: `${name} referenced in browser-bound code` });
   });
   return v;
 }
@@ -525,7 +565,7 @@ export function scanServerEnvNames(text, fileName = "x.ts") {
 export function scanServerEnvNames_raw(text) {
   const v = [];
   text.split("\n").forEach((l, i) => {
-    for (const n of SERVER_ENV_NAMES) if (l.includes(n)) v.push({ line: i + 1, rule: "server-env-in-browser", message: `${n} present in built output` });
+    for (const n of matchedNames(l, SERVER_ENV_NAMES)) v.push({ line: i + 1, rule: "server-env-in-browser", message: `${n} present in built output` });
   });
   return v;
 }
@@ -625,16 +665,109 @@ export function swFingerprints(text) {
 /* Headers (netlify.toml)                                              */
 /* ------------------------------------------------------------------ */
 
+/** connect-src is exactly these two sources, in this order (phase 1 client accounts, plan item 9). */
+export const EXPECTED_CONNECT_SRC = ["'self'", `https://${SUPABASE_HOST}`];
+
 export function scanCsp(toml) {
   const v = [];
   const m = toml.match(/Content-Security-Policy\s*=\s*(?:"""([\s\S]*?)"""|"((?:[^"\\]|\\.)*)"|'([^']*)')/);
   if (!m) return [{ line: 1, rule: "csp", message: "netlify.toml has no Content-Security-Policy header" }];
   const csp = (m[1] ?? m[2] ?? m[3] ?? "").replace(/\s+/g, " ");
-  const dir = (name) => (csp.split(";").map((s) => s.trim()).find((s) => s.startsWith(`${name} `) || s === name) ?? "");
+  const directives = csp.split(";").map((s) => s.trim()).filter(Boolean);
+  const dir = (name) => (directives.find((s) => s.startsWith(`${name} `) || s === name) ?? "");
   if (!/script-src 'self'(?! .*'unsafe)/.test(csp) && !dir("script-src").startsWith("script-src 'self'")) v.push({ line: 1, rule: "csp", message: "script-src must start with 'self'" });
   for (const d of ["script-src", "style-src", "default-src"]) if (/'unsafe-(inline|eval)'/.test(dir(d))) v.push({ line: 1, rule: "csp", message: `${d} allows unsafe-inline or unsafe-eval` });
   if (!/frame-ancestors 'none'/.test(csp)) v.push({ line: 1, rule: "csp", message: "frame-ancestors 'none' missing" });
-  if (!/connect-src 'self'(;|$| )/.test(csp)) v.push({ line: 1, rule: "csp", message: "connect-src must be 'self'" });
+  const connects = directives.filter((d) => d === "connect-src" || d.startsWith("connect-src "));
+  if (connects.length !== 1) {
+    v.push({ line: 1, rule: "csp", message: connects.length ? "connect-src appears more than once" : `connect-src is missing; it must be exactly ${EXPECTED_CONNECT_SRC.join(" ")}` });
+  } else {
+    const tokens = (connects[0] ?? "").split(" ").slice(1);
+    if (tokens.join(" ") !== EXPECTED_CONNECT_SRC.join(" ")) {
+      const extra = tokens.filter((t) => !EXPECTED_CONNECT_SRC.includes(t));
+      const missing = EXPECTED_CONNECT_SRC.filter((t) => !tokens.includes(t));
+      v.push({ line: 1, rule: "csp", message: `connect-src must be exactly ${EXPECTED_CONNECT_SRC.join(" ")}${extra.length ? `; not allowed: ${extra.join(" ")}` : ""}${missing.length ? `; missing: ${missing.join(" ")}` : ""}` });
+    }
+  }
+  // The Supabase host (or any wildcard or scheme-wide source) must not be smuggled in through another directive.
+  for (const d of directives) {
+    const [name, ...tokens] = d.split(" ");
+    if (name === "connect-src") continue;
+    for (const t of tokens) {
+      if (t === "*" || /^(?:https?|wss?):$/.test(t) || /supabase\.co/i.test(t) || t.startsWith("*.")) v.push({ line: 1, rule: "csp", message: `${name} allows ${t} (only connect-src may name the Supabase host; no wildcards or scheme-wide sources)` });
+    }
+  }
+  return v;
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 1 client accounts (D-009 A2): Supabase host, publishable key, hidden characters */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Every hostname-shaped token that is a Supabase host (a `supabase.co`/`.com`/`.in`/`.net` label pair) or contains the project
+ * ref. The token must equal SUPABASE_HOST exactly and sit in an owner file, or it is a violation. The whole token is compared,
+ * so `kzlsrvoofsfgesfwfbky.supabase.co.evil.example` and `evil-kzlsrvoofsfgesfwfbky.supabase.co` fail. Works on any text
+ * (TS, TOML, HTML, CSS, env files), comments included: the host belongs in two files and nowhere else.
+ */
+export function scanSupabaseHost(text, relPath) {
+  const v = [];
+  const ref = SUPABASE_HOST.split(".")[0];
+  const owners = RESTRICTED_HOSTS[SUPABASE_HOST];
+  text.split("\n").forEach((l, i) => {
+    for (const m of l.matchAll(/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+|[A-Za-z0-9-]*kzlsrvoofsfgesfwfbky[A-Za-z0-9-]*/g)) {
+      const host = m[0].toLowerCase();
+      const supabaseish = /(?:^|\.)supabase\.(?:co|com|in|net)(?:\.|$)/.test(host) || host.includes(ref);
+      if (!supabaseish) continue;
+      if (host !== SUPABASE_HOST) v.push({ line: i + 1, rule: "supabase-host", message: `look-alike or other Supabase host "${host}"; only ${SUPABASE_HOST} is allowed` });
+      else if (!owners.includes(relPath)) v.push({ line: i + 1, rule: "supabase-host", message: `${SUPABASE_HOST} may appear only in ${owners.join(" and ")}` });
+    }
+  });
+  return v;
+}
+
+/** `sb_publishable_` may appear in source only in the config file. (Built output has its own chunk rule.) */
+export function scanPublishableKey(text, relPath) {
+  if (relPath === SUPABASE_CONFIG_FILE) return [];
+  const v = [];
+  text.split("\n").forEach((l, i) => {
+    if (l.includes("sb_publishable_")) v.push({ line: i + 1, rule: "publishable-key", message: `sb_publishable_ may appear only in ${SUPABASE_CONFIG_FILE}` });
+  });
+  return v;
+}
+
+/**
+ * The four banned Supabase env names in any file. TypeScript and JavaScript are read through the AST (identifiers and strings, so a
+ * comment explaining the ban is fine); other text (netlify.toml, .env.example) ignores full-line # comments.
+ */
+export function scanSupabaseEnvNames(text, fileName = "x.ts") {
+  const v = [];
+  if (/\.(?:m?[tj]s|tsx?)$/.test(fileName)) {
+    const sf = parseTs(text, fileName);
+    walk(sf, (n) => {
+      let piece = null;
+      if (ts.isIdentifier(n)) piece = n.text;
+      else if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) piece = n.text;
+      if (piece === null) return;
+      for (const name of matchedNames(piece, SUPABASE_BANNED_ENV_NAMES)) v.push({ line: lineOf(sf, n), rule: "supabase-env-name", message: `${name} is banned: the app holds only the Supabase URL and publishable key, in ${SUPABASE_CONFIG_FILE}` });
+    });
+    return v;
+  }
+  text.split("\n").forEach((l, i) => {
+    if (/^\s*#/.test(l)) return;
+    for (const name of matchedNames(l, SUPABASE_BANNED_ENV_NAMES)) v.push({ line: i + 1, rule: "supabase-env-name", message: `${name} is banned (no secret or JWT-secret env name for Supabase)` });
+  });
+  return v;
+}
+
+/** Invisible and bidirectional-control characters that can hide code in a diff (Trojan Source), plus stray control characters. */
+const HIDDEN_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB]|[\u{E0000}-\u{E007F}]/u;
+export function scanHiddenChars(text) {
+  const v = [];
+  text.split("\n").forEach((l, i) => {
+    const m = HIDDEN_RE.exec(l);
+    if (m) v.push({ line: i + 1, rule: "hidden-char", message: `hidden or control character U+${(m[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")} at column ${m.index + 1}` });
+  });
   return v;
 }
 
@@ -759,6 +892,75 @@ export function scanDataUrlTypes(text) {
   return v;
 }
 
+/** Markers of the supabase-js family in minified output (library names, header values and API paths survive minification). */
+const SUPABASE_JS_MARKERS = /GoTrueClient|@supabase\/|supabase-js|gotrue-js|postgrest-js|realtime-js|storage-js|functions-js|X-Supabase-Api-Version|\/(?:auth|rest|storage|functions|realtime)\/v1\b/;
+
+/**
+ * The files the page loads before any user action: the module scripts and modulepreload links of dist/index.html, plus every chunk
+ * they import statically (`import"./x.js"`, `import{a}from"./x.js"`, `export*from"./x.js"`). Dynamic `import("./x.js")` is lazy and
+ * not followed. Returns { found, entries, closure: Set of paths relative to dist/ }; found is false when index.html names no script.
+ */
+export function mainEntryClosure(entries) {
+  const byPath = new Map(entries.map((e) => [e.path, Buffer.from(e.bytes).toString("latin1")]));
+  const html = byPath.get("index.html") ?? "";
+  const roots = new Set();
+  const norm = (ref, from) => {
+    const clean = ref.split(/[?#]/)[0] ?? "";
+    const parts = (clean.startsWith("/") ? clean.slice(1) : `${from ? from.split("/").slice(0, -1).join("/") + "/" : ""}${clean}`).split("/");
+    const out = [];
+    for (const p of parts) { if (p === "..") out.pop(); else if (p !== "." && p !== "") out.push(p); }
+    return out.join("/");
+  };
+  for (const m of blankHtmlComments(html).matchAll(/<(script|link)\b([^>]*)>/gi)) {
+    const attrs = m[2] ?? "";
+    const isScript = m[1]?.toLowerCase() === "script";
+    const ref = isScript ? /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1] : (/\brel\s*=\s*["']?modulepreload/i.test(attrs) ? /\bhref\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1] : undefined);
+    if (ref && /\.m?js(?:[?#].*)?$/.test(ref) && !/^[a-z]+:\/\//i.test(ref)) roots.add(norm(ref, "index.html"));
+  }
+  const closure = new Set();
+  const queue = [...roots];
+  while (queue.length) {
+    const f = queue.pop();
+    if (closure.has(f) || !byPath.has(f)) continue;
+    closure.add(f);
+    for (const m of (byPath.get(f) ?? "").matchAll(/\b(?:import|from)\s*["']((?:\.{1,2}\/|\/)[^"']+?\.m?js)["']/g)) queue.push(norm(m[1] ?? "", f));
+  }
+  return { found: roots.size > 0, entries: [...roots], closure };
+}
+
+/**
+ * Phase 1 client accounts, built output. The main entry and everything it imports statically must hold no supabase-js, no
+ * `sb_publishable_` and no Supabase host. Those may live only in lazy chunks under assets/. Any other file (html, css, sw.js,
+ * manifest) holds none of them. If a key is present and no entry can be found in index.html, that fails too (cannot prove it is lazy).
+ */
+export function distSupabaseRule(entries) {
+  const { found, closure } = mainEntryClosure(entries);
+  const violations = [];
+  for (const e of entries) {
+    const text = Buffer.from(e.bytes).toString("latin1");
+    const isChunk = /^assets\/[^/]+\.m?js$/.test(e.path);
+    const inMain = closure.has(e.path);
+    const variants = expandDistText(text, `dist/${e.path}`);
+    const withKey = variants.some((x) => x.text.includes("sb_publishable_"));
+    const withHost = variants.some((x) => x.text.toLowerCase().includes(SUPABASE_HOST));
+    const withLib = SUPABASE_JS_MARKERS.test(text);
+    const at = `dist/${e.path}`;
+    const add = (message) => violations.push({ file: at, line: 0, message });
+    if (inMain) {
+      if (withLib) add("the main entry (or a chunk it imports statically) contains supabase-js; it must load only through a dynamic import() from the auth pages");
+      if (withKey) add("the main entry (or a chunk it imports statically) contains sb_publishable_");
+      if (withHost) add(`the main entry (or a chunk it imports statically) contains ${SUPABASE_HOST}`);
+    } else if (!isChunk) {
+      if (withKey) add("sb_publishable_ outside a lazy JS chunk (html, css, sw.js, manifest and other files may never hold it)");
+      if (withHost) add(`${SUPABASE_HOST} outside a lazy JS chunk`);
+      if (e.path === "sw.js" && withLib) add("sw.js contains supabase-js");
+    } else if (withKey && !found) {
+      add("contains sb_publishable_ but dist/index.html names no entry script, so it cannot be shown that this chunk is lazy");
+    }
+  }
+  return { id: "dist-supabase", description: "built output: the main entry chunk (and its static imports) has no supabase-js, no sb_publishable_ and no Supabase host; the key and host live only in lazy chunks", violations, checked: entries.length };
+}
+
 /**
  * The dist/ content rules, on in-memory entries [{ path (relative to dist/), bytes }] so unit tests can feed a fake build.
  * Every file is read whatever its extension; data: URLs and long base64 runs are decoded and scanned too.
@@ -788,6 +990,7 @@ export function distContentRules(entries) {
     { id: "dist-env", description: "every dist/ file (and decoded data: URL) has no VITE_ secret name and no server env name (C-6)", violations: perVariant((t) => [...scanViteSecrets(t), ...scanServerEnvNames_raw(t)]), checked: entries.length },
     { id: "dist-env-dump", description: "H-3: no environment-dump shape (PATH=/HOME= entries, KEY=value NUL KEY=) in any dist/ file or decoded data: URL", violations: perVariant(scanEnvDump), checked: entries.length },
     { id: "dist-data-urls", description: "H-3: data: URLs in JS, CSS and HTML are images or fonts, not unknown bytes (application/octet-stream)", violations: entries.filter((e) => /\.(js|css|html)$/.test(e.path)).flatMap((e) => scanDataUrlTypes(Buffer.from(e.bytes).toString("latin1")).map((x) => ({ file: `dist/${e.path}`, line: x.line, message: x.message }))), checked: entries.length },
+    distSupabaseRule(entries),
   ];
 }
 

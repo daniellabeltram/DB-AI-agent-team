@@ -64,7 +64,7 @@ rule("vite-secrets", "no VITE_* variable with a secret-like name in source or en
 });
 
 rule("server-env-in-browser", "server env names (ANTHROPIC_API_KEY, GITHUB_TOKEN, ...) never appear in browser-bound src/ code (src/lib, content, pages, components, offline, main, api, styles)", () => {
-  const browserDirs = ["src/lib", "src/content", "src/pages", "src/components", "src/offline", "src/styles"];
+  const browserDirs = ["src/lib", "src/content", "src/pages", "src/components", "src/offline", "src/styles", "src/auth"];
   const list = [...browserDirs.flatMap((d) => files(d)), ...["src/main.ts", "src/api.ts", "src/sw.ts"].filter(has)];
   return scan(list, (t, f) => L.scanServerEnvNames(t, f));
 });
@@ -87,6 +87,32 @@ rule("outbound-hosts", "http(s) hosts: open-meteo API only in _lib/open-meteo.ts
   }
   return { violations, checked };
 });
+
+/* Phase 1 client accounts (D-009 A2) --------------------------------------- */
+// These rules scan whatever exists. A rule with nothing to scan SKIPs with a note (other agents add the files in parallel).
+const textFiles = (dir) => files(dir).filter((f) => !/\.(png|jpe?g|webp|ico|woff2?|gif|avif)$/i.test(f));
+const phase1Files = () => [...textFiles("src"), ...textFiles("netlify"), ...textFiles("public"), ...textFiles("supabase"),
+  ...["index.html", "vite.config.ts", "netlify.toml", ".env.example"].filter(has)];
+const skipIfNone = (r, note) => (r.checked ? r : { ...r, skip: note });
+
+rule("supabase-host", `${L.SUPABASE_HOST} appears only in src/content/supabase-config.ts and netlify.toml; any other Supabase host or look-alike fails`, () =>
+  skipIfNone(scan(phase1Files(), (t, f) => L.scanSupabaseHost(t, f)), "no source files to scan"));
+
+rule("supabase-publishable-key", "sb_publishable_ appears in source only in src/content/supabase-config.ts", () => {
+  const r = scan(phase1Files(), (t, f) => L.scanPublishableKey(t, f));
+  return has(L.SUPABASE_CONFIG_FILE) ? r : { ...r, note: "supabase-config.ts does not exist yet" };
+});
+
+rule("supabase-env-names", "SUPABASE_SECRET_KEY, SUPABASE_SERVICE_ROLE_KEY, SERVICE_ROLE_KEY, SUPABASE_JWT_SECRET are used nowhere (src, netlify, vite config, netlify.toml, .env.example); no VITE_SUPABASE_*", () => {
+  const list = phase1Files().filter((f) => !f.startsWith("tests/") && f !== "netlify/functions/_lib/paths.ts");
+  const a = scan(list, (t, f) => L.scanSupabaseEnvNames(t, f));
+  const b = scan(list.filter((f) => !/\.(?:css|svg|webmanifest|json)$/.test(f)), (t) => L.scanViteSecrets(t).filter((x) => /VITE_SUPABASE/.test(x.message)));
+  return { violations: [...a.violations, ...b.violations], checked: a.checked };
+});
+
+rule("hidden-characters", "no bidi controls, zero-width or other invisible characters in src, netlify, public, supabase, index.html, netlify.toml (includes src/auth/**)", () =>
+  // paths.ts holds the path policy's own invisible-character regexes as literal characters, like the secret scanner's patterns (see the secrets rule).
+  skipIfNone(scan(phase1Files().filter((f) => f !== "netlify/functions/_lib/paths.ts"), (t) => L.scanHiddenChars(t)), "no source files to scan"));
 
 /* 4 ruling 2a -------------------------------------------------------------- */
 // Orchestrator ruling (F4): booking-ref.ts is browser-only and may use globalThis (crypto, sessionStorage).
@@ -291,7 +317,7 @@ rule("price-table", "pricing.ts constants and Dawn's PACKAGES strings == D-007; 
 });
 
 /* 9 headers ---------------------------------------------------------------- */
-rule("csp", "netlify.toml CSP: script-src 'self', no unsafe-inline/eval, connect-src 'self', frame-ancestors 'none'", () => {
+rule("csp", `netlify.toml CSP: script-src 'self', no unsafe-inline/eval, connect-src exactly 'self' https://${L.SUPABASE_HOST} (no wildcard, scheme source or extra host), frame-ancestors 'none'`, () => {
   if (!has("netlify.toml")) return { violations: [], skip: "netlify.toml missing" };
   return scan(["netlify.toml"], (t) => L.scanCsp(t));
 });
@@ -329,7 +355,7 @@ for (const r of results) {
     for (const v of r.violations) console.log(`        ${v.file}${v.line ? `:${v.line}` : ""}  ${v.message}`);
   } else {
     pass++;
-    console.log(`PASS  ${r.id} (${r.checked ?? 0} file${r.checked === 1 ? "" : "s"})`);
+    console.log(`PASS  ${r.id} (${r.checked ?? 0} file${r.checked === 1 ? "" : "s"})${r.note ? `  note: ${r.note}` : ""}`);
   }
 }
 console.log(`\nsource guards: ${pass} passed, ${fail} failed, ${skip} skipped of ${results.length} rules`);

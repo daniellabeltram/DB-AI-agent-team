@@ -50,3 +50,18 @@ export function scanDataUrlTypes(text: string): Violation[];
 export function distContentRules(entries: { path: string; bytes: Uint8Array | Buffer }[]): { id: string; description: string; violations: { file: string; line: number; message: string }[]; checked: number }[];
 export function scanViteConfigConfinement(text: string, fileName?: string): Violation[];
 export function scanImportExtensions(text: string, fileName: string): Violation[];
+
+// Phase 1 client accounts (D-009 A2)
+export const SUPABASE_HOST: string;
+export const SUPABASE_CONFIG_FILE: string;
+export const SUPABASE_BANNED_ENV_NAMES: string[];
+export const EXPECTED_CONNECT_SRC: string[];
+export const RESTRICTED_HOSTS: Record<string, string[]>;
+export function scanJwtLine(line: string): Violation[];
+export function scanSupabaseHost(text: string, relPath: string): Violation[];
+export function scanPublishableKey(text: string, relPath: string): Violation[];
+export function scanSupabaseEnvNames(text: string, fileName?: string): Violation[];
+export function scanHiddenChars(text: string): Violation[];
+export function mainEntryClosure(entries: { path: string; bytes: Uint8Array | Buffer }[]): { found: boolean; entries: string[]; closure: Set<string> };
+export function distSupabaseRule(entries: { path: string; bytes: Uint8Array | Buffer }[]): { id: string; description: string; violations: { file: string; line: number; message: string }[]; checked: number };
+export function scanServerEnvNames_raw(text: string): Violation[];

@@ -32,6 +32,8 @@ if (!existsSync(DIST)) {
 }
 
 const all = walkDist();
+// Phase 1 accounts: the Supabase host may sit in lazy chunks only (dist-supabase proves the main entry and its static imports hold none).
+const mainClosure = L.mainEntryClosure(all.map((f) => ({ path: f.replace(/^dist\//, ""), bytes: readFileSync(join(ROOT, f)) }))).closure;
 const TEXT = all.filter((f) => /\.(js|mjs|css|html|webmanifest|json|txt|svg|map)$/.test(f));
 const results = [];
 const rule = (id, description, fn) => {
@@ -67,6 +69,7 @@ rule("dist-outbound-hosts", "built JS/HTML/CSS/manifest reference no unknown hos
       // "https://buy.stripe.com/<id>". The source guard pins which source file it comes from; dist/sw.js stays fully restricted.
       text = text.replace(/https:\/\/buy\.stripe\.com(?:\/[A-Za-z0-9_]{1,200})?(?![A-Za-z0-9_.\/-])/g, "");
       // The bundled zod library carries JSON Schema $schema identifiers. They name a schema dialect and are never fetched.
+      if (!mainClosure.has(f.replace(/^dist\//, ""))) text = text.split(`https://${L.SUPABASE_HOST}`).join("");
       text = text.replace(/https?:\/\/json-schema\.org\/[A-Za-z0-9_\/.#-]*/g, "");
     }
     for (const v of L.scanHostsRaw(text, f.replace(/^dist\//, "dist:"))) violations.push({ file: f, line: v.line, message: v.message });
