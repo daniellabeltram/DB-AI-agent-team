@@ -1,7 +1,13 @@
--- Planned (D-009, not built). The profiles table, RLS, the role guard and the sign-up trigger.
--- This is the SQL the build copies into supabase/migrations/. Proven by examples/02-profiles-rls.mjs.
+-- profiles: one row per Supabase Auth user, holding the app role. Contract V2-C3 (unchanged) and P1 item 8
+-- (docs/plans/v2-phase1-client-accounts.md); D-009 amendment A2 (phase 1, client accounts). Owner: supabase-auth-engineer (Jana).
+--
+-- DENY-LISTED (supabase/**): changes only through a human-reviewed commit, and security-expert approves the SQL before
+-- anyone runs it. The orchestrator applies it once, after that approval. Nothing in the app runs SQL.
+-- Proven offline by knowledge/supabase-auth-engineer/examples/02-profiles-rls.mjs, which runs THIS file in an embedded
+-- Postgres (PGlite) as the anon and authenticated roles.
+--
+-- Supabase holds account data only. No email, name or photo is copied here, and bookings never come here (D-002).
 -- Rules: users read only their own row; nobody but the dashboard role writes; roles never come from user metadata.
-
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   role text not null default 'user' check (role in ('user', 'super_admin')),

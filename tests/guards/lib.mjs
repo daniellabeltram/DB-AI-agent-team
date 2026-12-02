@@ -63,6 +63,8 @@ export const RESTRICTED_HOSTS = {
   "api.github.com": ["netlify/functions/_lib/github.ts"],
   "api.anthropic.com": ["netlify/functions/_lib/claude.ts"],
   [SUPABASE_HOST]: [SUPABASE_CONFIG_FILE, "netlify.toml"],
+  // Phase 1 (D-009 A2): the main site's own origin, used only for the Supabase email redirect URLs.
+  "photobooking-beltram.netlify.app": [SUPABASE_CONFIG_FILE],
 };
 
 /** Secret shapes. A bare prefix in a comment is fine, a token body is not. */

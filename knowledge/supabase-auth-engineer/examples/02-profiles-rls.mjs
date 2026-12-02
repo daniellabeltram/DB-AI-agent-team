@@ -1,10 +1,13 @@
-// Worked example 2 (Planned, D-009, not built): the real profiles SQL (fixtures/profiles.sql) run in an embedded
-// Postgres (PGlite, WASM, in memory, no network) as the roles "anon" and "authenticated".
+// Worked example 2 (D-009 amendment A2, phase 1): the profiles migration that ships, supabase/migrations/0001_profiles.sql,
+// run in an embedded Postgres (PGlite, WASM, in memory, no network) as the roles "anon" and "authenticated".
+// Reading the real migration (not a copy) means this example tests the exact SQL the orchestrator applies after
+// security-expert approves it.
 // Proves: own row only; no insert/update/delete; the three escalation layers one at a time; sign-up ignores
-// raw_user_meta_data; the owner (dashboard role "postgres") can set super_admin; "no profile row" reads back as no rows.
-// Negative controls (so we know the tests bite): RLS off, the trigger dropped, and a naive sign-up trigger.
+// raw_user_meta_data; nobody but the owner can execute private.handle_new_user(); the owner (dashboard role "postgres")
+// can set super_admin; "no profile row" reads back as no rows.
+// Negative controls (so we know the tests bite): RLS off, the trigger dropped, a naive sign-up trigger, and execute re-granted.
 // What it does NOT prove: Supabase's own role setup. The roles, auth.uid() and default grants in fixtures/supabase-stubs.sql
-// are modelled on the docs. Run the SQL on a real dev project before the build (owner step).
+// are modelled on the docs. The first real apply on the project is the owner-side check.
 // Run: node knowledge/supabase-auth-engineer/examples/02-profiles-rls.mjs   (needs: npm install in knowledge/)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +17,8 @@ import { PGlite } from "@electric-sql/pglite";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STUBS = readFileSync(join(here, "fixtures", "supabase-stubs.sql"), "utf8");
-const PROFILES = readFileSync(join(here, "fixtures", "profiles.sql"), "utf8");
+const MIGRATION = join(here, "..", "..", "..", "supabase", "migrations", "0001_profiles.sql");
+const PROFILES = readFileSync(MIGRATION, "utf8");
 
 const ALICE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BOB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -144,6 +148,17 @@ const db1 = await freshDb();
   assert.equal(await roleOf(db1, ALICE), undefined);
   pass("deleting the auth user deletes the profile (cascade)");
 }
+{
+  // The sign-up trigger function can't be called by the API roles: execute is revoked from PUBLIC, anon and authenticated.
+  for (const role of ["anon", "authenticated"]) {
+    const can = (await db1.query("select has_function_privilege($1, 'private.handle_new_user()', 'execute') as ok", [role])).rows[0].ok;
+    assert.equal(can, false, `${role} must not be able to execute private.handle_new_user()`);
+  }
+  const call = await as(db1, "authenticated", OWNER, () => attempt(db1, "select private.handle_new_user()"));
+  assert.equal(call.ok, false);
+  assert.match(call.message, /permission denied/i);
+  pass("anon and authenticated cannot execute private.handle_new_user() (execute revoked; the call is refused)");
+}
 await db1.close();
 
 // ---------------------------------------------------------------- DB 2: the three layers, one at a time
@@ -239,5 +254,24 @@ const db5 = await freshDb();
   pass("negative control: with RLS disabled the user sees all 3 rows, so the own-row-only check really bites");
 }
 await db5.close();
+
+// ---------------------------------------------------------------- DB 6: negative control for the execute revoke
+
+const db6 = await freshDb();
+{
+  await db6.exec("grant execute on function private.handle_new_user() to authenticated");
+  const can = (await db6.query("select has_function_privilege('authenticated', 'private.handle_new_user()', 'execute') as ok")).rows[0].ok;
+  assert.equal(can, true);
+  pass("negative control: with execute re-granted, the privilege check reports true (the revoke test bites)");
+}
+await db6.close();
+
+// ---------------------------------------------------------------- The file itself
+
+{
+  assert.doesNotMatch(PROFILES, /^(?!\s*--).*raw_(user|app)_meta_data/im);
+  assert.doesNotMatch(PROFILES, /^(?!\s*--).*\bservice_role\b/im);
+  pass("the migration's SQL (outside comments) never reads user or app metadata and never names service_role");
+}
 
 console.log(`\n${count} checks passed`);
