@@ -51,8 +51,9 @@ export const AUTH_COPY = {
     submit: "Create account",
     working: "Creating your account…",
     passwordHint: "Use at least {minLength} characters. A password manager is welcome.",
-    consent: "By creating an account you agree to our {privacyLink}.",
-    privacyLink: "See how we keep your account details",
+    // {privacyLink} is filled with privacyLink below and sits last, so no full stop follows the link.
+    consent: "By creating an account, you agree to how we handle your details. {privacyLink}",
+    privacyLink: "Read our privacy notice",
     haveAccount: "Already have an account? Sign in",
   },
 
@@ -65,6 +66,7 @@ export const AUTH_COPY = {
     tabNote: "The link may open in a new tab or another browser. That's fine. You'll be signed in there.",
     resend: "Send the link again",
     resent: "If this email can be used, we sent a new link.",
+    resendCooldown: "You can ask for another email in a minute.",
     change: "Use a different email",
   },
 
@@ -130,5 +132,9 @@ export const AUTH_COPY = {
     unavailable: "Sign-in isn't working right now. Please try again in a few minutes.",
     unavailableBooking: "You can still request a session without signing in.",
     generic: "Something went wrong on our side. Please try again.",
+    // No reason is given on purpose. Shown with a link to the booking form (common.book).
+    signupsClosed: "New accounts are closed for now. You can still request a session without one.",
+    // Heading for an alert that is not about one field (field-error summaries keep "Please fix N things").
+    summaryTitle: "We couldn't finish that",
   },
 } as const;
