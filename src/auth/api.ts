@@ -3,9 +3,9 @@
 // DENY-LISTED (src/auth/**): human-reviewed commits only. Lazy-loaded with the auth pages, never by the main bundle.
 //
 // Every function returns { ok: true, ... } or { ok: false, code } with a code from AuthErrorCode, never a Supabase message.
-// No account enumeration: signUp and requestPasswordReset answer "check your email" for every address. They return a
+// No account enumeration: signUp, resendConfirmation and requestPasswordReset answer "check your email" for every address. They return a
 // failure only for errors the Auth server gives BEFORE it looks the address up (verified in the Auth server source,
-// supabase/auth master, read 2026-12-02: internal/api/signup.go and recover.go), plus a network failure:
+// supabase/auth master, read 2026-12-02: internal/api/signup.go, recover.go and resend.go), plus a network failure:
 //   - signup_disabled, a malformed email, a rejected password, and the per-IP request limit are the same for every address;
 //   - user_already_exists, over_email_send_rate_limit, email_address_not_authorized and a 500 can depend on whether the
 //     account exists (they come after the lookup, or from sending the email), so they read as success.
@@ -43,6 +43,7 @@ export type EmailLinkType = "email" | "recovery";
 export type SignUpCode = "invalid_email" | "password_too_short" | "password_rejected" | "signups_closed" | "rate_limited" | "unavailable";
 export type SignInCode = "bad_credentials" | "email_not_confirmed" | "rate_limited" | "unavailable";
 export type ResetRequestCode = "invalid_email" | "rate_limited" | "unavailable";
+export type ResendCode = "invalid_email" | "rate_limited" | "unavailable";
 export type VerifyLinkCode = "link_invalid" | "rate_limited" | "unavailable";
 export type NewPasswordCode = "password_too_short" | "password_rejected" | "no_session" | "rate_limited" | "unavailable";
 
@@ -52,6 +53,11 @@ export interface AuthApi {
   signIn(email: string, password: string): Promise<AuthResult<{ user: AccountUser }, SignInCode>>;
   /** Signs out this tab (scope "local"). The memory session is cleared before any network call. */
   signOut(): Promise<AuthResult<Record<never, never>, "unavailable">>;
+  /**
+   * Sends the sign-up confirmation email again (AS-5, AL-3). Always { ok: true, next: "check_email" } unless input or
+   * network fail: an unknown address and an already-confirmed one both get 200 {} from the server (resend.go).
+   */
+  resendConfirmation(email: string): Promise<AuthResult<{ next: "check_email" }, ResendCode>>;
   /** Always { ok: true, next: "check_email" } ("if an account exists, we sent a link") unless input or network fail. */
   requestPasswordReset(email: string): Promise<AuthResult<{ next: "check_email" }, ResetRequestCode>>;
   /** Call ONLY from a tap on "Confirm my email" or "Save new password", never on page load (AC-10). */
@@ -66,7 +72,14 @@ export interface AuthApi {
 export type AuthClientLike = {
   auth: Pick<
     SupabaseClient["auth"],
-    "signUp" | "signInWithPassword" | "signOut" | "resetPasswordForEmail" | "verifyOtp" | "updateUser" | "getSession"
+    | "signUp"
+    | "signInWithPassword"
+    | "signOut"
+    | "resend"
+    | "resetPasswordForEmail"
+    | "verifyOtp"
+    | "updateUser"
+    | "getSession"
   >;
 };
 
@@ -169,6 +182,24 @@ export function createAuthApi(client: AuthClientLike): AuthApi {
       } catch {
         return { ok: false, code: "unavailable" };
       }
+    },
+
+    async resendConfirmation(rawEmail) {
+      const email = normalizeEmail(rawEmail);
+      if (!isEmailShaped(email)) return { ok: false, code: "invalid_email" };
+      let error: unknown;
+      try {
+        ({ error } = await auth.resend({ type: "signup", email, options: { emailRedirectTo: EMAIL_CONFIRM_URL } }));
+      } catch (thrown) {
+        error = thrown;
+      }
+      if (!error) return { ...CHECK_EMAIL };
+      const f = facts(error);
+      if (isUnreachable(f)) return { ok: false, code: "unavailable" };
+      if (isIpRateLimit(f)) return { ok: false, code: "rate_limited" };
+      if (f.code === "email_address_invalid" || f.code === "validation_failed") return { ok: false, code: "invalid_email" };
+      // Unknown address, already confirmed (both 200 {}), sending failed, the per-user cool-down: all read the same.
+      return { ...CHECK_EMAIL };
     },
 
     async requestPasswordReset(rawEmail) {

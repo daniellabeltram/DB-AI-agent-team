@@ -39,6 +39,7 @@ function mockClient(over: Partial<Mocked> = {}): { client: AuthClientLike; auth:
     signUp: vi.fn(async () => ({ data: { user: USER, session: null }, error: null })),
     signInWithPassword: vi.fn(async () => ({ data: { user: USER, session: SESSION }, error: null })),
     signOut: vi.fn(async () => ({ error: null })),
+    resend: vi.fn(async () => ({ data: { user: null, session: null }, error: null })),
     resetPasswordForEmail: vi.fn(async () => ({ data: {}, error: null })),
     verifyOtp: vi.fn(async () => ({ data: { user: USER, session: SESSION }, error: null })),
     updateUser: vi.fn(async () => ({ data: { user: USER }, error: null })),
@@ -191,6 +192,53 @@ describe("signOut", () => {
       getSession: vi.fn(async () => ({ data: { session: SESSION }, error: null })),
     });
     expect(await createAuthApi(client).signOut()).toEqual({ ok: false, code: "unavailable" });
+  });
+});
+
+describe("resendConfirmation", () => {
+  it("resends exactly type signup, the email and the confirm emailRedirectTo", async () => {
+    const { client, auth } = mockClient();
+    expect(await createAuthApi(client).resendConfirmation(` ${EMAIL} `)).toEqual({ ok: true, next: "check_email" });
+    expect(auth.resend).toHaveBeenCalledTimes(1);
+    expect(auth.resend).toHaveBeenCalledWith({ type: "signup", email: EMAIL, options: { emailRedirectTo: CONFIRM_URL } });
+  });
+
+  it("gives the same answer for an unknown, a confirmed and an unconfirmed address", async () => {
+    const none = { data: { user: null, session: null } };
+    const cases: Array<[string, Partial<Mocked>]> = [
+      ["no such account (the server answers 200 {})", { resend: answers(null, none.data) }],
+      ["already confirmed (200 {})", { resend: answers(null, none.data) }],
+      ["unconfirmed, email sent", {}],
+      ["sending failed for an existing account", { resend: answers(apiError(500, "unexpected_failure", "Error sending confirmation email")) }],
+      ["per-user cool-down", { resend: answers(apiError(429, "over_email_send_rate_limit")) }],
+      ["default sender refuses the address", { resend: answers(apiError(400, "email_address_not_authorized")) }],
+      ["already exists wording", { resend: answers(apiError(422, "user_already_exists")) }],
+    ];
+    for (const [i, [, over]] of cases.entries()) {
+      const { client } = mockClient(over);
+      expect(await createAuthApi(client).resendConfirmation(i === 0 ? OTHER_EMAIL : EMAIL)).toEqual({ ok: true, next: "check_email" });
+    }
+  });
+
+  it("maps input, rate limit and outage, and refuses a malformed email before any call", async () => {
+    const { client, auth } = mockClient();
+    for (const bad of ["", "client@", "client@example"]) {
+      expect(await createAuthApi(client).resendConfirmation(bad)).toEqual({ ok: false, code: "invalid_email" });
+    }
+    expect(auth.resend).not.toHaveBeenCalled();
+    const cases: Array<[unknown, string]> = [
+      [apiError(400, "email_address_invalid"), "invalid_email"],
+      [apiError(400, "validation_failed"), "invalid_email"],
+      [apiError(429, "over_request_rate_limit"), "rate_limited"],
+      [offline(), "unavailable"],
+      [new AuthRetryableFetchError("Bad Gateway", 502), "unavailable"],
+    ];
+    for (const [error, code] of cases) {
+      const m = mockClient({ resend: answers(error) });
+      expect(await createAuthApi(m.client).resendConfirmation(EMAIL)).toEqual({ ok: false, code });
+    }
+    const thrown = mockClient({ resend: vi.fn(async () => { throw new TypeError("Failed to fetch"); }) });
+    expect(await createAuthApi(thrown.client).resendConfirmation(EMAIL)).toEqual({ ok: false, code: "unavailable" });
   });
 });
 
