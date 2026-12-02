@@ -12,6 +12,9 @@ const ALLOWED = [
   "knowledge/qa-engineer/docs/playwright-emulation.md", "src/content/copy.ts", "docs/adr/009-x.md",
   // M-2: the rest of public/ stays proposable (it only gets the console_surface banner)
   "public/robots.txt", "public/consolation.txt", "public/icons/console-icon.svg.txt", "docs/console.md",
+  // P1 item 12: near-misses of the client-account deny entries stay proposable
+  "src/authors.md", "src/pages/author-notes.md", "src/content/supabase-notes.md", "docs/supabase/setup.md",
+  "docs/plans/supabase-auth-plan.md", "src/scripts/x.ts", "tests/scripts/x.test.ts", "knowledge/supabase-auth-engineer/docs/x.md",
 ];
 
 // [path, expected reason]
@@ -128,6 +131,22 @@ const REJECTED: [string, string][] = [
   ["public/Console/x.js", "deny-listed"],
   ["public/cOnSoLe/index.html", "deny-listed"],
   ["Public/console.html", "deny-listed"], // deny is matched case-insensitively and wins
+  // P1 item 12 (v2 phase 1, plan §7.11): client-account code, config, SQL and owner scripts
+  ["src/auth/client.ts", "deny-listed"],
+  ["src/auth/api.ts", "deny-listed"],
+  ["src/auth/copy.ts", "deny-listed"],
+  ["src/auth/pages/login.ts", "deny-listed"],
+  ["SRC/AUTH/x.ts", "deny-listed"],
+  ["src/Auth/pages/signup.ts", "deny-listed"],
+  ["src/content/supabase-config.ts", "deny-listed"],
+  ["src/content/Supabase-Config.ts", "deny-listed"],
+  ["SRC/CONTENT/SUPABASE-CONFIG.TS", "deny-listed"],
+  ["supabase/migrations/0001_profiles.sql", "deny-listed"],
+  ["Supabase/migrations/a.sql", "deny-listed"],
+  ["SUPABASE/config.toml", "deny-listed"],
+  ["scripts/hash-password.mjs", "deny-listed"],
+  ["Scripts/hash-password.mjs", "deny-listed"],
+  ["SCRIPTS/x.sh", "deny-listed"],
   // case tricks (case-insensitive checkouts)
   ["NETLIFY.TOML", "deny-listed"],
   ["Netlify/Functions/x.mts", "deny-listed"],
@@ -142,7 +161,6 @@ const REJECTED: [string, string][] = [
   ["SRC/lib/x.ts", "not on the allow-list"],
   // outside the allow-list
   ["README.md", "not on the allow-list"],
-  ["scripts/hash-password.mjs", "not on the allow-list"],
   ["netlify/edge-functions/x.ts", "not on the allow-list"],
   [".claude/commands/x.md", "not on the allow-list"],
   [".claude/hooks/x.sh", "not on the allow-list"],
@@ -170,6 +188,7 @@ describe("checkWritePath", () => {
     const denied = [
       "netlify.toml", "src/sw.ts", "src/content/payment-links.ts", "claude.md", "package.json", "docs/decisions.md",
       ...SERVER_RUNTIME_SOURCES, "src/pages/console.ts", "public/console.html", "public/console/index.html",
+      "src/auth/client.ts", "src/content/supabase-config.ts", "supabase/migrations/0001_profiles.sql", "scripts/hash-password.mjs",
     ];
     for (const base of denied) {
       for (let mask = 0; mask < 32; mask++) {
@@ -201,6 +220,21 @@ describe("checkWritePath", () => {
       expect(checkProposalFiles([{ path: p, action: "create", content: "<!doctype html><title>Console</title>\n" }]).ok, p).toBe(false);
     }
     expect(jobInstructions()).toContain("public/console*");
+  });
+
+  it("P1 item 12: client-account paths can't be proposed or approved, and agents are told so", () => {
+    for (const p of ["src/auth/client.ts", "src/auth/pages/account.ts", "src/content/supabase-config.ts", "supabase/migrations/0001_profiles.sql", "scripts/hash-password.mjs"]) {
+      expect(isDenied(p), p).toBe(true);
+      // Approve re-runs checkProposalFiles on the stored proposal, so this also blocks Approve.
+      expect(checkProposalFiles([{ path: "docs/notes.md", action: "update", content: "x" }, { path: p, action: "update", content: "export {};\n" }]).ok, p).toBe(false);
+    }
+    const text = jobInstructions();
+    for (const p of ["src/auth/**", "src/content/supabase-config.ts", "supabase/**", "scripts/**"]) expect(text, p).toContain(p);
+  });
+
+  it("P1 item 12: read rules are unchanged (auth pages and the public config stay readable; scripts and supabase/ don't)", () => {
+    for (const p of ["src/auth/client.ts", "src/auth/copy.ts", "src/content/supabase-config.ts"]) expect(checkReadPath(p).ok, p).toBe(true);
+    for (const p of ["scripts/hash-password.mjs", "supabase/migrations/0001_profiles.sql"]) expect(checkReadPath(p)).toEqual({ ok: false, reason: "not on the allow-list" });
   });
 
   it("deny-listed files stay readable for context when the read policy allows them", () => {

@@ -44,6 +44,12 @@ export const WRITE_DENY: readonly RegExp[] = [
   // console and step-up password. Nothing legitimate lives under this prefix, so deny all of it (console.htm,
   // console-x.html, console/…), matched on the lower-cased path like every entry here.
   /^public\/console/,
+  // v2 phase 1 (docs/plans/v2-phase1-client-accounts.md P1 item 12; plan §7.11 approved deny paths):
+  // client-account code and config. src/auth/** is the sign-in code (memory client, auth API, pages, copy);
+  // supabase-config.ts holds the project URL and publishable key (a changed URL would send client passwords to
+  // another project); supabase/** is the reviewed SQL (RLS, the role-guard trigger); scripts/** holds owner
+  // tools such as hash-password.mjs. src/authors.md and src/auth.ts stay proposable (the match needs "auth/").
+  /^src\/auth\//, /^src\/content\/supabase-config\.ts$/, /^supabase\//, /^scripts\//,
 ];
 
 /** Read allow-list: the write allow-list plus netlify/functions (minus _lib/auth*), README.md and CLAUDE.md. */
