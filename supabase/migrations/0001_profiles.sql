@@ -81,3 +81,6 @@ create trigger on_auth_user_created
 -- Owner step (the only way to make a super_admin; run it in the Supabase dashboard SQL editor, never from the app):
 --   update public.profiles set role = 'super_admin'
 --   where id = (select id from auth.users where email = 'owner@example.com');
+
+-- Hygiene (Bastian, phase-1 review): trigger functions cannot be called directly, but revoke anyway.
+revoke execute on function public.protect_profile_role() from public, anon, authenticated;
