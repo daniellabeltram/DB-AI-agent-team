@@ -65,3 +65,8 @@ export function scanHiddenChars(text: string): Violation[];
 export function mainEntryClosure(entries: { path: string; bytes: Uint8Array | Buffer }[]): { found: boolean; entries: string[]; closure: Set<string> };
 export function distSupabaseRule(entries: { path: string; bytes: Uint8Array | Buffer }[]): { id: string; description: string; violations: { file: string; line: number; message: string }[]; checked: number };
 export function scanServerEnvNames_raw(text: string): Violation[];
+
+export const LAZY_AUTH_ORIGIN: string;
+export function stripLazyAuthUrls(text: string, inMainClosure: boolean): string;
+export function scanHostsRaw(text: string, relPath: string, opts?: { stripHtmlComments?: boolean; stripCssComments?: boolean }): Violation[];
+export function unexpectedSrcFiles(paths: string[]): string[];

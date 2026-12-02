@@ -47,7 +47,9 @@ body:has(.page--pay) .site-footer { padding-bottom: calc(var(--pay-bar-height) +
 
 /* ---------- Pieces used on several pages ---------- */
 .link-block { text-decoration: underline; }
-.prose { max-width: 65ch; }
+.prose { max-width: 65ch; overflow-wrap: anywhere; }
+/* Long unbroken words (email addresses) wrap at 320 px and 200% text (AUTH-OVF-1..3, PRIV-OVF-1). */
+.page p, .page li, .page a { overflow-wrap: anywhere; }
 .prose h2 { margin-top: var(--space-4); }
 .banner--offline, .banner--info { margin: 0; }
 .wizard__offline:empty { display: none; }

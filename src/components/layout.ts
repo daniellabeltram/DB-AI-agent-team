@@ -19,7 +19,16 @@ const NAV_LINKS: ReadonlyArray<{ href: string; label: string; match: (path: stri
   { href: "/planner", label: UI.tabPlanner, match: (p) => p.startsWith("/planner") },
 ];
 
-export function mountShell(app: HTMLElement): Shell {
+/**
+ * Whether the footer shows "Sign in" and "Create account". Turn on only after custom SMTP is connected (D-009 A2).
+ * The pages /login, /signup, /account and /auth/* work when opened directly either way.
+ */
+export const ACCOUNT_LINKS_PUBLIC = false;
+
+const ACCOUNT_LINK_PATHS: readonly string[] = ["/", "/planner"];
+
+export function mountShell(app: HTMLElement, opts: { accountLinks?: boolean } = {}): Shell {
+  const accountLinks = opts.accountLinks ?? ACCOUNT_LINKS_PUBLIC;
   clear(app);
   const skip = h("a", { class: "skip-link", href: "#main" }, UI.skipToMain);
   const brand = h("a", { class: "site-header__brand", href: "/", "data-link": "" }, COPY.brand.name);
@@ -44,6 +53,16 @@ export function mountShell(app: HTMLElement): Shell {
     ),
     h("p", { class: "text-footnote text-secondary" }, SITE),
   );
+  // "Sign in" and "Create account" (P1 item 7): plain links on home, the planner and About only. Never on the wizard or
+  // Deposit received, so an account is never read as a booking step or a confirmation.
+  const accountNav = h(
+    "nav",
+    { "aria-label": UI.accountNav.label, class: "site-footer__nav" },
+    h("a", { class: "site-footer__link", href: "/login", "data-link": "" }, UI.accountNav.login),
+    h("a", { class: "site-footer__link", href: "/signup", "data-link": "" }, UI.accountNav.signUp),
+  );
+  accountNav.hidden = true;
+  if (accountLinks) footer.insertBefore(accountNav, footer.lastElementChild);
   const tabBar = h("nav", { class: "tab-bar glass", "aria-label": `${UI.navLabel} (phone)` }, ...tabLinks);
   append(app, skip, header, banners, main, footer, tabBar);
 
@@ -51,6 +70,7 @@ export function mountShell(app: HTMLElement): Shell {
     main,
     banners,
     setCurrent(path) {
+      accountNav.hidden = !ACCOUNT_LINK_PATHS.includes(path);
       NAV_LINKS.forEach((l, i) => {
         for (const link of [headerLinks[i], tabLinks[i]]) {
           if (!link) continue;

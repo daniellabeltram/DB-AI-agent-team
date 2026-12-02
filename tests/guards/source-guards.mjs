@@ -31,6 +31,8 @@ function files(dir, exts) {
 }
 
 const TS = [".ts", ".mts"];
+// F-1: the rules below that must also see a stray script file in src/ (it would not be accepted by src-file-types, but is scanned anyway).
+const TSJS = [".ts", ".mts", ".js", ".mjs"];
 const results = [];
 
 /** rule(id, description, fn) where fn returns { violations: [{file,line,message}], skip?: string, checked?: n } */
@@ -52,7 +54,7 @@ const scan = (list, fn) => {
 
 /* 1 secrets ---------------------------------------------------------------- */
 rule("secrets", "no secret-shaped strings in src/, public/, index.html, netlify/ (paths.ts holds the scanner's own patterns), .env.example", () => {
-  const list = [...files("src"), ...files("public"), ...files("netlify").filter((f) => f !== "netlify/functions/_lib/paths.ts"),
+  const list = [...files("src"), ...files("public"), ...files("netlify"),
     ...["index.html", ".env.example", "netlify.toml"].filter(has)];
   return scan(list, (t) => L.scanSecrets(t));
 });
@@ -73,7 +75,7 @@ rule("server-env-in-browser", "server env names (ANTHROPIC_API_KEY, GITHUB_TOKEN
 rule("outbound-hosts", "http(s) hosts: open-meteo API only in _lib/open-meteo.ts, buy.stripe.com only in payment-links.ts and sw.ts, nothing unknown", () => {
   const violations = [];
   let checked = 0;
-  for (const f of [...files("src", TS), ...files("netlify", TS)]) {
+  for (const f of [...files("src", TSJS), ...files("netlify", TSJS)]) {
     checked++;
     for (const v of L.scanHostsTs(read(f), f, f)) violations.push({ file: f, line: v.line, message: v.message });
   }
@@ -86,6 +88,11 @@ rule("outbound-hosts", "http(s) hosts: open-meteo API only in _lib/open-meteo.ts
     for (const v of L.scanHostsRaw(read(f), f, { stripHtmlComments: true })) violations.push({ file: f, line: v.line, message: v.message });
   }
   return { violations, checked };
+});
+
+rule("src-file-types", "F-1: src/** holds only .ts and .css files, so a .js, .mjs or .mts file can never shadow a deny-listed .ts module", () => {
+  const all = files("src");
+  return { violations: L.unexpectedSrcFiles(all).map((f) => ({ file: f, line: 0, message: "only .ts and .css files are allowed under src/ (extension shadowing)" })), checked: all.length };
 });
 
 /* Phase 1 client accounts (D-009 A2) --------------------------------------- */
@@ -104,7 +111,7 @@ rule("supabase-publishable-key", "sb_publishable_ appears in source only in src/
 });
 
 rule("supabase-env-names", "SUPABASE_SECRET_KEY, SUPABASE_SERVICE_ROLE_KEY, SERVICE_ROLE_KEY, SUPABASE_JWT_SECRET are used nowhere (src, netlify, vite config, netlify.toml, .env.example); no VITE_SUPABASE_*", () => {
-  const list = phase1Files().filter((f) => !f.startsWith("tests/") && f !== "netlify/functions/_lib/paths.ts");
+  const list = phase1Files().filter((f) => !f.startsWith("tests/"));
   const a = scan(list, (t, f) => L.scanSupabaseEnvNames(t, f));
   const b = scan(list.filter((f) => !/\.(?:css|svg|webmanifest|json)$/.test(f)), (t) => L.scanViteSecrets(t).filter((x) => /VITE_SUPABASE/.test(x.message)));
   return { violations: [...a.violations, ...b.violations], checked: a.checked };
@@ -112,7 +119,7 @@ rule("supabase-env-names", "SUPABASE_SECRET_KEY, SUPABASE_SERVICE_ROLE_KEY, SERV
 
 rule("hidden-characters", "no bidi controls, zero-width or other invisible characters in src, netlify, public, supabase, index.html, netlify.toml (includes src/auth/**)", () =>
   // paths.ts holds the path policy's own invisible-character regexes as literal characters, like the secret scanner's patterns (see the secrets rule).
-  skipIfNone(scan(phase1Files().filter((f) => f !== "netlify/functions/_lib/paths.ts"), (t) => L.scanHiddenChars(t)), "no source files to scan"));
+  skipIfNone(scan(phase1Files(), (t) => L.scanHiddenChars(t)), "no source files to scan"));
 
 /* 4 ruling 2a -------------------------------------------------------------- */
 // Orchestrator ruling (F4): booking-ref.ts is browser-only and may use globalThis (crypto, sessionStorage).
@@ -178,7 +185,7 @@ const VALUE_IMPORT_EXCEPTIONS = {
   "netlify/functions/_lib/open-meteo.ts": ["src/lib/golden-hour"],
 };
 rule("import-direction", "deny-listed code (src/console/**, src/sw.ts, payment-links.ts, netlify/**) value-imports only deny-listed files; proposal-editable files only via `import type` (ruling 2 exceptions listed)", () => {
-  const list = [...files("src/console", TS), ...files("netlify", TS), ...["src/sw.ts", "src/content/payment-links.ts"].filter(has)];
+  const list = [...files("src/console", TSJS), ...files("netlify", TSJS), ...["src/sw.ts", "src/content/payment-links.ts"].filter(has)];
   const violations = [];
   for (const f of list) {
     for (const imp of L.valueImports(read(f), f)) {

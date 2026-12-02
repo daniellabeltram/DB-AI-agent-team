@@ -70,6 +70,8 @@ rule("dist-outbound-hosts", "built JS/HTML/CSS/manifest reference no unknown hos
       text = text.replace(/https:\/\/buy\.stripe\.com(?:\/[A-Za-z0-9_]{1,200})?(?![A-Za-z0-9_.\/-])/g, "");
       // The bundled zod library carries JSON Schema $schema identifiers. They name a schema dialect and are never fetched.
       if (!mainClosure.has(f.replace(/^dist\//, ""))) text = text.split(`https://${L.SUPABASE_HOST}`).join("");
+      // The auth chunk bundles EMAIL_CONFIRM_URL and PASSWORD_RESET_URL: those two URLs and the bare origin, outside the main closure only.
+      text = L.stripLazyAuthUrls(text, mainClosure.has(f.replace(/^dist\//, "")));
       text = text.replace(/https?:\/\/json-schema\.org\/[A-Za-z0-9_\/.#-]*/g, "");
     }
     for (const v of L.scanHostsRaw(text, f.replace(/^dist\//, "dist:"))) violations.push({ file: f, line: v.line, message: v.message });

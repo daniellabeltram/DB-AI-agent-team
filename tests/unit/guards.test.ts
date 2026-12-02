@@ -1,5 +1,8 @@
 // Guard self-tests: every rule in tests/guards/lib.mjs must FAIL on a deliberately bad snippet and PASS on a good one.
 // If a guard silently stops working, this file goes red. Synthetic snippets only.
+import { spawnSync } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import * as G from "../guards/lib.mjs";
 
@@ -714,5 +717,105 @@ describe("hidden characters (src/auth/** included)", () => {
   });
   it("passes plain text, tabs, CRLF, accents and emoji", () => {
     expect(G.scanHiddenChars("const a = 'caf\u00e9 \ud83d\udcf7';\r\n\tconst b = 2;\n")).toEqual([]);
+  });
+});
+
+describe("dist-outbound-hosts: the lazy auth chunk's email-link URLs", () => {
+  const O = G.LAZY_AUTH_ORIGIN;
+  const CONFIRM = `${O}/auth/confirm`;
+  const RESET = `${O}/auth/reset-password`;
+  // The same composition dist-guards.mjs uses: strip, then host-scan.
+  const hostViolations = (text: string, inMain: boolean, file = "dist/assets/auth-abc.js") => G.scanHostsRaw(G.stripLazyAuthUrls(text, inMain), file.replace(/^dist\//, "dist:")).length;
+
+  it("allows exactly the origin and the two URLs outside the main closure", () => {
+    expect(hostViolations(`const a="${O}",b="${CONFIRM}",c="${RESET}";`, false)).toBe(0);
+    expect(hostViolations(`x=\`${CONFIRM}\`;y='${RESET}'`, false)).toBe(0);
+  });
+  it("still forbids all three in the main entry's static closure", () => {
+    for (const u of [O, CONFIRM, RESET]) expect(hostViolations(`const a="${u}";`, true, "dist/assets/index-abc.js"), u).toBeGreaterThan(0);
+  });
+  it("forbids anything else on that host, even in a lazy chunk", () => {
+    const bad = [
+      `${O}/`, `${O}/auth/confirm/`, `${O}/auth/confirm?x=1`, `${O}/auth/confirm#t`, `${O}/auth/callback`, `${O}/login`,
+      `${O}/auth/reset-password/x`, `${O}.evil.example`, `${O}-x.example`, `${O}@evil.example`, `${O}:8080`, `${O}/auth/confirmx`,
+      `${O}%2f`, "https://other.netlify.app/auth/confirm", `${O}/auth/confirm.js`,
+    ];
+    for (const u of bad) expect(hostViolations(`const a="${u}";`, false), u).toBeGreaterThan(0);
+  });
+  it("does not widen the allow-list for other hosts", () => {
+    expect(hostViolations(`const a="https://evil.example.net/x";`, false)).toBeGreaterThan(0);
+    expect(hostViolations(`const a="https://buy.stripe.com/x";`, false)).toBeGreaterThan(0);
+  });
+  it("is not applied to html, css, sw.js or the manifest by the rule (they are scanned unstripped)", () => {
+    for (const f of ["dist/index.html", "dist/sw.js", "dist/manifest.webmanifest", "dist/assets/x.css"]) {
+      expect(G.scanHostsRaw(`"${CONFIRM}"`, f.replace(/^dist\//, "dist:")).length, f).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("F-1: src/** holds only .ts and .css", () => {
+  it("passes .ts, .d.ts and .css and ignores files outside src/", () => {
+    expect(G.unexpectedSrcFiles(["src/main.ts", "src/vite-env.d.ts", "src/styles/app.css", "tests/x.js", "public/sw.js", "netlify/functions/a.mts"])).toEqual([]);
+  });
+  it("fails .js, .mjs, .mts, .cjs, .tsx, .json and files with no extension (negative control)", () => {
+    const bad = ["src/auth/client.js", "src/lib/score.mjs", "src/lib/score.mts", "src/a.cjs", "src/a.tsx", "src/a.json", "src/noext", "src/lib/score.ts.js", "src/sw.JS"];
+    for (const f of bad) expect(G.unexpectedSrcFiles([f]), f).toEqual([f]);
+  });
+  it("the real guard script fails when a shadowing file is planted in src/, and passes again after", () => {
+    const planted = fileURLToPath(new URL("../../src/zz-guard-negative-control.js", import.meta.url));
+    const run = () => spawnSync(process.execPath, ["tests/guards/source-guards.mjs"], { cwd: fileURLToPath(new URL("../..", import.meta.url)), encoding: "utf8" });
+    try {
+      writeFileSync(planted, "export const x = 1;\n");
+      const r = run();
+      expect(r.status).toBe(1);
+      expect(r.stdout).toMatch(/FAIL\s+src-file-types/);
+    } finally {
+      rmSync(planted, { force: true });
+    }
+    expect(run().status).toBe(0);
+  }, 30_000);
+  it("outbound-hosts parses .js and .mjs source too", () => {
+    expect(count(G.scanHostsTs("export const u = 'https://evil.example.net/x';", "src/x.js", "src/x.js"))).toBe(1);
+    expect(count(G.scanHostsTs("export const u = 'https://evil.example.net/x';", "src/x.mjs", "src/x.mjs"))).toBe(1);
+  });
+});
+
+describe("F-5: the /console CSP block", () => {
+  const POLICY = (connect: string) => `default-src 'self'; connect-src ${connect}; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'`;
+  const block = (path: string | null, connect: string) => `[[headers]]\n${path ? `  for = "${path}"\n` : ""}  [headers.values]\n    Content-Security-Policy = "${POLICY(connect)}"\n`;
+  const SITE = block("/*", `'self' https://${G.SUPABASE_HOST}`);
+  const CONSOLE = (p: string) => block(p, "'self'");
+  it("accepts the site-wide one-host policy plus strict console blocks", () => {
+    expect(G.scanCsp(SITE)).toEqual([]);
+    expect(G.scanCsp(`${SITE}\n${CONSOLE("/console")}\n${CONSOLE("/console/*")}`)).toEqual([]);
+  });
+  it("still requires the site-wide /* policy, exactly the one-host version", () => {
+    expect(count(G.scanCsp(`${CONSOLE("/console")}\n${CONSOLE("/console/*")}`))).toBeGreaterThan(0);
+    expect(count(G.scanCsp(`${block("/*", "'self'")}\n${CONSOLE("/console")}`))).toBeGreaterThan(0); // site block lost the host
+    expect(count(G.scanCsp(`${block("/*", `'self' https://${G.SUPABASE_HOST} https://x.example`)}\n${CONSOLE("/console")}`))).toBeGreaterThan(0);
+  });
+  it("rejects a console block that names the Supabase host, a wildcard or anything beyond 'self'", () => {
+    for (const c of [`'self' https://${G.SUPABASE_HOST}`, "'self' https:", "*", "'self' https://x.example", "'none'"]) {
+      expect(count(G.scanCsp(`${SITE}\n${block("/console/*", c)}`)), c).toBeGreaterThan(0);
+    }
+  });
+  it("treats /console/<anything> as a console block, and lets another path use only one of the two policies", () => {
+    expect(G.scanCsp(`${SITE}\n${block("/console/deep/path", "'self'")}`)).toEqual([]);
+    expect(count(G.scanCsp(`${SITE}\n${block("/console/deep/path", `'self' https://${G.SUPABASE_HOST}`)}`))).toBeGreaterThan(0);
+    expect(G.scanCsp(`${SITE}\n${block("/api/*", "'self'")}`)).toEqual([]);
+    expect(G.scanCsp(`${SITE}\n${block("/other/*", `'self' https://${G.SUPABASE_HOST}`)}`)).toEqual([]);
+    expect(count(G.scanCsp(`${SITE}\n${block("/other/*", "*")}`))).toBeGreaterThan(0);
+  });
+  it("checks every block, not just the first (a bad second console block is found; the order does not matter)", () => {
+    const bad = block("/console/*", `'self' https://${G.SUPABASE_HOST}`);
+    expect(count(G.scanCsp(`${CONSOLE("/console")}\n${SITE}\n${bad}`))).toBeGreaterThan(0);
+    expect(count(G.scanCsp(`${bad}\n${SITE}`))).toBeGreaterThan(0);
+    expect(G.scanCsp(`${CONSOLE("/console")}\n${SITE}`)).toEqual([]);
+  });
+  it("rejects a loosened console block (unsafe-inline) and a policy for any other path", () => {
+    const loose = block("/console", "'self'").replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");
+    expect(count(G.scanCsp(`${SITE}\n${loose}`))).toBeGreaterThan(0);
+    expect(count(G.scanCsp(`${SITE}\n${block("/api/*", "'self' https://x.example")}`))).toBeGreaterThan(0);
+    expect(count(G.scanCsp(`${SITE}\n${SITE}`))).toBeGreaterThan(0); // two site-wide blocks
   });
 });

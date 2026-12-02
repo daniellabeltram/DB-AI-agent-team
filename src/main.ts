@@ -9,6 +9,7 @@ import { mountShell, type Shell } from "./components/layout";
 import { mountResendBanner, type ResendHandle } from "./components/resend-banner";
 import { UI } from "./components/ui-text";
 import { registerServiceWorker } from "./offline/register-sw";
+import { renderAuth, isAuthRoute } from "./pages/auth";
 import { renderBook } from "./pages/book";
 import type { PageContext, PageHandle, PageRender } from "./pages/context";
 import { renderConsole } from "./pages/console";
@@ -26,6 +27,7 @@ const ROUTES: ReadonlyArray<{ match: (p: string) => boolean; render: PageRender 
   { match: (p) => p === "/questionnaire", render: renderQuestionnaire },
   { match: (p) => p === "/booking/deposit-received", render: renderDepositReceived },
   { match: (p) => p === "/privacy", render: renderPrivacy },
+  { match: isAuthRoute, render: renderAuth },
 ];
 
 function normalize(path: string): string {

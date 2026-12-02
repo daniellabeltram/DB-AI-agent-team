@@ -670,25 +670,29 @@ export function swFingerprints(text) {
 /** connect-src is exactly these two sources, in this order (phase 1 client accounts, plan item 9). */
 export const EXPECTED_CONNECT_SRC = ["'self'", `https://${SUPABASE_HOST}`];
 
-export function scanCsp(toml) {
+const CSP_RE = /Content-Security-Policy\s*=\s*(?:"""([\s\S]*?)"""|"((?:[^"\\]|\\.)*)"|'([^']*)')/;
+const CONSOLE_CONNECT_SRC = ["'self'"];
+
+/** One policy string: the directives every site policy needs, and connect-src exactly `expected`. */
+function checkCsp(cspRaw, expected, where) {
   const v = [];
-  const m = toml.match(/Content-Security-Policy\s*=\s*(?:"""([\s\S]*?)"""|"((?:[^"\\]|\\.)*)"|'([^']*)')/);
-  if (!m) return [{ line: 1, rule: "csp", message: "netlify.toml has no Content-Security-Policy header" }];
-  const csp = (m[1] ?? m[2] ?? m[3] ?? "").replace(/\s+/g, " ");
+  const csp = cspRaw.replace(/\s+/g, " ");
+  const tag = where ? ` (${where})` : "";
+  const exp = expected;
   const directives = csp.split(";").map((s) => s.trim()).filter(Boolean);
   const dir = (name) => (directives.find((s) => s.startsWith(`${name} `) || s === name) ?? "");
-  if (!/script-src 'self'(?! .*'unsafe)/.test(csp) && !dir("script-src").startsWith("script-src 'self'")) v.push({ line: 1, rule: "csp", message: "script-src must start with 'self'" });
+  if (!/script-src 'self'(?! .*'unsafe)/.test(csp) && !dir("script-src").startsWith("script-src 'self'")) v.push({ line: 1, rule: "csp", message: `script-src must start with 'self'${tag}` });
   for (const d of ["script-src", "style-src", "default-src"]) if (/'unsafe-(inline|eval)'/.test(dir(d))) v.push({ line: 1, rule: "csp", message: `${d} allows unsafe-inline or unsafe-eval` });
   if (!/frame-ancestors 'none'/.test(csp)) v.push({ line: 1, rule: "csp", message: "frame-ancestors 'none' missing" });
   const connects = directives.filter((d) => d === "connect-src" || d.startsWith("connect-src "));
   if (connects.length !== 1) {
-    v.push({ line: 1, rule: "csp", message: connects.length ? "connect-src appears more than once" : `connect-src is missing; it must be exactly ${EXPECTED_CONNECT_SRC.join(" ")}` });
+    v.push({ line: 1, rule: "csp", message: connects.length ? "connect-src appears more than once" : `connect-src is missing; it must be exactly ${exp.join(" ")}` });
   } else {
     const tokens = (connects[0] ?? "").split(" ").slice(1);
-    if (tokens.join(" ") !== EXPECTED_CONNECT_SRC.join(" ")) {
-      const extra = tokens.filter((t) => !EXPECTED_CONNECT_SRC.includes(t));
-      const missing = EXPECTED_CONNECT_SRC.filter((t) => !tokens.includes(t));
-      v.push({ line: 1, rule: "csp", message: `connect-src must be exactly ${EXPECTED_CONNECT_SRC.join(" ")}${extra.length ? `; not allowed: ${extra.join(" ")}` : ""}${missing.length ? `; missing: ${missing.join(" ")}` : ""}` });
+    if (tokens.join(" ") !== exp.join(" ")) {
+      const extra = tokens.filter((t) => !exp.includes(t));
+      const missing = exp.filter((t) => !tokens.includes(t));
+      v.push({ line: 1, rule: "csp", message: `connect-src must be exactly ${exp.join(" ")}${extra.length ? `; not allowed: ${extra.join(" ")}` : ""}${missing.length ? `; missing: ${missing.join(" ")}` : ""}` });
     }
   }
   // The Supabase host (or any wildcard or scheme-wide source) must not be smuggled in through another directive.
@@ -698,6 +702,36 @@ export function scanCsp(toml) {
     for (const t of tokens) {
       if (t === "*" || /^(?:https?|wss?):$/.test(t) || /supabase\.co/i.test(t) || t.startsWith("*.")) v.push({ line: 1, rule: "csp", message: `${name} allows ${t} (only connect-src may name the Supabase host; no wildcards or scheme-wide sources)` });
     }
+  }
+  return v;
+}
+
+/**
+ * netlify.toml headers. The site-wide policy (a [[headers]] block for "/*", or one with no `for`) must be exactly the one-host
+ * version. A block for "/console" or "/console/*" may carry its own policy (F-5), which must be the same strict policy with
+ * connect-src exactly 'self' and no Supabase host anywhere. Any other block with a policy must equal one of those two.
+ */
+export function scanCsp(toml) {
+  const blocks = toml.split(/^\s*\[\[headers\]\]/m).slice(1).map((chunk) => {
+    const next = chunk.search(/^\s*\[\[(?!headers\])/m);
+    const text = next >= 0 ? chunk.slice(0, next) : chunk;
+    const forM = /^\s*for\s*=\s*"([^"]*)"/m.exec(text);
+    const cspM = CSP_RE.exec(text);
+    return { path: forM?.[1], csp: cspM ? (cspM[1] ?? cspM[2] ?? cspM[3] ?? "") : null };
+  }).filter((b) => b.csp !== null);
+  const site = blocks.filter((b) => b.path === undefined || b.path === "/*");
+  const consoles = blocks.filter((b) => b.path === "/console" || (b.path ?? "").startsWith("/console/"));
+  const other = blocks.filter((b) => !site.includes(b) && !consoles.includes(b));
+  if (site.length === 0) return [{ line: 1, rule: "csp", message: "netlify.toml has no Content-Security-Policy header for /*" }];
+  const v = [];
+  if (site.length > 1) v.push({ line: 1, rule: "csp", message: "more than one site-wide Content-Security-Policy block" });
+  v.push(...checkCsp(site[0]?.csp ?? "", EXPECTED_CONNECT_SRC, "site-wide /*"));
+  for (const b of consoles) v.push(...checkCsp(b.csp ?? "", CONSOLE_CONNECT_SRC, `for = "${b.path}"`));
+  // Any other block must use one of the two reviewed policies (same connect-src as the site or the console).
+  for (const b of other) {
+    const asSite = checkCsp(b.csp ?? "", EXPECTED_CONNECT_SRC, `for = "${b.path}"`);
+    const asConsole = checkCsp(b.csp ?? "", CONSOLE_CONNECT_SRC, `for = "${b.path}"`);
+    if (asSite.length > 0 && asConsole.length > 0) v.push({ line: 1, rule: "csp", message: `the Content-Security-Policy for "${b.path}" is neither the site policy nor the console policy` }, ...asSite);
   }
   return v;
 }
@@ -894,6 +928,20 @@ export function scanDataUrlTypes(text) {
   return v;
 }
 
+/**
+ * Phase 1 client accounts: the lazy auth chunk bundles the two email-link URLs from supabase-config.ts. In a chunk OUTSIDE the main
+ * entry's static closure, and only there, these exact strings are removed before the host scan: the bare origin
+ * "https://photobooking-beltram.netlify.app", ".../auth/confirm" and ".../auth/reset-password". Anything else on that host (another
+ * path, a trailing slash, a query, userinfo, a longer host name) is left in place and fails. In the main closure, html, css, sw.js and
+ * the manifest nothing is removed. Case-sensitive on purpose.
+ */
+export const LAZY_AUTH_ORIGIN = "https://photobooking-beltram.netlify.app";
+export function stripLazyAuthUrls(text, inMainClosure) {
+  if (inMainClosure) return text;
+  const re = new RegExp(`${LAZY_AUTH_ORIGIN.replace(/[.]/g, "\\.")}(?:/auth/(?:confirm|reset-password))?(?![A-Za-z0-9_./@:%?#-])`, "g");
+  return text.replace(re, "");
+}
+
 /** Markers of the supabase-js family in minified output (library names, header values and API paths survive minification). */
 const SUPABASE_JS_MARKERS = /GoTrueClient|@supabase\/|supabase-js|gotrue-js|postgrest-js|realtime-js|storage-js|functions-js|X-Supabase-Api-Version|\/(?:auth|rest|storage|functions|realtime)\/v1\b/;
 
@@ -1055,4 +1103,12 @@ export function scanImportExtensions(text, fileName) {
     }
   });
   return v;
+}
+
+/**
+ * src/** holds only .ts and .css (Bastian F-1): a .js, .mjs or .mts file next to a deny-listed .ts module could shadow it through
+ * Vite's resolve.extensions order. Returns the offending repo-relative paths. Declaration files (.d.ts) are .ts and pass.
+ */
+export function unexpectedSrcFiles(paths) {
+  return paths.filter((p) => p.startsWith("src/") && !/\.(?:ts|css)$/.test(p));
 }

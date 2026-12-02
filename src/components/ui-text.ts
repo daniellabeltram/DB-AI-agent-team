@@ -180,6 +180,11 @@ export const UI = {
   },
   notFound: { h1: "We couldn't find that page", body: "You can go back to the start." },
   consoleLoading: "Loading the console…",
+  authLoading: "Loading…",
+  authFailed: "This page couldn't load. Check your connection and reload the page.",
+  /** Footer links to the account pages. Same words as AUTH_COPY.nav (src/auth/copy.ts); a unit test keeps them equal.
+   *  Kept here so the main bundle never imports the auth copy file. */
+  accountNav: { label: "Account", login: "Sign in", signUp: "Create account" },
   consoleFailed: "The console couldn't load. Please reload the page.",
 } as const;
 

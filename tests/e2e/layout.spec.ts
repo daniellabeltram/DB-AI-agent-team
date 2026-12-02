@@ -36,8 +36,7 @@ async function horizontalOverflow(page: Page): Promise<string | null> {
 /* ------------------------- 320 px: no horizontal scroll ------------------------- */
 
 /** Known overflow at 200% text, by page or step. Everything not listed passes and must keep passing. */
-const KNOWN_OVERFLOW: Readonly<Record<string, string>> = {
-};
+const KNOWN_OVERFLOW: Readonly<Record<string, string>> = {};
 
 for (const zoom of ["100% text", "200% text"] as const satisfies readonly Zoom[]) {
   test.describe(`320 px wide, ${zoom}`, () => {
