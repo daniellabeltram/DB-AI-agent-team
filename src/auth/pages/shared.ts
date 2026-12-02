@@ -79,8 +79,17 @@ export function safeNext(raw: string | null | undefined, origin: string): string
     return null;
   }
   if (url.origin !== origin) return null;
-  if (url.pathname === "/console" || url.pathname.startsWith("/console/")) return null;
-  return `${url.pathname}${url.search}`;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (decoded === "/console" || decoded.startsWith("/console/")) return null;
+  const out = `${url.pathname}${url.search}`;
+  // Normalization can turn "/.//evil.example" into "//evil.example" (protocol-relative): check the result, not just the input (N-1).
+  if (/^\/[\/\\]/.test(out)) return null;
+  return out;
 }
 
 /** Every API error code maps to one AUTH_COPY sentence. */

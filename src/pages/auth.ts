@@ -16,6 +16,9 @@ export function renderAuth(ctx: PageContext): PageHandle {
   main.appendChild(h("p", { role: "status" }, UI.authLoading));
   let cleanup: (() => void) | undefined;
   let gone = false;
+  // Email-link pages: take token_hash out of the address bar before the chunk loads, even if it never loads (N-4).
+  // ctx.query already holds the values the page needs.
+  if (ctx.path.startsWith("/auth/") && location.search !== "") history.replaceState(history.state, "", location.pathname);
   void import("../auth/pages/index")
     .then(({ mountAuthPage }) => {
       if (gone) return;

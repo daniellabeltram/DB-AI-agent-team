@@ -32,7 +32,12 @@ export function mountAuthPage(path: string, root: HTMLElement, env?: Partial<Aut
     history.replaceState(history.state, "", location.pathname + location.search);
   }
   const full: AuthEnv = {
-    navigate: env?.navigate ?? ((to) => location.assign(to)),
+    navigate:
+      env?.navigate ??
+      ((to) => {
+        // Only a single-slash, same-origin path is ever followed (N-1).
+        if (/^\/(?![\/\\])/.test(to)) location.assign(to);
+      }),
     query: env?.query ?? new URLSearchParams(location.search),
     origin: env?.origin ?? location.origin,
     initial: env?.initial ?? true,

@@ -487,7 +487,7 @@ export function scanHostsRaw(text, relPath, { stripHtmlComments = false, stripCs
 
 export function checkHostsIn(s, relPath, line) {
   const v = [];
-  const re = /\bhttps?:\/\/([A-Za-z0-9.-]+)/g;
+  const re = /\bhttps?:\/\/([A-Za-z0-9.-]+)/gi;
   for (let m = re.exec(s); m; m = re.exec(s)) {
     const host = (m[1] ?? "").toLowerCase().replace(/\.$/, "");
     if (!host) continue;
@@ -933,12 +933,12 @@ export function scanDataUrlTypes(text) {
  * entry's static closure, and only there, these exact strings are removed before the host scan: the bare origin
  * "https://photobooking-beltram.netlify.app", ".../auth/confirm" and ".../auth/reset-password". Anything else on that host (another
  * path, a trailing slash, a query, userinfo, a longer host name) is left in place and fails. In the main closure, html, css, sw.js and
- * the manifest nothing is removed. Case-sensitive on purpose.
+ * the manifest nothing is removed. The match must end at a closing quote (N-2).
  */
 export const LAZY_AUTH_ORIGIN = "https://photobooking-beltram.netlify.app";
 export function stripLazyAuthUrls(text, inMainClosure) {
   if (inMainClosure) return text;
-  const re = new RegExp(`${LAZY_AUTH_ORIGIN.replace(/[.]/g, "\\.")}(?:/auth/(?:confirm|reset-password))?(?![A-Za-z0-9_./@:%?#-])`, "g");
+  const re = new RegExp(`${LAZY_AUTH_ORIGIN.replace(/[.]/g, "\\.")}(?:/auth/(?:confirm|reset-password))?(?=["'\`])`, "g");
   return text.replace(re, "");
 }
 

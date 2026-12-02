@@ -742,6 +742,15 @@ describe("dist-outbound-hosts: the lazy auth chunk's email-link URLs", () => {
     ];
     for (const u of bad) expect(hostViolations(`const a="${u}";`, false), u).toBeGreaterThan(0);
   });
+  it("N-2: never strips the origin when a tab, CR, LF, backslash or ${ follows it", () => {
+    for (const tail of ["\t.evil.example", "\r.evil.example", "\n.evil.example", "\\.evil.example", "${x}"]) {
+      expect(G.stripLazyAuthUrls(`const a="${O}${tail}";`, false), JSON.stringify(tail)).toContain(O);
+    }
+    expect(hostViolations(`const a="${O}\t.evil.example";`, false)).toBeGreaterThan(0);
+  });
+  it("N-3: an upper-case scheme is still scanned", () => {
+    expect(G.scanHostsRaw(`const a="HTTPS://evil.example.net/x";`, "dist:assets/auth-abc.js").length).toBeGreaterThan(0);
+  });
   it("does not widen the allow-list for other hosts", () => {
     expect(hostViolations(`const a="https://evil.example.net/x";`, false)).toBeGreaterThan(0);
     expect(hostViolations(`const a="https://buy.stripe.com/x";`, false)).toBeGreaterThan(0);

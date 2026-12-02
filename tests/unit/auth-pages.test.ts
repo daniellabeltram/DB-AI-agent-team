@@ -76,7 +76,7 @@ describe("safeNext", () => {
   it("keeps same-origin paths and drops everything else", () => {
     expect(safeNext("/account", ORIGIN)).toBe("/account");
     expect(safeNext("/book?package=mini", ORIGIN)).toBe("/book?package=mini");
-    for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", "account", "", "/a\\b", "/a\nb", "/console", "/console/x", null, undefined]) {
+    for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", "account", "", "/a\\b", "/a\nb", "/console", "/console/x", "/.//evil.example", "/..//evil.example", "/%2e//evil.example", "/x/..//evil.example", "/%63onsole", "/CONSOLE", "/Console/x", null, undefined]) {
       expect(safeNext(bad as string | null, ORIGIN), String(bad)).toBeNull();
     }
   });
