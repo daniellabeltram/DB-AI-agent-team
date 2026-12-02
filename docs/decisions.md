@@ -148,3 +148,13 @@ No webhook in v1 (that would need a Stripe secret key and a function). A `checko
 - **First super_admin (R-32).** (1) With sign-ups off, the owner creates her user in the Supabase dashboard with her Google address; the trigger gives it `user`. (2) She sets `super_admin` in the SQL editor with the statement above. (3) At the cutover she signs in with Google on `/console`. If linking to that user doesn't work while sign-ups are off (*unverified*), she opens sign-ups for that minute only. (4) Only then do sign-ups go on.
 - **Plans.** If the Supabase Free project pauses after 7 days of low activity, the console and client sign-in stop until she resumes it in the dashboard. Booking and the deposit are unaffected. Netlify stays on Free (D-005) with two sites, **subject to the two-site check (R-38)**. If Free can't host the second site, the owner decides; the build doesn't start.
 - **Unchanged from D-009:** Data, Amends D-001, Amends D-002 and Keys; JWT expiry 10 minutes, the 8-hour absolute limit and 30 minutes idle sign-out (idle sign-out now also calls `lock`); D-008 stays reserved for the owner's sign-off on ADR-008.
+
+### D-009 amendment A2 (2026-12-02): phase 1, client accounts on the main site
+
+**Status:** Accepted by the owner on 2026-12-02 ("I want registration and login capability", and the three follow-up answers). **Being built.**
+
+- **Client accounts first, on the main site.** Email and password sign-up, sign-in, sign-out and password reset go live on `https://photobooking-beltram.netlify.app` (Supabase project `kzlsrvoofsfgesfwfbky`, Free). Continue with Google comes next, after the owner sets up a Google Cloud OAuth client.
+- **The Agent Console is unchanged:** it stays on the v1 console password and does not trust Supabase sessions. That is why A1's separate auth site is not needed yet. The sign-in pages move to the auth site when the console switches to v2 (A1, R-20).
+- **Email confirmation stays on.** Until a custom SMTP service is connected, only the owner's own address can receive the emails; clients are not invited before that.
+- **Everything else in D-009 and A1 holds:** the publishable key only (never a secret or `service_role` key), `profiles` under RLS with the role guard, memory-only sessions, bookings in Netlify Forms, no MFA.
+- **Build brief:** `docs/plans/v2-phase1-client-accounts.md`.
