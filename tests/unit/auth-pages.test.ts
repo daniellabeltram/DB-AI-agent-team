@@ -99,10 +99,13 @@ describe("footer links", () => {
       expect(nav.hidden, path).toBe(!shown);
     }
   });
-  it("renders no footer links while ACCOUNT_LINKS_PUBLIC is false (the default)", () => {
-    expect(ACCOUNT_LINKS_PUBLIC).toBe(false);
+  it("shows the footer links by default (owner turned them on) and renders none with accountLinks: false", () => {
+    expect(ACCOUNT_LINKS_PUBLIC).toBe(true);
+    const on = document.createElement("div");
+    mountShell(on).setCurrent("/");
+    expect(on.querySelector('footer nav[aria-label="Account"]')).not.toBeNull();
     const app = document.createElement("div");
-    const shell = mountShell(app);
+    const shell = mountShell(app, { accountLinks: false });
     for (const path of ["/", "/planner"]) {
       shell.setCurrent(path);
       expect(app.querySelector('nav[aria-label="Account"]'), path).toBeNull();

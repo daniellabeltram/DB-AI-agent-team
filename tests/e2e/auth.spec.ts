@@ -684,29 +684,37 @@ test.describe("service worker", () => {
 
 /* ---------------------------- footer links (R-31) ------------------------------ */
 
-// The owner hid the public footer links until an email service is connected (ACCOUNT_LINKS_PUBLIC = false in
-// src/components/layout.ts). The flag-on case (links on home and the planner only) is covered by unit tests. Here: the links are
-// absent everywhere, and the pages themselves still work when opened directly (the sign-in tests above).
-test.describe("footer links (hidden while ACCOUNT_LINKS_PUBLIC is false)", () => {
+// The owner turned the public footer links on (ACCOUNT_LINKS_PUBLIC = true in src/components/layout.ts, 2026-12-03): "Sign in" and
+// "Create account" show on home and the planner only, never on the booking flow, Deposit received, privacy or the 404 page (P1 item 7).
+test.describe("footer links (shown on home and the planner only)", () => {
   const plannerUrl = `/planner?location=fort-lauderdale-beach&date=${addDays(floridaToday(), 2)}`;
-  for (const path of ["/", "/planner", plannerUrl, "/book", "/booking/deposit-received", "/privacy", "/nope"]) {
-    test(`${path.split("?")[0]}${path.includes("?") ? " (with a query)" : ""}: no 'Sign in' or 'Create account' link, no Account nav`, async ({ page, context }) => {
+  const linkNames = /^(Sign in|Create account)$/;
+  for (const path of ["/", "/planner", plannerUrl]) {
+    test(`${path.split("?")[0]}${path.includes("?") ? " (with a query)" : ""}: 'Sign in' and 'Create account' go to /login and /signup`, async ({ page, context }) => {
+      await mockForecast(context);
+      await page.goto(path);
+      const nav = page.getByRole("navigation", { name: "Account" });
+      await expect(nav).toBeVisible();
+      await expect(nav.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login");
+      await expect(nav.getByRole("link", { name: "Create account", exact: true })).toHaveAttribute("href", "/signup");
+    });
+  }
+  for (const path of ["/book", "/booking/deposit-received", "/privacy", "/nope"]) {
+    test(`${path}: no 'Sign in' or 'Create account' link`, async ({ page, context }) => {
       await mockForecast(context);
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Account" })).toHaveCount(0);
-      await expect(page.getByRole("link", { name: /^(Sign in|Create account)$/ })).toHaveCount(0);
-      await expect(page.locator("a[href='/login'], a[href='/signup']")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: linkNames })).toHaveCount(0);
     });
   }
 
-  test("navigating in the app between home, the planner and the booking page never shows them", async ({ page, context }) => {
+  test("the footer link opens the sign-in page inside the app", async ({ page, context }) => {
     await mockForecast(context);
     await page.goto("/");
-    await page.getByRole("navigation", { name: /^Main/ }).first().getByRole("link", { name: "Planner" }).click();
-    await expect(page.getByRole("link", { name: /^(Sign in|Create account)$/ })).toHaveCount(0);
-    await page.goBack();
-    await expect(page.getByRole("link", { name: /^(Sign in|Create account)$/ })).toHaveCount(0);
+    await page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(h1(page, "Sign in")).toBeVisible();
   });
 });
 

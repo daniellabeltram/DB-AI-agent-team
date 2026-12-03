@@ -20,10 +20,11 @@ const NAV_LINKS: ReadonlyArray<{ href: string; label: string; match: (path: stri
 ];
 
 /**
- * Whether the footer shows "Sign in" and "Create account". Turn on only after custom SMTP is connected (D-009 A2).
+ * Whether the footer shows "Sign in" and "Create account" (home and the planner only). The owner turned them on 2026-12-03,
+ * before custom SMTP: until it is connected, confirmation emails reach only the Supabase team addresses.
  * The pages /login, /signup, /account and /auth/* work when opened directly either way.
  */
-export const ACCOUNT_LINKS_PUBLIC = false;
+export const ACCOUNT_LINKS_PUBLIC = true;
 
 const ACCOUNT_LINK_PATHS: readonly string[] = ["/", "/planner"];
 
