@@ -100,6 +100,7 @@ export function renderBook(ctx: PageContext): PageHandle {
   append(form, offlineRegion, stepHost);
   clear(main);
   append(main, form, status);
+  append(main, h("p", { class: "text-secondary text-footnote" }, "I usually reply within 24 hours."));
 
   const save = (): void => saveState(state);
   const set = <K extends keyof WizardState>(key: K, value: WizardState[K]): void => {
@@ -742,7 +743,8 @@ function rememberBackupGiven(given: boolean): void {
   }
 }
 
-/** Called by the deposit-received page: forget the wizard answers (no PII is kept after payment). */
+/** Called by the deposit-received page: forget the wizard answers (no PII is kept after payment).
+ */
 export function forgetWizard(): void {
   clearState();
 }
