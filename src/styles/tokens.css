@@ -1,8 +1,10 @@
-/* PhotobookingTeam design tokens (Sable). Liquid Glass feel with standard CSS.
-   Rules: glass only on the floating control layer (pay bar, toast, sheet, tab bar), never on cards or forms,
-   never glass on glass. Text on glass uses --text-primary or --text-secondary only (never --accent text).
+/* PhotobookingTeam design tokens (Sable). "Powder sky" theme: airy white, pale sky and periwinkle tints, a deeper
+   blue only where contrast needs it (primary buttons, links, focus rings). Liquid Glass feel with standard CSS.
+   Rules: glass only on the floating control layer (header on desktop, tab bar, pay bar, toast, sheet), never on cards
+   or forms, never glass on glass. Text on glass uses --text-primary or --text-secondary only (never --accent text).
+   Light blue is decoration and surface only: body text and button labels never sit on --sky or --periwinkle.
    Every color pair below is checked by tests/unit/contrast.test.ts, which parses THIS file.
-   Keep exactly two blocks: light :root, then the dark @media block (the test splits on the dark media query).
+   Keep exactly two blocks: light :root, then the dark media block (the test splits on the dark media query).
    Color values must be #rrggbb or rgb(r g b / a) so the test can read them. */
 
 :root {
@@ -10,31 +12,39 @@
 
   /* Type: system stack only (no web fonts, no proprietary fonts shipped). rem so text scales. */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
-  --text-large-title: 2.125rem; /* 34 */
-  --text-title1: 1.75rem;       /* 28 */
-  --text-title2: 1.375rem;      /* 22 */
+  --text-large-title: 2.25rem;  /* 36 */
+  --text-title1: 1.875rem;      /* 30 */
+  --text-title2: 1.4375rem;     /* 23 */
   --text-headline: 1.0625rem;   /* 17, semibold */
   --text-body: 1.0625rem;       /* 17 */
   --text-subhead: 0.9375rem;    /* 15 */
   --text-footnote: 0.8125rem;   /* 13 */
-  --leading-tight: 1.3;
-  --leading-body: 1.45;
+  --leading-tight: 1.25;
+  --leading-body: 1.55;
+  --tracking-display: -0.02em;  /* tighter tracking on large headings only */
 
-  /* Color, light: warm paper, golden-hour accent, blue-hour twilight */
-  --bg: #faf7f2;
+  /* Color, light: white and powder blue */
+  --bg: #f4f8fd;                 /* page: a breath of sky over white */
+  --bg-sky: #e8f1fc;             /* top of the page wash (body gradient), text still >= 6.7:1 */
   --surface: #ffffff;
   --surface-solid: #ffffff;      /* glass fallback */
-  --text-primary: #1d1d1f;
-  --text-secondary: #3c3c41;     /* kept dark enough to stay >= 4.5:1 even over glass above black */
-  --text-disabled: #5b5b60;
-  --disabled-bg: #e3e0da;
-  --accent: #8a4b08;             /* golden-hour amber; white text on it is 7:1 */
+  --surface-tint: #edf4fd;       /* selected cards, info banners, golden-hour card */
+  --sky: #dbe9fb;                /* decoration only: no text on it */
+  --periwinkle: #c9d6f7;         /* decoration only: no text on it */
+  --text-primary: #0f1b2d;       /* ink navy */
+  --text-secondary: #44546b;     /* >= 4.5:1 even over glass above black */
+  --text-disabled: #55657c;
+  --disabled-bg: #e3ecf7;        /* tracks, skeletons, hover wash */
+  --accent: #2f5bd0;             /* deep periwinkle blue: links, primary buttons (white label 5.9:1) */
+  --accent-hover: #2447a8;       /* darker on hover (white label 8.3:1) */
   --on-accent: #ffffff;
-  --twilight: #1f2a37;           /* blue hour */
-  --on-twilight: #f5f5f7;
-  --focus: #0050b8;              /* >= 3:1 on page, surface and over glass above black */
-  --border: #767680;             /* input and control boundaries, >= 3:1 */
-  --divider: #d2d2d7;            /* decorative only */
+  --gold: #b7791f;               /* decoration only (golden-hour edge), never text */
+  --twilight: #1c2a4a;           /* blue hour */
+  --on-twilight: #f4f8fd;
+  --focus: #1d4ed8;              /* >= 3:1 on page, surfaces and over glass above black */
+  --border: #7587a3;             /* input and control boundaries, >= 3:1 on every surface */
+  --line: #d5e1f1;               /* hairlines around cards: decorative only */
+  --divider: #d5e1f1;            /* decorative only */
   --error: #b3261e;              /* error text, always with an icon and words */
 
   /* Continue with Google (auth pages only): Google's light button theme in BOTH colour schemes, so the G always sits on white.
@@ -45,22 +55,24 @@
 
   /* Score colors: background of the badge, label text is --on-score. Never used without a text label. */
   --score-great: #1e6b3a;
-  --score-good: #2f5d8a;
+  --score-good: #1f5f7a;
   --score-fair: #7a4f00;
   --score-poor: #a12a2a;
   --on-score: #ffffff;
 
-  /* Glass (regular variant). 0.72 fill keeps text legible without blur (iOS can't report Reduce Transparency) */
-  --glass-fill: rgb(255 255 255 / 0.72);
-  --glass-stroke: rgb(255 255 255 / 0.6);
-  --glass-dim-over-bright: rgb(0 0 0 / 0.35); /* dimming layer under clear glass over bright photos */
+  /* Glass (regular variant). 0.8 fill keeps text legible without blur (iOS can't report Reduce Transparency) */
+  --glass-fill: rgb(255 255 255 / 0.8);
+  --glass-stroke: rgb(176 198 232 / 0.55);
+  --glass-dim-over-bright: rgb(8 18 40 / 0.4); /* dimming layer behind sheets */
   --glass-blur: 20px;            /* keep <= 24px for mid-range Android */
 
   /* Shape, space (4-pt grid), depth (3 levels: flat, raised, float), motion */
-  --radius-control: 12px; --radius-card: 20px; --radius-sheet: 28px; --radius-pill: 999px;
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
-  --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.06);
-  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.12);
+  --radius-control: 14px; --radius-card: 24px; --radius-sheet: 32px; --radius-pill: 999px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
+  --shadow-raised: 0 1px 2px rgb(30 60 120 / 0.06), 0 6px 18px rgb(30 60 120 / 0.07);
+  --shadow-float: 0 10px 32px rgb(30 60 120 / 0.14);
+  --shadow-float-up: 0 -8px 28px rgb(30 60 120 / 0.1);
+  --shadow-button: 0 6px 16px rgb(47 91 208 / 0.28);
   --target-min: 44px;
   /* Safe no-JS default for the sticky Pay bar (measured 150 px at 390 px wide, 209 px at 320 px / 200% text).
      book.ts overrides it at runtime from a ResizeObserver (style.setProperty on <main>). */
@@ -70,32 +82,43 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111113;
-    --surface: #1c1c1e;
-    --surface-solid: #1c1c1e;
-    --text-primary: #f5f5f7;
-    --text-secondary: #c7c7cc;
-    --text-disabled: #a1a1a6;
-    --disabled-bg: #2c2c2e;
-    --accent: #f0a640;
-    --on-accent: #1d1d1f;
-    --twilight: #0b1220;
-    --on-twilight: #f5f5f7;
-    --focus: #6cb0ff;
-    --border: #8e8e93;
-    --divider: #3a3a3c;
-    --error: #ff8a80;
+    /* Dark: deep navy ink with the same periwinkle hue */
+    --bg: #0b1424;
+    --bg-sky: #101d36;
+    --surface: #121e33;
+    --surface-solid: #121e33;
+    --surface-tint: #172742;
+    --sky: #22365a;
+    --periwinkle: #2d4373;
+    --text-primary: #eef3fb;
+    --text-secondary: #b4c2d8;
+    --text-disabled: #8fa1bd;
+    --disabled-bg: #1f2f4c;
+    --accent: #8fb4ff;
+    --accent-hover: #b0c8ff;
+    --on-accent: #0b1424;
+    --gold: #f0c27a;
+    --twilight: #07101f;
+    --on-twilight: #eef3fb;
+    --focus: #a9c6ff;
+    --border: #6f84a6;
+    --line: #26385a;
+    --divider: #26385a;
+    --error: #ff9b94;
 
     /* Dark badges are light tints with dark text */
     --score-great: #6fcf8e;
-    --score-good: #7db4e8;
+    --score-good: #7cc4d8;
     --score-fair: #f0b84a;
     --score-poor: #ff8a80;
-    --on-score: #111113;
+    --on-score: #0b1424;
 
-    --glass-fill: rgb(30 30 32 / 0.8); /* 0.8 so the focus ring stays >= 3:1 over a white sky */
-    --glass-stroke: rgb(255 255 255 / 0.14);
-    --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.5);
-    --shadow-float: 0 8px 24px rgb(0 0 0 / 0.5);
+    --glass-fill: rgb(14 24 42 / 0.82); /* >= 0.8 so the focus ring and secondary text hold over a white sky */
+    --glass-stroke: rgb(190 210 255 / 0.16);
+    --glass-dim-over-bright: rgb(2 6 16 / 0.6);
+    --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px rgb(0 0 0 / 0.3);
+    --shadow-float: 0 10px 32px rgb(0 0 0 / 0.55);
+    --shadow-float-up: 0 -8px 28px rgb(0 0 0 / 0.45);
+    --shadow-button: 0 6px 16px rgb(0 0 0 / 0.4);
   }
 }

@@ -9,14 +9,16 @@
   padding-top: max(var(--space-3), env(safe-area-inset-top, 0px));
   padding-left: max(var(--space-4), env(safe-area-inset-left, 0px));
   padding-right: max(var(--space-4), env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--line);
 }
-.site-header__brand { color: var(--text-primary); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; min-height: var(--target-min); }
-.site-nav { display: none; gap: var(--space-4); }
+.site-header__brand { color: var(--text-primary); font-weight: 600; font-size: 1.1875rem; letter-spacing: -0.01em; text-decoration: none; display: inline-flex; align-items: center; min-height: var(--target-min); }
+.site-nav { display: none; gap: var(--space-6); }
 .site-nav__link, .site-footer__link, .link-block {
   display: inline-flex; align-items: center; min-height: var(--target-min);
   color: var(--text-primary); font-weight: 600;
 }
-.site-nav__link[aria-current="page"], .tab-bar__link[aria-current="page"] { color: var(--accent); text-decoration-thickness: 3px; }
+/* Current page in the header nav: ink text with a blue underline (never accent text on glass). */
+.site-nav__link[aria-current="page"] { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 3px; text-underline-offset: 0.35em; }
 .banners { display: flex; flex-direction: column; gap: var(--space-2); max-width: 36rem; margin-inline: auto; padding-inline: var(--space-4); }
 .site-footer {
   max-width: 36rem; margin-inline: auto;
@@ -30,7 +32,9 @@ body:has(.page--pay) .site-footer { padding-bottom: calc(var(--pay-bar-height) +
 .tab-bar {
   position: fixed; inset-inline: 0; bottom: 0; z-index: 30;
   display: flex; justify-content: space-around; gap: var(--space-2);
-  padding: var(--space-1) var(--space-4) calc(var(--space-1) + env(safe-area-inset-bottom, 0px));
+  padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  box-shadow: var(--shadow-float-up);
 }
 .tab-bar[hidden] { display: none; }
 .tab-bar__link {
@@ -38,11 +42,31 @@ body:has(.page--pay) .site-footer { padding-bottom: calc(var(--pay-bar-height) +
   min-height: var(--target-min); padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-pill); color: var(--text-primary); font-weight: 600; text-decoration: none;
 }
-.tab-bar__link[aria-current="page"] { color: var(--text-primary); background: var(--surface-solid); box-shadow: var(--shadow-raised); }
+/* Current tab: a solid white pill (so blue text stays 5.9:1 and never sits on glass) */
+.tab-bar__link[aria-current="page"] { color: var(--accent); background: var(--surface-solid); box-shadow: var(--shadow-raised); }
 @media (min-width: 48rem) {
   .site-nav { display: flex; }
   .tab-bar { display: none; }
   .site-footer { padding-bottom: var(--space-8); }
+  /* Desktop only: the header floats as frosted glass. Not sticky on phones, where the header can wrap tall
+     at 320 px / 200% text and would cover focused fields (WCAG 2.4.11). */
+  html { scroll-padding-top: 6rem; }
+  .site-header {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+    padding-inline: max(var(--space-8), env(safe-area-inset-left, 0px));
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .site-header { background: var(--surface-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .site-header { background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .site-header { background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom-color: var(--text-primary); }
 }
 
 /* ---------- Pieces used on several pages ---------- */
@@ -69,9 +93,12 @@ body:has(.page--pay) .site-footer { padding-bottom: calc(var(--pay-bar-height) +
   display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3);
   min-height: var(--target-min); padding: var(--space-4);
   background: var(--surface); color: var(--text-primary);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card); box-shadow: var(--shadow-raised); text-decoration: none;
+  transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
-.session-link__title { font-weight: 700; }
+@media (hover: hover) { .session-link:hover { background: var(--surface-tint); } }
+.session-link__title { font-weight: 600; }
 .session-link__price { font-weight: 700; text-align: end; font-variant-numeric: tabular-nums; }
 .session-link__meta { grid-column: 1 / -1; color: var(--text-secondary); font-size: var(--text-subhead); }
 @media (max-width: 24rem) { .session-link { grid-template-columns: 1fr; } .session-link__price { text-align: start; } }
@@ -109,6 +136,7 @@ body:has(.page--pay) .site-footer { padding-bottom: calc(var(--pay-bar-height) +
 .pay-bar__status { margin: 0; text-align: center; font-size: var(--text-subhead); }
 .pay-bar__status:empty { display: none; }
 .pay-bar--static { position: static; border-radius: var(--radius-card); box-shadow: var(--shadow-raised); }
+.summary__row:last-child { border-bottom: 0; }
 
 /* ---------- Golden-hour card ---------- */
 .golden__body { display: flex; flex-direction: column; gap: var(--space-3); }
