@@ -110,6 +110,14 @@ const SOLID_PAIRS: ReadonlyArray<readonly [string, string, number, string]> = [
   ["border", "surface", 3, "input and card boundary"],
   ["accent", "surface", 3, "selected card border"],
   ["error", "surface", 3, "invalid input border"],
+  // Boutique palette (panel, eyebrow, photo-scrim tokens)
+  ["eyebrow", "bg", 4.5, "small uppercase label on page"],
+  ["eyebrow", "panel", 4.5, "small uppercase label on the testimonial band"],
+  ["eyebrow", "surface-tint", 4.5, "small uppercase label on tinted cards"],
+  ["text-primary", "panel", 4.5, "quote text on the panel band"],
+  ["text-secondary", "panel", 4.5, "attribution and secondary text on the panel band"],
+  ["border", "panel", 3, "control boundary on the panel band"],
+  ["on-photo-ink", "on-photo-button", 4.5, "label of the cream button on a photo scrim"],
 ];
 
 // Over glass: only these foregrounds are allowed on glass (never accent text)
@@ -140,7 +148,7 @@ describe("tokens.css structure", () => {
     for (const name of [
       "bg", "surface", "surface-solid", "text-primary", "text-secondary", "text-disabled", "disabled-bg",
       "accent", "on-accent", "focus", "border", "error", "score-great", "score-good", "score-fair",
-      "score-poor", "on-score", "glass-fill", "glass-stroke", "twilight",
+      "score-poor", "on-score", "glass-fill", "glass-stroke", "twilight", "panel", "eyebrow", "surface-tint",
     ]) {
       expect(DARK_ONLY[name], `dark block must override --${name}`).toBeDefined();
     }
@@ -170,6 +178,20 @@ for (const [themeName, theme] of [["light", LIGHT], ["dark", DARK]] as const) {
           expect(r, `${themeName}: ${fg} on ${bg} = ${r.toFixed(2)}`).toBeGreaterThanOrEqual(min);
         });
       }
+    });
+
+    describe("white text over a photo scrim (hero, call-to-action band)", () => {
+      // Worst case: the photo behind the text is pure white. Only the plateau (--scrim-strong) carries text.
+      it("--on-photo over --scrim-strong composited over white >= 4.5:1", () => {
+        const scrim = tokenColor(theme, "scrim-strong");
+        expect(scrim[3], "the scrim must be translucent, or the photo would not show").toBeLessThan(1);
+        const behind = over(scrim, [255, 255, 255, 1]);
+        const r = ratio(tokenColor(theme, "on-photo"), behind);
+        expect(r, `${themeName}: white on scrim over white = ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+      });
+      it("the soft edge of the scrim is lighter than the plateau (so it is never used under text)", () => {
+        expect(tokenColor(theme, "scrim-soft")[3]).toBeLessThan(tokenColor(theme, "scrim-strong")[3]);
+      });
     });
 
     describe("over glass on the worst-case backdrops", () => {

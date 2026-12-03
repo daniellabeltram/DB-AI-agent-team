@@ -27,7 +27,7 @@ beforeEach(() => {
   document.body.replaceChildren();
   document.documentElement.removeAttribute("data-theme");
   document.head.insertAdjacentHTML("beforeend",
-    '<meta name="theme-color" content="#f4f8fd" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b1424" media="(prefers-color-scheme: dark)">');
+    '<meta name="theme-color" content="#faf6ee" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131b17" media="(prefers-color-scheme: dark)">');
   localStorage.clear();
   stubMatchMedia();
   setSignedInName(null);
@@ -84,8 +84,8 @@ describe("theme toggle", () => {
     applyTheme(null);
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
     expect(metas().map((m) => [m.getAttribute("content"), m.getAttribute("media")])).toEqual([
-      ["#f4f8fd", "(prefers-color-scheme: light)"],
-      ["#0b1424", "(prefers-color-scheme: dark)"],
+      ["#faf6ee", "(prefers-color-scheme: light)"],
+      ["#131b17", "(prefers-color-scheme: dark)"],
     ]);
   });
 

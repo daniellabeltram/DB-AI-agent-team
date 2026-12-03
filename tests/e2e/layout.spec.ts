@@ -52,6 +52,7 @@ for (const zoom of ["100% text", "200% text"] as const satisfies readonly Zoom[]
         },
       },
       { name: "/privacy", open: async (p) => void (await p.goto("/privacy")) },
+      { name: "/portfolio", open: async (p) => void (await p.goto("/portfolio")) },
       {
         name: "/booking/deposit-received (Event, 8 hours)",
         open: async (p) => {

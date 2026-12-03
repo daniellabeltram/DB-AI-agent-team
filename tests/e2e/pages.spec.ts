@@ -9,6 +9,7 @@ const PAGES: ReadonlyArray<{ path: string; title: RegExp }> = [
   { path: "/", title: /^Home · Daniella Beltram Photography$/ },
   { path: "/book", title: /^Step 1 of 5: Session · Daniella Beltram Photography$/ },
   { path: "/planner", title: /^Planner · Daniella Beltram Photography$/ },
+  { path: "/portfolio", title: /^Portfolio · Daniella Beltram Photography$/ },
   { path: "/privacy", title: /^Privacy · Daniella Beltram Photography$/ },
   { path: "/booking/deposit-received", title: /^Deposit received · Daniella Beltram Photography$/ },
 ];
@@ -81,20 +82,36 @@ test.describe("global rules (G1-G6, G14)", () => {
     expect(urls).toEqual(["/book", "/planner"]);
   });
 
-  test("the phone tab bar holds Book and Planner only", async ({ page }) => {
+  test("the phone tab bar holds Book, Planner and Portfolio, in that order, and no Agents link by default", async ({ page }) => {
     await page.goto("/");
     const tabs = page.getByRole("navigation", { name: "Main (phone)" });
-    await expect(tabs.getByRole("link")).toHaveText(["Book", "Planner"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Book", "Planner", "Portfolio"]);
+    await expect(tabs.getByRole("link", { name: "Portfolio" })).toHaveAttribute("href", "/portfolio");
+  });
+
+  test("owner device (pb-console-link=1): an Agents link is added after the three tabs; any other value adds nothing", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("pb-console-link", "1"));
+    await page.goto("/");
+    const tabs = page.getByRole("navigation", { name: "Main (phone)" });
+    await expect(tabs.getByRole("link")).toHaveText(["Book", "Planner", "Portfolio", "Agents"]);
+    await expect(tabs.getByRole("link", { name: "Agents" })).toHaveAttribute("href", "/console");
+  });
+
+  test("pb-console-link with any value other than 1 shows no Agents link", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("pb-console-link", "true"));
+    await page.goto("/");
+    await expect(page.getByRole("navigation", { name: "Main (phone)" }).getByRole("link")).toHaveText(["Book", "Planner", "Portfolio"]);
   });
 });
 
 test.describe("home (H1-H9)", () => {
-  test("h1, primary action, five session links with exact names and targets, no install or consent popup", async ({ page }) => {
+  test("h1 in the hero, primary action, five session links with exact names and targets, no install or consent popup", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Family and portrait photos in South Florida's golden light.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Daniella Beltram");
+    await expect(page.locator("section.hero").getByRole("heading", { level: 1 })).toHaveCount(1);
     const primary = page.getByRole("link", { name: "Book a session" });
     await expect(primary).toHaveAttribute("href", "/book");
-    const secondary = page.getByRole("link", { name: "Check the light (Planner)" });
+    const secondary = page.getByRole("link", { name: "Check the light" });
     await expect(secondary).toHaveAttribute("href", "/planner");
     // Only one filled primary button on the page (H1).
     await expect(page.locator("main .btn--primary")).toHaveCount(1);
@@ -117,8 +134,14 @@ test.describe("home (H1-H9)", () => {
       const box = (await loc.boundingBox())!;
       expect(box.height, await loc.innerText()).toBeGreaterThanOrEqual(44);
     }
+    // The redesigned hero puts the two buttons side by side, so "full width on phones" no longer holds (H7 amended):
+    // each must still fit inside the viewport and be wide enough to tap.
     const vw = page.viewportSize()!.width;
-    expect((await primary.boundingBox())!.width).toBeGreaterThan(vw * 0.8); // full width on phones
+    for (const b of [primary, secondary]) {
+      const box = (await b.boundingBox())!;
+      expect(box.width, await b.innerText()).toBeGreaterThanOrEqual(120);
+      expect(box.x + box.width, await b.innerText()).toBeLessThanOrEqual(vw);
+    }
     // No install prompt, no consent popup (H9).
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText(/Add to Home Screen|Install app/i)).toHaveCount(0);
@@ -126,26 +149,31 @@ test.describe("home (H1-H9)", () => {
     await expectNoAxeViolations(page, "home");
   });
 
-  test("tab order follows the visual order: skip, header, h1 content, primary, planner, sessions, footer", async ({ page }) => {
+  test("tab order follows the visual order: skip, header, hero buttons, intro link, sessions, works, CTA, footer", async ({ page }) => {
     await page.goto("/");
     const seen: string[] = [];
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 40; i++) {
       await page.keyboard.press("Tab");
       seen.push(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim().slice(0, 30) ?? ""));
     }
-    const at = (needle: string) => seen.findIndex((s) => s.includes(needle));
+    // Buttons are set in capitals by CSS (innerText follows text-transform), so compare case-insensitively.
+    const at = (needle: string) => seen.findIndex((s) => s.toLowerCase().includes(needle.toLowerCase()));
     expect(seen[0]).toBe("Skip to main content");
     expect(at("Book a session")).toBeGreaterThan(0);
     expect(at("Check the light")).toBeGreaterThan(at("Book a session"));
-    expect(at("Mini")).toBeGreaterThan(at("Check the light"));
+    const introLink = seen.findIndex((s, i) => s.includes("See the portfolio") && i > at("Check the light"));
+    expect(introLink).toBeGreaterThan(at("Check the light"));
+    expect(at("Mini")).toBeGreaterThan(introLink);
     expect(at("Event")).toBeGreaterThan(at("Family"));
-    expect(at("Privacy")).toBeGreaterThan(at("Event"));
+    const cta = at("Start your booking");
+    expect(cta).toBeGreaterThan(at("Event"));
+    expect(at("Privacy")).toBeGreaterThan(cta);
   });
 
   test("a session link preselects that package on the booking page", async ({ page }) => {
     await mockForecast(page);
     await page.goto("/");
-    await page.getByRole("link", { name: /^Family, 1 hour/ }).click();
+    await page.getByRole("list", { name: "Sessions" }).getByRole("link", { name: /^Family, 1 hour/ }).click();
     await expect(page).toHaveURL(/\/book$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Step 1 of 5");
     await expect(page.getByRole("radio", { name: /^Family/ })).toBeChecked();
