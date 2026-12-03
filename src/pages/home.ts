@@ -1,14 +1,73 @@
 import { COPY } from "../content/copy";
+import { DANIELLA, HERO, HOME_WORK_IDS, PORTFOLIO } from "../content/portfolio";
 import { PACKAGES, PACKAGE_IDS } from "../content/policy";
 import { append, h } from "../components/dom";
+import { workFigure } from "../components/photo";
 import { packageName, pageTitle, UI } from "../components/ui-text";
 import type { PageContext } from "./context";
 
+const T = UI.home;
+
 export function renderHome(ctx: PageContext): void {
   document.title = pageTitle("Home");
-  ctx.shell.setMainClass("page");
-  const h1 = h("h1", { tabindex: "-1", id: "page-title" }, UI.home.h1);
-  const list = h("ul", { class: "session-list", "aria-label": UI.home.sessionsHeading });
+  ctx.shell.setMainClass("page page--home");
+
+  const hero = h(
+    "section",
+    { class: "hero", "aria-labelledby": "page-title" },
+    h("img", {
+      class: "hero__img",
+      src: "/work/hero-sunset-1600.webp",
+      srcset: "/work/hero-sunset-800.webp 800w, /work/hero-sunset-1600.webp 1600w",
+      sizes: "100vw",
+      alt: T.heroAlt,
+      fetchpriority: "high",
+      decoding: "async",
+      width: HERO.w,
+      height: HERO.h,
+    }),
+    h(
+      "div",
+      { class: "hero__overlay" },
+      h("p", { class: "eyebrow" }, T.eyebrow),
+      h("h1", { class: "hero__title", tabindex: "-1", id: "page-title" }, T.h1),
+      h("p", { class: "hero__subtitle" }, T.subtitle),
+      h(
+        "div",
+        { class: "hero__actions" },
+        h("a", { class: "btn btn--primary", href: "/book", "data-link": "" }, T.primary),
+        h("a", { class: "btn btn--secondary", href: "/planner", "data-link": "" }, T.secondary),
+      ),
+    ),
+  );
+
+  const intro = h(
+    "section",
+    { class: "intro", "aria-labelledby": "intro-title" },
+    h(
+      "div",
+      { class: "intro__photos" },
+      h("img", {
+        class: "intro__img",
+        src: "/work/daniella-900.webp",
+        alt: DANIELLA.alt,
+        width: DANIELLA.w,
+        height: DANIELLA.h,
+        loading: "lazy",
+        decoding: "async",
+      }),
+    ),
+    h(
+      "div",
+      { class: "intro__text" },
+      h("p", { class: "eyebrow" }, T.introEyebrow),
+      h("h2", { class: "display", id: "intro-title" }, T.introHeading),
+      ...T.introText.map((t) => h("p", {}, t)),
+      h("a", { class: "btn btn--secondary", href: "/portfolio", "data-link": "" }, T.introLink),
+    ),
+  );
+
+  const list = h("ul", { class: "session-list", "aria-label": T.sessionsHeading });
   for (const id of PACKAGE_IDS) {
     const p = PACKAGES[id];
     const meta = [p.length, p.photos].filter(Boolean).join(" · ");
@@ -26,15 +85,37 @@ export function renderHome(ctx: PageContext): void {
       ),
     );
   }
-  append(
-    ctx.shell.main,
+  const sessions = h("section", { class: "stack", "aria-labelledby": "sessions-title" }, h("h2", { id: "sessions-title" }, T.sessionsHeading), list, h("p", { class: "text-secondary" }, COPY.home.depositNote));
+
+  const picks = HOME_WORK_IDS.map((id) => PORTFOLIO.find((p) => p.id === id)).filter((p): p is (typeof PORTFOLIO)[number] => p !== undefined);
+  const works = h(
+    "section",
+    { class: "works", "aria-labelledby": "works-title" },
+    h("p", { class: "eyebrow" }, T.worksEyebrow),
+    h("h2", { class: "display", id: "works-title" }, T.worksHeading),
+    h("div", { class: "works__grid" }, ...picks.map((p) => workFigure(p))),
+    h("a", { class: "btn btn--secondary", href: "/portfolio", "data-link": "" }, T.worksLink),
+  );
+
+  const quote = h(
+    "figure",
+    { class: "quote-band" },
+    h("blockquote", {}, h("p", {}, T.quote)),
+    h("figcaption", {}, `— ${T.quoteBy}`),
+  );
+
+  const cta = h(
+    "section",
+    { class: "cta-band", "aria-labelledby": "cta-title" },
+    h("img", { class: "cta-band__img", src: "/work/couple-sunset-1280.webp", srcset: "/work/couple-sunset-640.webp 427w, /work/couple-sunset-1280.webp 853w", sizes: "100vw", alt: T.ctaAlt, width: 853, height: 1280, loading: "lazy", decoding: "async" }),
     h(
       "div",
-      { class: "stack" },
-      h("section", { class: "stack", "aria-labelledby": "page-title" }, h1, h("p", { class: "text-secondary" }, COPY.home.subtitle)),
-      h("a", { class: "btn btn--primary btn--block", href: "/book", "data-link": "" }, UI.home.primary),
-      h("a", { class: "btn btn--secondary btn--block", href: "/planner", "data-link": "" }, UI.home.secondary),
-      h("section", { class: "stack", "aria-labelledby": "sessions-title" }, h("h2", { id: "sessions-title" }, UI.home.sessionsHeading), list, h("p", { class: "text-secondary" }, COPY.home.depositNote)),
+      { class: "cta-band__body" },
+      h("h2", { class: "display", id: "cta-title" }, T.ctaHeading),
+      h("p", {}, T.ctaText),
+      h("a", { class: "btn", href: "/book", "data-link": "" }, T.ctaLink),
     ),
   );
+
+  append(ctx.shell.main, hero, intro, sessions, works, quote, cta);
 }

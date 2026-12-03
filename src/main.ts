@@ -18,6 +18,7 @@ import { renderDepositReceived } from "./pages/deposit-received";
 import { renderHome } from "./pages/home";
 import { renderNotFound } from "./pages/not-found";
 import { renderPlanner } from "./pages/planner";
+import { renderPortfolio } from "./pages/portfolio";
 import { renderPrivacy } from "./pages/privacy";
 import { renderQuestionnaire } from "./pages/questionnaire";
 
@@ -25,6 +26,7 @@ const ROUTES: ReadonlyArray<{ match: (p: string) => boolean; render: PageRender 
   { match: (p) => p === "/", render: renderHome },
   { match: (p) => p === "/book", render: renderBook },
   { match: (p) => p === "/planner", render: renderPlanner },
+  { match: (p) => p === "/portfolio", render: renderPortfolio },
   { match: (p) => p === "/questionnaire", render: renderQuestionnaire },
   { match: (p) => p === "/booking/deposit-received", render: renderDepositReceived },
   { match: (p) => p === "/privacy", render: renderPrivacy },

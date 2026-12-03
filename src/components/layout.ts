@@ -20,6 +20,7 @@ export interface Shell {
 const NAV_LINKS: ReadonlyArray<{ href: string; label: string; match: (path: string) => boolean }> = [
   { href: "/book", label: UI.tabBook, match: (p) => p.startsWith("/book") },
   { href: "/planner", label: UI.tabPlanner, match: (p) => p.startsWith("/planner") },
+  { href: "/portfolio", label: UI.tabPortfolio, match: (p) => p.startsWith("/portfolio") },
 ];
 
 /**
