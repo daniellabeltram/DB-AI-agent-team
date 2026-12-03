@@ -220,6 +220,15 @@ rule("console-isolation", "src/console/** is reachable only through the dynamic 
   return { violations, checked: others.length };
 });
 
+rule("auth-isolation", "F-G3: src/auth/** and src/content/supabase-config.ts are reached from the rest of src/ only by src/pages/auth.ts, and only through a dynamic import()", () => {
+  const list = files("src", TS).filter((f) => !f.startsWith("src/auth/") && f !== L.SUPABASE_CONFIG_FILE);
+  const violations = [];
+  for (const f of list) for (const v of L.scanAuthIsolation(read(f), f)) violations.push({ file: f, line: v.line, message: v.message });
+  const loader = has(L.AUTH_LOADER_FILE) ? L.valueImports(read(L.AUTH_LOADER_FILE), L.AUTH_LOADER_FILE).filter((i) => i.spec.includes("auth/")) : [];
+  if (has(L.AUTH_LOADER_FILE) && loader.length === 0) violations.push({ file: L.AUTH_LOADER_FILE, line: 1, message: "no import() of the auth chunk found (the guard would be checking nothing)" });
+  return { violations, checked: list.length };
+});
+
 /* 6 DOM safety ------------------------------------------------------------- */
 const UI = () => [...files("src/pages", TS), ...files("src/components", TS)];
 rule("inner-html", "no innerHTML/outerHTML/insertAdjacentHTML/document.write with non-literal data in src/pages/**, src/components/**, src/console/**, src/main.ts, src/api.ts (sanitizer calls allowed)", () =>

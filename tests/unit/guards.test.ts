@@ -828,3 +828,35 @@ describe("F-5: the /console CSP block", () => {
     expect(count(G.scanCsp(`${SITE}\n${SITE}`))).toBeGreaterThan(0); // two site-wide blocks
   });
 });
+
+describe("F-G3: auth-isolation", () => {
+  const dyn = "const m = () => import('../auth/pages/index');";
+  it("allows the loader's dynamic import of src/auth/**", () => {
+    expect(G.scanAuthIsolation(dyn, "src/pages/auth.ts")).toEqual([]);
+  });
+  it("allows the loader's dynamic import of supabase-config", () => {
+    expect(G.scanAuthIsolation("const c = () => import('../content/supabase-config');", "src/pages/auth.ts")).toEqual([]);
+  });
+  it("refuses a static import in the loader", () => {
+    expect(G.scanAuthIsolation("import { mountAuthPage } from '../auth/pages/index';", "src/pages/auth.ts")).toHaveLength(1);
+    expect(G.scanAuthIsolation("export * from '../auth/oauth';", "src/pages/auth.ts")).toHaveLength(1);
+  });
+  it("refuses any other file, static or dynamic", () => {
+    expect(G.scanAuthIsolation(dyn, "src/pages/home.ts")).toHaveLength(1);
+    expect(G.scanAuthIsolation("import { SUPABASE_URL } from './content/supabase-config';", "src/main.ts")).toHaveLength(1);
+    expect(G.scanAuthIsolation("import { x } from './auth/oauth.ts';", "src/main.ts")).toHaveLength(1);
+    expect(G.scanAuthIsolation("import { x } from '../../auth/oauth';", "src/components/deep/a.ts")).toHaveLength(1);
+    expect(G.scanAuthIsolation("import { a } from '../content/supabase-config.ts';", "src/lib/x.ts")).toHaveLength(1);
+  });
+  it("refuses another page importing the loader's target (sw.ts included)", () => {
+    expect(G.scanAuthIsolation("import('./auth/pages/index')", "src/sw.ts")).toHaveLength(1);
+  });
+  it("lets files inside src/auth/** and supabase-config itself import freely", () => {
+    expect(G.scanAuthIsolation("import { a } from './client'; import { u } from '../content/supabase-config';", "src/auth/oauth.ts")).toEqual([]);
+    expect(G.scanAuthIsolation("import { b } from '../oauth';", "src/auth/pages/google.ts")).toEqual([]);
+  });
+  it("ignores type-only imports and unrelated modules (a look-alike name is not auth)", () => {
+    expect(G.scanAuthIsolation("import type { T } from '../auth/copy';", "src/pages/home.ts")).toEqual([]);
+    expect(G.scanAuthIsolation("import { a } from '../lib/authority'; import { b } from '../content/supabase-config-x';", "src/pages/home.ts")).toEqual([]);
+  });
+});

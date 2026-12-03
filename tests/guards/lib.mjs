@@ -7,6 +7,7 @@
 // TypeScript sources are checked through the TypeScript compiler's AST (typescript is already a devDependency),
 // so comments never trigger a rule and strings are looked at only by the rules that care about strings.
 
+import { posix } from "node:path";
 import ts from "typescript";
 
 /* ------------------------------------------------------------------ */
@@ -1111,4 +1112,27 @@ export function scanImportExtensions(text, fileName) {
  */
 export function unexpectedSrcFiles(paths) {
   return paths.filter((p) => p.startsWith("src/") && !/\.(?:ts|css)$/.test(p));
+}
+
+/**
+ * F-G3 (auth-isolation): the lazy auth chunk (src/auth/**) and the Supabase config (src/content/supabase-config.ts) are reached from
+ * the rest of src/ ONLY by src/pages/auth.ts, and only through a dynamic import(). Anything else would pull supabase-js (and the
+ * project URL and key) into the main bundle. Files inside src/auth/** may import each other and supabase-config.
+ * Type-only imports are erased at build time and are allowed. `relPath` is the repo-relative posix path of the file scanned.
+ */
+export const AUTH_LOADER_FILE = "src/pages/auth.ts";
+export function scanAuthIsolation(text, relPath) {
+  if (relPath.startsWith("src/auth/") || relPath === SUPABASE_CONFIG_FILE) return [];
+  const out = [];
+  for (const imp of valueImports(text, relPath)) {
+    if (!imp.spec.startsWith(".")) continue;
+    const target = posix.normalize(posix.join(posix.dirname(relPath), imp.spec)).replace(/\.(m?ts|js|mjs)$/, "");
+    const isAuth = target === "src/auth" || target.startsWith("src/auth/");
+    const isCfg = target === SUPABASE_CONFIG_FILE.replace(/\.ts$/, "");
+    if (!isAuth && !isCfg) continue;
+    if (relPath === AUTH_LOADER_FILE && imp.kind === "dynamic-import") continue;
+    const why = relPath === AUTH_LOADER_FILE ? `${imp.kind} of ${target}; ${AUTH_LOADER_FILE} may only use a dynamic import()` : `${imp.kind} of ${target}; only ${AUTH_LOADER_FILE} may reach it, through a dynamic import()`;
+    out.push({ line: imp.line, message: why });
+  }
+  return out;
 }

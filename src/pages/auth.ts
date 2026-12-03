@@ -17,8 +17,8 @@ export function renderAuth(ctx: PageContext): PageHandle {
   let cleanup: (() => void) | undefined;
   let gone = false;
   // Email-link pages: take token_hash out of the address bar before the chunk loads, even if it never loads (N-4).
-  // ctx.query already holds the values the page needs.
-  if (ctx.path.startsWith("/auth/") && location.search !== "") history.replaceState(history.state, "", location.pathname);
+  // ctx.query already holds the values the page needs. The fragment stays for mountAuthPage, which checks it and strips it (GOOGLE-1).
+  if (ctx.path.startsWith("/auth/") && location.search !== "") history.replaceState(history.state, "", location.pathname + location.hash);
   void import("../auth/pages/index")
     .then(({ mountAuthPage }) => {
       if (gone) return;

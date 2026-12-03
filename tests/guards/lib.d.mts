@@ -70,3 +70,6 @@ export const LAZY_AUTH_ORIGIN: string;
 export function stripLazyAuthUrls(text: string, inMainClosure: boolean): string;
 export function scanHostsRaw(text: string, relPath: string, opts?: { stripHtmlComments?: boolean; stripCssComments?: boolean }): Violation[];
 export function unexpectedSrcFiles(paths: string[]): string[];
+
+export const AUTH_LOADER_FILE: string;
+export function scanAuthIsolation(text: string, relPath: string): Violation[];

@@ -4,10 +4,11 @@
 // non-local request is aborted and recorded, and any Supabase request the fake does not know fails the test (see the `sb`
 // fixture). The real CSP from netlify.toml is applied by ./helpers (connect-src names that one host), so a blocked call or an
 // inline style fails the test. Only synthetic people and obviously fake tokens are used.
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { AUTH_COPY } from "../../src/auth/copy";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../../src/content/supabase-config";
+import { AUTH_REDIRECT_ORIGIN, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../../src/content/supabase-config";
 import { addDays, expectNoAxeViolations, floridaToday, mockForecast, test as base } from "./helpers";
 
 const ORIGIN = "http://localhost:4173";
@@ -16,6 +17,17 @@ const RESET_URL = "https://photobooking-beltram.netlify.app/auth/reset-password"
 
 const ACCESS = "tess-access-token-0001";
 const REFRESH = "tess-refresh-token-0002";
+// Continue with Google. setSession() decodes the access token, so it must be JWT-shaped with a future exp; it is unsigned and
+// obviously fake (nothing here verifies a signature).
+const b64u = (o: unknown): string => Buffer.from(JSON.stringify(o)).toString("base64url");
+const GOOGLE_ACCESS = `${b64u({ alg: "none", typ: "JWT" })}.${b64u({ sub: "00000000-0000-4000-8000-000000000002", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.${Buffer.from("tess-unsigned-signature-0000000").toString("base64url")}`;
+const GOOGLE_REFRESH = "tess-google-refresh-0003";
+const GOOGLE_EMAIL = "google.client@example.com";
+const AUTH_CODE = "11111111-2222-4333-8444-555555555555";
+const VERIFIER = "tess-verifier-".padEnd(43, "x"); // 43 characters, the RFC 7636 shape
+const CALLBACK_URL = `${AUTH_REDIRECT_ORIGIN}/auth/callback`;
+const PKCE_KEY = "pb-pkce-public";
+
 const HASH_OK = "0123456789abcdef0123456789abcdef";
 const HASH_RESET = "fedcba9876543210fedcba9876543210";
 const HASH_EXPIRED = "expiredexpiredexpired000000000000";
@@ -89,6 +101,10 @@ function reply(sb: Sb, c: Call): Reply | null {
       return { status: 200, json: { ...userJson(email), email_confirmed_at: undefined, confirmation_sent_at: "2026-12-02T12:00:00Z" } };
     }
     case "POST /auth/v1/token": {
+      if (c.query.get("grant_type") === "pkce") {
+        if (c.body["auth_code"] !== AUTH_CODE || c.body["code_verifier"] !== VERIFIER) return apiError(400, "validation_failed", "bad code");
+        return { status: 200, json: { ...sessionJson(GOOGLE_EMAIL), access_token: GOOGLE_ACCESS, refresh_token: GOOGLE_REFRESH } };
+      }
       if (c.query.get("grant_type") !== "password") return null;
       const u = sb.users.get(email);
       if (!u || u.password !== c.body["password"]) return apiError(400, "invalid_credentials", "Invalid login credentials");
@@ -104,6 +120,9 @@ function reply(sb: Sb, c: Call): Reply | null {
       if (typeof hash !== "string") return apiError(400, "validation_failed", "bad");
       return { status: 200, json: sessionJson(hash === HASH_RESET ? KNOWN : EMAIL) };
     }
+    case "GET /auth/v1/user":
+      if (c.headers["authorization"] !== `Bearer ${GOOGLE_ACCESS}`) return apiError(401, "bad_jwt", "bad token");
+      return { status: 200, json: userJson(GOOGLE_EMAIL) };
     case "PUT /auth/v1/user":
       if (c.headers["authorization"] !== `Bearer ${ACCESS}`) return apiError(401, "no_authorization", "This endpoint requires a Bearer token");
       return { status: 200, json: userJson(KNOWN) };
@@ -365,6 +384,196 @@ test.describe("sign-in", () => {
     await expect(pw(page)).toHaveAttribute("type", "text");
     await expect(page.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
   });
+});
+
+/* ------------------------------- Continue with Google -------------------------- */
+
+const googleBtn = (page: Page) => page.getByRole("button", { name: "Continue with Google", exact: true });
+const FALLBACK_TITLE = "We couldn't sign you in with Google";
+
+/** Put a pending sign-in in THIS tab's sessionStorage (from a same-origin page, so the callback load sees it). */
+async function seedPkce(page: Page, ageMs = 1000): Promise<void> {
+  await page.goto("/privacy");
+  await page.evaluate(([key, verifier, age]) => {
+    sessionStorage.setItem(key as string, JSON.stringify({ verifier, createdAt: Date.now() - (age as number), next: null }));
+  }, [PKCE_KEY, VERIFIER, ageMs]);
+}
+
+async function webStorageEmpty(page: Page): Promise<void> {
+  const counts = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
+  expect(counts, "localStorage and sessionStorage must be empty").toEqual({ local: 0, session: 0 });
+}
+
+test.describe("Continue with Google", () => {
+  for (const path of ["/login", "/signup"]) {
+    test(`${path}: the button starts PKCE with exactly four parameters and stores the verifier in sessionStorage`, async ({ page, sb }) => {
+      let authorize: URL | null = null;
+      await page.route(`${SUPABASE_URL}/auth/v1/authorize**`, (route) => {
+        authorize = new URL(route.request().url());
+        return route.abort("aborted"); // the page stays, so its sessionStorage can be read
+      });
+      await page.goto(path);
+      await expect(googleBtn(page)).toBeVisible();
+      await expect(googleBtn(page)).toBeEnabled();
+      await googleBtn(page).click();
+      await expect.poll(() => authorize).not.toBeNull();
+      const u = authorize as unknown as URL;
+      expect(u.origin + u.pathname).toBe(`${SUPABASE_URL}/auth/v1/authorize`);
+      expect([...u.searchParams.keys()].sort()).toEqual(["code_challenge", "code_challenge_method", "provider", "redirect_to"]);
+      for (const banned of ["prompt", "access_type", "login_hint", "scopes", "scope", "state"]) expect(u.searchParams.has(banned), banned).toBe(false);
+      expect(u.searchParams.get("provider")).toBe("google");
+      expect(u.searchParams.get("redirect_to")).toBe(CALLBACK_URL);
+      expect(u.searchParams.get("code_challenge_method")).toBe("s256");
+      const challenge = u.searchParams.get("code_challenge") ?? "";
+      expect(challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+      const stored = await page.evaluate((k) => sessionStorage.getItem(k), PKCE_KEY);
+      expect(stored, "pb-pkce-public is set").not.toBeNull();
+      const rec = JSON.parse(stored ?? "{}") as { verifier: string; createdAt: number; next: unknown };
+      expect(rec.verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(Math.abs(Date.now() - rec.createdAt)).toBeLessThan(60_000);
+      // S256: the challenge is base64url(SHA-256(verifier)), and the verifier itself is never sent.
+      expect(createHash("sha256").update(rec.verifier).digest("base64url")).toBe(challenge);
+      expect(u.toString()).not.toContain(rec.verifier);
+      expect(await page.evaluate(() => localStorage.length)).toBe(0);
+      expect(sb.calls, "starting Google makes no Supabase API call from the page").toEqual([]);
+    });
+  }
+
+  for (const path of ["/login", "/signup"]) {
+    test(`${path}: the Google consent line sits under the button with a working /privacy link`, async ({ page }) => {
+      await page.goto(path);
+      const line = page.locator("main p").filter({ hasText: "If you continue with Google, you agree to how we handle your details." });
+      await expect(line).toHaveCount(1);
+      await expect(line.getByRole("link", { name: AUTH_COPY.signUp.privacyLink })).toHaveAttribute("href", "/privacy");
+      // Order: button, then its consent line, then the "or" divider and the email form.
+      const order = await page.locator("main").evaluate((m) => {
+        const q = (sel: string) => [...m.querySelectorAll("*")].findIndex((e) => e.matches(sel));
+        const all = [...m.querySelectorAll("*")];
+        const line = all.findIndex((e) => e.tagName === "P" && (e.textContent ?? "").includes("If you continue with Google"));
+        return { btn: q("button.google-btn"), line, divider: q(".auth-divider"), form: q("form") };
+      });
+      expect(order.btn).toBeLessThan(order.line);
+      expect(order.line).toBeLessThan(order.divider);
+    });
+  }
+
+  test("/login?next= is kept in the stored record (same-origin path only), not in the authorize URL", async ({ page }) => {
+    let authorize: URL | null = null;
+    await page.route(`${SUPABASE_URL}/auth/v1/authorize**`, (route) => {
+      authorize = new URL(route.request().url());
+      return route.abort("aborted");
+    });
+    await openLogin(page, "?next=%2Fplanner");
+    await googleBtn(page).click();
+    await expect.poll(() => authorize).not.toBeNull();
+    expect((authorize as unknown as URL).searchParams.get("redirect_to")).toBe(CALLBACK_URL);
+    const rec = JSON.parse((await page.evaluate((k) => sessionStorage.getItem(k), PKCE_KEY)) ?? "{}") as { next: unknown };
+    expect(rec.next).toBe("/planner");
+  });
+
+  test("opening /login again forgets a half-finished Google sign-in", async ({ page }) => {
+    await seedPkce(page);
+    await openLogin(page);
+    expect(await page.evaluate((k) => sessionStorage.getItem(k), PKCE_KEY)).toBeNull();
+  });
+
+  test("callback success: exchanges the code with the verifier, lands on /account, strips the URL, leaves nothing in storage", async ({ page, sb }) => {
+    await seedPkce(page);
+    await page.goto(`/auth/callback?code=${AUTH_CODE}`);
+    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(page.locator("main")).toContainText(`Signed in as ${GOOGLE_EMAIL}`);
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/account");
+    expect(page.url()).not.toContain(AUTH_CODE);
+
+    const grants = sb.to("/token");
+    expect(grants).toHaveLength(1);
+    expect(grants[0]?.method).toBe("POST");
+    expect(grants[0]?.query.get("grant_type")).toBe("pkce");
+    expect(grants[0]?.body).toEqual({ auth_code: AUTH_CODE, code_verifier: VERIFIER });
+    expect(grants[0]?.headers["apikey"]).toBe(SUPABASE_PUBLISHABLE_KEY);
+    // setSession checked the token with the Auth server, then kept it in memory.
+    expect(sb.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /auth/v1/token", "GET /auth/v1/user"]);
+    expect(sb.calls[1]?.headers["authorization"]).toBe(`Bearer ${GOOGLE_ACCESS}`);
+
+    await webStorageEmpty(page);
+    const dump = await storageDump(page);
+    for (const s of [GOOGLE_ACCESS, GOOGLE_REFRESH, VERIFIER, AUTH_CODE, GOOGLE_EMAIL]) expect(dump).not.toContain(s);
+    expect(dump).not.toMatch(/pkce|sb-|supabase|gotrue/i);
+    // Back does not return to the callback URL with its code (replaced in history).
+    await page.goBack().catch(() => undefined);
+    expect(page.url()).not.toContain(AUTH_CODE);
+  });
+
+  test("callback success honours a stored same-origin next", async ({ page }) => {
+    await page.goto("/privacy");
+    await page.evaluate(([k, v]) => sessionStorage.setItem(k as string, JSON.stringify({ verifier: v, createdAt: Date.now(), next: "/planner" })), [PKCE_KEY, VERIFIER]);
+    await page.goto(`/auth/callback?code=${AUTH_CODE}`);
+    await expect(h1(page, "Planner")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/planner");
+  });
+
+  const FAILURES: ReadonlyArray<{ name: string; seed: number | null; url: string; text: RegExp }> = [
+    { name: "missing verifier", seed: null, url: `/auth/callback?code=${AUTH_CODE}`, text: /too long|another tab/ },
+    { name: "expired verifier (6 minutes old)", seed: 6 * 60_000, url: `/auth/callback?code=${AUTH_CODE}`, text: /too long|another tab/ },
+    { name: "error=access_denied", seed: 1000, url: "/auth/callback?error=access_denied&error_code=access_denied&error_description=anything+here", text: /cancelled/ },
+    { name: "tokens in the fragment (implicit flow), even with a code", seed: 1000, url: `/auth/callback?code=${AUTH_CODE}#access_token=${GOOGLE_ACCESS}&refresh_token=${GOOGLE_REFRESH}&token_type=bearer`, text: /Something went wrong/ },
+    { name: "fragment tokens only, no code", seed: 1000, url: `/auth/callback#access_token=${GOOGLE_ACCESS}&refresh_token=${GOOGLE_REFRESH}`, text: /Something went wrong/ },
+    { name: "no code at all", seed: 1000, url: "/auth/callback", text: /Something went wrong/ },
+  ];
+  for (const f of FAILURES) {
+    // GOOGLE-1 (fixed): the loader keeps the #fragment so the fragment-token refusal sees it even when a code is present.
+    test(`callback failure: ${f.name} shows the fallback with Try again to /login and sends no token request`, async ({ page, sb }) => {
+      if (f.seed === null) await page.goto("/privacy");
+      else await seedPkce(page, f.seed);
+      await page.goto(f.url);
+      await expect(h1(page, FALLBACK_TITLE)).toBeVisible();
+      await expect(page.getByRole("alert")).toContainText(f.text);
+      await expect(page.getByRole("alert")).not.toContainText(/anything here|access_token|otp|error_code/i); // error_description is never shown
+      const again = page.getByRole("link", { name: "Try again" });
+      await expect(again).toHaveAttribute("href", "/login");
+      expect(sb.calls, "no Supabase request at all on a failed return").toEqual([]);
+      const u = new URL(page.url());
+      expect(u.pathname + u.search + u.hash).toBe("/auth/callback");
+      await webStorageEmpty(page); // the verifier is deleted even on failure
+      expect(await storageDump(page)).not.toContain(GOOGLE_ACCESS);
+      await again.click();
+      await expect(h1(page, "Sign in")).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe("/login");
+    });
+  }
+
+  test("the verifier is single-use: a second callback with the same code is refused with no second token request", async ({ page, sb }) => {
+    await seedPkce(page);
+    await page.goto(`/auth/callback?code=${AUTH_CODE}`);
+    await expect(h1(page, "Your account")).toBeVisible();
+    await page.goto(`/auth/callback?code=${AUTH_CODE}`);
+    await expect(h1(page, FALLBACK_TITLE)).toBeVisible();
+    expect(sb.to("/token")).toHaveLength(1);
+  });
+
+  test("a refused exchange (wrong code) shows the same fallback and stores nothing", async ({ page, sb }) => {
+    await seedPkce(page);
+    await page.goto("/auth/callback?code=99999999-2222-4333-8444-555555555555");
+    await expect(h1(page, FALLBACK_TITLE)).toBeVisible();
+    expect(sb.to("/token")).toHaveLength(1);
+    expect(sb.to("/user")).toEqual([]);
+    await webStorageEmpty(page);
+  });
+
+  for (const path of ["/login", "/signup"]) {
+    test(`${path} offline: the Google button is disabled, nothing is sent, and it comes back online`, async ({ page, context, sb }) => {
+      await page.goto(path);
+      await expect(googleBtn(page)).toBeEnabled();
+      await context.setOffline(true);
+      await expect(googleBtn(page)).toBeDisabled();
+      await expect(googleBtn(page)).toBeVisible();
+      await context.setOffline(false);
+      await expect(googleBtn(page)).toBeEnabled();
+      expect(sb.calls).toEqual([]);
+      expect(await page.evaluate((k) => sessionStorage.getItem(k), PKCE_KEY)).toBeNull();
+    });
+  }
 });
 
 /* -------------------------------- email links --------------------------------- */
@@ -842,6 +1051,30 @@ const SCREENS: Screen[] = [
       await pw(p, "New password").fill(NEW_PASSWORD);
       await p.getByRole("button", { name: "Save new password" }).click();
       await expect(h1(p, "This link can't be used")).toBeVisible();
+    },
+  },
+  {
+    name: "/auth/callback (Google cancelled)",
+    open: async (p) => {
+      await p.goto("/auth/callback?error=access_denied");
+      await expect(h1(p, FALLBACK_TITLE)).toBeVisible();
+    },
+  },
+  {
+    name: "/auth/callback (Google sign-in expired)",
+    open: async (p) => {
+      await p.goto("/privacy");
+      await p.goto(`/auth/callback?code=${AUTH_CODE}`);
+      await expect(h1(p, FALLBACK_TITLE)).toBeVisible();
+    },
+  },
+  {
+    name: "/signup (Google button, offline)",
+    open: async (p) => {
+      await p.goto("/signup");
+      await expect(googleBtn(p)).toBeEnabled(); // the lazy chunk has loaded
+      await p.context().setOffline(true);
+      await expect(googleBtn(p)).toBeDisabled();
     },
   },
   { name: "/account", open: (p) => signedInAtAccount(p) },

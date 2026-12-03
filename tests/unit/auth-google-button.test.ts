@@ -140,12 +140,12 @@ describe.each([
   });
 });
 
-it("/signup carries a consent line with the privacy link under the Google button; /login does not", async () => {
-  await mount("/signup");
-  const consent = [...root.querySelectorAll("p")].find((p) => p.textContent?.startsWith(AUTH_COPY.google.signUpConsent.split("{privacyLink}")[0] ?? "x"));
-  expect(consent?.querySelector('a[href="/privacy"]')).not.toBeNull();
-  cleanup?.();
-  root.replaceChildren();
-  await mount("/login");
-  expect(root.textContent).not.toContain(AUTH_COPY.google.signUpConsent.split("{privacyLink}")[0]);
+it("/signup and /login both carry the consent line with the privacy link under the Google button", async () => {
+  for (const path of ["/signup", "/login"]) {
+    await mount(path);
+    const consent = [...root.querySelectorAll("p")].find((p) => p.textContent?.startsWith(AUTH_COPY.google.signUpConsent.split("{privacyLink}")[0] ?? "x"));
+    expect(consent?.querySelector('a[href="/privacy"]'), path).not.toBeNull();
+    cleanup?.();
+    root.replaceChildren();
+  }
 });
