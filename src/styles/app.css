@@ -204,3 +204,9 @@ dialog.sheet::backdrop { background: var(--glass-dim-over-bright); }
 /* The "or" between Google and the email form: a short rule either side of the word. */
 .auth-divider { display: flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--text-secondary); }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--divider); }
+
+/* Reflow at 320 px and 200% text (F-boutique-1): the tracked serif wordmark may wrap, and the three tabs wrap
+   onto a second row instead of pushing "Portfolio" off-screen. */
+.site-header__brand { min-width: 0; overflow-wrap: anywhere; }
+.tab-bar { flex-wrap: wrap; }
+.tab-bar__link { flex: 1 1 auto; min-width: 0; padding-inline: var(--space-2); overflow-wrap: anywhere; }

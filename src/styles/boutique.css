@@ -139,6 +139,9 @@
 .works__grid { column-count: 2; column-gap: var(--space-3); }
 .works__item { margin: 0 0 var(--space-3); break-inside: avoid; -webkit-column-break-inside: avoid; page-break-inside: avoid; }
 .works__item[hidden] { display: none; }
+.works__caption { overflow-wrap: anywhere; min-width: 0; }
+/* Very narrow screen or large text: one column so captions and photos never overflow. */
+@media (max-width: 22rem) { .works__grid { column-count: 1; } }
 /* Portfolio photo button: a bare wrapper around the image (reset), full width, zoom-in cursor, visible focus ring. */
 .works__open {
   display: block; width: 100%; margin: 0; padding: 0;
