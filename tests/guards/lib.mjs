@@ -822,6 +822,8 @@ export const DIST_EXPECTED = [
   // 2026-12-03, owner request (theme switch and flowers): the pre-paint theme script and the stroke-only flower masks.
   /^theme-init\.js$/,
   /^flora\/[a-z0-9-]+\.svg$/,
+  // 2026-12-03, owner request (portfolio): her own photos, EXIF stripped, webp only.
+  /^work\/[a-z0-9-]+\.webp$/,
 ];
 
 /** Paths (relative to dist/) that match none of DIST_EXPECTED. An `environ-<hash>` file has no extension, so it lands here. */
