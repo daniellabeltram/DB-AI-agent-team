@@ -3,7 +3,7 @@
 Checks: every skill parses and isn't disable-model-invocation; skill folders == roster skill IDs;
 each agent's skills: == its owner/regular-use skills in the roster matrix; body starts with ## Personality
 and has ## Before you answer pointing at knowledge/<name>/; only the orchestrator has Agent(...), listing
-every specialist; every knowledge/<name>/ has docs/ (each note with a source link) and 2-3 examples.
+every specialist; every knowledge/<name>/ has docs/ (each note with a source link) and 2-4 examples (4 allowed since 2026-12-03 for a migration proof).
 
 Run: python3 knowledge/meta-agent/examples/03-validate-team.py   (needs PyYAML: pip install pyyaml)
 """
@@ -81,8 +81,8 @@ for c in cols:
     for d in docs:
         if not re.search(r"https?://", open(d, encoding="utf8").read()):
             errors.append(f"{d}: no source link")
-    if not 2 <= len(examples) <= 3:
-        errors.append(f"{kd}/examples: needs 2-3 examples, has {len(examples)}")
+    if not 2 <= len(examples) <= 4:
+        errors.append(f"{kd}/examples: needs 2-4 examples, has {len(examples)}")
 for name in short.values():
     if name != "orchestrator" and name not in orc_tools:
         errors.append(f"orchestrator can't route to {name}")

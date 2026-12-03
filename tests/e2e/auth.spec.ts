@@ -64,6 +64,10 @@ interface Sb {
   users: Map<string, UserRec>;
   /** "obfuscated": 200 fake user (confirmation on); "exists": 422 user_already_exists (the other dashboard setting). */
   signupForExisting: "obfuscated" | "exists";
+  /** The signed-in user's public.profiles.display_name (one row, reset for every test). */
+  profileName: string | null;
+  /** true: every /rest/v1/profiles call answers 503 (Supabase down, or 0003 not applied yet). */
+  profilesDown: boolean;
   /** Calls whose path ends with `suffix`. */
   to(suffix: string): Call[];
 }
@@ -128,6 +132,20 @@ function reply(sb: Sb, c: Call): Reply | null {
       return { status: 200, json: userJson(KNOWN) };
     case "POST /auth/v1/logout":
       return { status: 204 };
+    // Profile name (supabase/migrations/0003_profile_display_name.sql): the signed-in user's own row, read and written
+    // with the session's access token. No name until a test sets one.
+    case "GET /rest/v1/profiles":
+      if (sb.profilesDown) return { status: 503, json: { message: "down" } };
+      if (c.query.get("select") !== "display_name" || !/^eq\.[0-9a-f-]{36}$/.test(c.query.get("id") ?? "")) return null;
+      if (![`Bearer ${ACCESS}`, `Bearer ${GOOGLE_ACCESS}`].includes(c.headers["authorization"] ?? "")) return { status: 401, json: { code: "PGRST301", message: "JWT invalid" } };
+      return { status: 200, json: [{ display_name: sb.profileName }] };
+    case "PATCH /rest/v1/profiles": {
+      if (sb.profilesDown) return { status: 503, json: { message: "down" } };
+      if (c.headers["authorization"] !== `Bearer ${ACCESS}`) return { status: 401, json: { code: "PGRST301", message: "JWT invalid" } };
+      if (Object.keys(c.body).join(",") !== "display_name") return { status: 403, json: { code: "42501", message: "permission denied" } };
+      sb.profileName = c.body["display_name"] as string | null;
+      return { status: 200, json: [{ display_name: sb.profileName }] };
+    }
     default:
       return null;
   }
@@ -142,6 +160,8 @@ async function mockSupabase(context: BrowserContext): Promise<Sb> {
     external: [],
     users: new Map([[KNOWN, { password: PASSWORD, confirmed: true }]]),
     signupForExisting: "obfuscated",
+    profileName: null,
+    profilesDown: false,
     to: (suffix) => sb.calls.filter((c) => c.path.endsWith(suffix)),
   };
   // Registered first, so it runs last: anything that is neither local nor the one Supabase host is refused and recorded.
@@ -212,8 +232,21 @@ async function openLogin(page: Page, query = ""): Promise<void> {
 async function signedInAtAccount(page: Page): Promise<void> {
   await openLogin(page);
   await signIn(page);
-  await expect(h1(page, "Your account")).toBeVisible();
+  await expect(h1(page, /^Hello\b/)).toBeVisible();
 }
+
+const tooLongText = (): string => AUTH_COPY.errors.nameTooLong.replace("{maxLength}", "50");
+
+/** Signed in, then client-side to /account/profile through the "Add your name" card (the memory session survives only that way). */
+async function openProfile(page: Page): Promise<void> {
+  await signedInAtAccount(page);
+  await page.getByRole("link", { name: AUTH_COPY.account.namePromptLink }).click();
+  await expect(h1(page, AUTH_COPY.profile.title)).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/account/profile");
+}
+
+/** The fake's profile calls, in order, as "METHOD /path". */
+const profileCalls = (sb: Sb) => sb.calls.filter((c) => c.path === "/rest/v1/profiles");
 
 /** What the page shows, with the typed email replaced, so two screens can be compared. */
 async function screenText(page: Page, email: string): Promise<string> {
@@ -320,7 +353,7 @@ test.describe("sign-in", () => {
   test("success goes to /account and shows the email; the password never leaves the one request", async ({ page, sb }) => {
     await openLogin(page);
     await signIn(page);
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/account");
     await expect(page.locator("main")).toContainText(`Signed in as ${KNOWN}`);
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
@@ -481,7 +514,7 @@ test.describe("Continue with Google", () => {
   test("callback success: exchanges the code with the verifier, lands on /account, strips the URL, leaves nothing in storage", async ({ page, sb }) => {
     await seedPkce(page);
     await page.goto(`/auth/callback?code=${AUTH_CODE}`);
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     await expect(page.locator("main")).toContainText(`Signed in as ${GOOGLE_EMAIL}`);
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/account");
     expect(page.url()).not.toContain(AUTH_CODE);
@@ -493,7 +526,7 @@ test.describe("Continue with Google", () => {
     expect(grants[0]?.body).toEqual({ auth_code: AUTH_CODE, code_verifier: VERIFIER });
     expect(grants[0]?.headers["apikey"]).toBe(SUPABASE_PUBLISHABLE_KEY);
     // setSession checked the token with the Auth server, then kept it in memory.
-    expect(sb.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /auth/v1/token", "GET /auth/v1/user"]);
+    expect(sb.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /auth/v1/token", "GET /auth/v1/user", "GET /rest/v1/profiles"]);
     expect(sb.calls[1]?.headers["authorization"]).toBe(`Bearer ${GOOGLE_ACCESS}`);
 
     await webStorageEmpty(page);
@@ -546,7 +579,7 @@ test.describe("Continue with Google", () => {
   test("the verifier is single-use: a second callback with the same code is refused with no second token request", async ({ page, sb }) => {
     await seedPkce(page);
     await page.goto(`/auth/callback?code=${AUTH_CODE}`);
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     await page.goto(`/auth/callback?code=${AUTH_CODE}`);
     await expect(h1(page, FALLBACK_TITLE)).toBeVisible();
     expect(sb.to("/token")).toHaveLength(1);
@@ -589,7 +622,7 @@ test.describe("/auth/confirm", () => {
     expect(sb.calls, "nothing may be sent to Supabase before the tap (email scanners)").toEqual([]);
 
     await page.getByRole("button", { name: "Confirm my email" }).click();
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: AUTH_COPY.confirm.done })).toBeVisible();
     const verify = sb.to("/verify");
     expect(verify).toHaveLength(1);
@@ -648,9 +681,9 @@ test.describe("/auth/reset-password", () => {
 
     await pw(page, "New password").fill(NEW_PASSWORD);
     await page.getByRole("button", { name: "Save new password" }).click();
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: AUTH_COPY.reset.done })).toBeVisible();
-    expect(sb.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /auth/v1/verify", "PUT /auth/v1/user"]);
+    expect(sb.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /auth/v1/verify", "PUT /auth/v1/user", "GET /rest/v1/profiles"]);
     expect(sb.calls[0]?.body["type"]).toBe("recovery");
     expect(sb.calls[1]?.body["password"]).toBe(NEW_PASSWORD);
     expect(sb.calls[1]?.headers["authorization"]).toBe(`Bearer ${ACCESS}`);
@@ -699,7 +732,7 @@ test.describe("session and redirects", () => {
     await page.goto("/account");
     await expect(h1(page, "Sign in")).toBeVisible();
     await signIn(page);
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     await page.reload();
     await expect(h1(page, "Sign in")).toBeVisible();
     expect(new URL(page.url()).search).toBe("?next=%2Faccount");
@@ -723,7 +756,7 @@ test.describe("session and redirects", () => {
       history.pushState({}, "", "/login");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     expect(new URL(page.url()).pathname).toBe("/account");
   });
 
@@ -745,7 +778,7 @@ test.describe("session and redirects", () => {
     test(`an open-redirect next is refused: ${next}`, async ({ page, sb }) => {
       await openLogin(page, `?next=${encodeURIComponent(next)}`);
       await signIn(page);
-      await expect(h1(page, "Your account")).toBeVisible();
+      await expect(h1(page, /^Hello\b/)).toBeVisible();
       expect(new URL(page.url()).origin).toBe(ORIGIN);
       expect(new URL(page.url()).pathname).toBe("/account");
       expect(sb.external).toEqual([]);
@@ -820,12 +853,12 @@ test.describe("offline and storage", () => {
     await check("after sign-out");
     await page.goto(`/auth/confirm?token_hash=${HASH_OK}&type=email`);
     await page.getByRole("button", { name: "Confirm my email" }).click();
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     await check("after confirm");
     await page.goto(`/auth/reset-password?token_hash=${HASH_RESET}&type=recovery`);
     await pw(page, "New password").fill(NEW_PASSWORD);
     await page.getByRole("button", { name: "Save new password" }).click();
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     await check("after reset");
   });
 });
@@ -851,7 +884,7 @@ test.describe("service worker", () => {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     }
     await signIn(page);
-    await expect(h1(page, "Your account")).toBeVisible();
+    await expect(h1(page, /^Hello\b/)).toBeVisible();
     await page.goto("/account"); // a controlled full load: no session, so /login
     await expect(h1(page, "Sign in")).toBeVisible();
     await page.goto("/login?error_description=x&code=abc");
@@ -1084,7 +1117,39 @@ const SCREENS: Screen[] = [
       sb.users.set(LONG_EMAIL, { password: PASSWORD, confirmed: true });
       await openLogin(p);
       await signIn(p, LONG_EMAIL);
-      await expect(h1(p, "Your account")).toBeVisible();
+      await expect(h1(p, /^Hello\b/)).toBeVisible();
+    },
+  },
+  {
+    name: "/account (long name)",
+    open: async (p, sb) => {
+      sb.profileName = "Maria-Alexandra Wolfeschlegelsteinhausenbergerdorff-Zimmermann".slice(0, 50); // one 50-character word
+      await signedInAtAccount(p);
+      await expect(h1(p, /^Hello, Maria/)).toBeVisible();
+    },
+  },
+  {
+    name: "/account/profile",
+    open: async (p) => {
+      await openProfile(p);
+    },
+  },
+  {
+    name: "/account/profile (name too long, field error)",
+    open: async (p) => {
+      await openProfile(p);
+      await p.getByLabel(AUTH_COPY.profile.nameLabel).fill("x".repeat(51));
+      await p.getByRole("button", { name: AUTH_COPY.profile.save }).click();
+      await expect(p.getByText(tooLongText()).first()).toBeVisible();
+    },
+  },
+  {
+    name: "/account/profile (load error)",
+    open: async (p, sb) => {
+      sb.profilesDown = true;
+      await signedInAtAccount(p);
+      await p.getByRole("link", { name: AUTH_COPY.account.profileLink }).click();
+      await expect(p.getByRole("alert")).toContainText(AUTH_COPY.profile.loadFailed);
     },
   },
   {
@@ -1129,4 +1194,154 @@ test.describe("320 px wide at 200% text", () => {
       expect(await overflow(page), `${s.name} at 320 px, 200% text`).toBeNull();
     });
   }
+});
+
+
+test.describe("profile name", () => {
+  const NAME = "<script>alert(1)</script> Mar\u00eda \u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
+
+  test("no name: plain Hello and the Make it yours card; the read asks for display_name of the user's own row", async ({ page, sb }) => {
+    await signedInAtAccount(page);
+    await expect(h1(page, "Hello")).toHaveText("Hello");
+    await expect(page.getByRole("heading", { level: 2, name: AUTH_COPY.account.namePromptTitle })).toBeVisible();
+    await expect(page.getByRole("link", { name: AUTH_COPY.account.namePromptLink })).toBeVisible();
+    await expect(page.getByRole("link", { name: AUTH_COPY.account.profileLink })).toHaveCount(0);
+    const gets = profileCalls(sb);
+    expect(gets).toHaveLength(1);
+    expect(gets[0]?.method).toBe("GET");
+    expect(gets[0]?.query.get("select")).toBe("display_name");
+    expect(gets[0]?.query.get("id")).toMatch(/^eq\.[0-9a-f-]{36}$/);
+    expect(gets[0]?.headers["authorization"]).toBe(`Bearer ${ACCESS}`);
+    expect(gets[0]?.headers["apikey"]).toBe(SUPABASE_PUBLISHABLE_KEY);
+    expect(await page.title()).not.toMatch(/Hello/);
+  });
+
+  test("save a name: body is exactly {display_name}, /account shows Hello, <name> and Saved., name is text, title has no name; empty removes it", async ({ page, sb }) => {
+    const csp: string[] = [];
+    page.on("console", (m) => {
+      if (/Content Security Policy/i.test(m.text())) csp.push(m.text());
+    });
+    await openProfile(page);
+    await page.getByLabel(AUTH_COPY.profile.nameLabel).fill(`  ${NAME}  `);
+    await page.getByRole("button", { name: AUTH_COPY.profile.save }).click();
+    await expect(h1(page, /^Hello, /)).toHaveText(`Hello, ${NAME}`);
+    await expect(page.getByRole("status").filter({ hasText: AUTH_COPY.profile.saved })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/account");
+    expect(await page.locator("main script").count()).toBe(0);
+    expect(await page.locator("h1 bdi").textContent()).toBe(NAME);
+    expect(await page.title()).not.toContain(NAME);
+    expect(await page.title()).not.toContain("script");
+    expect(await page.title()).not.toContain("Mar");
+    expect(sb.profileName).toBe(NAME);
+    const patch = profileCalls(sb).filter((c) => c.method === "PATCH");
+    expect(patch).toHaveLength(1);
+    expect(patch[0]?.body).toEqual({ display_name: NAME });
+    expect(Object.keys(patch[0]?.body ?? {})).toEqual(["display_name"]);
+    expect(patch[0]?.query.get("id")).toMatch(/^eq\./);
+    expect(patch[0]?.headers["authorization"]).toBe(`Bearer ${ACCESS}`);
+    await expect(page.getByRole("heading", { level: 2, name: AUTH_COPY.account.namePromptTitle })).toHaveCount(0);
+    await expectNoAxeViolations(page, "/account with a name");
+
+    // The field is prefilled with the saved name; emptying it removes the name.
+    await page.getByRole("link", { name: AUTH_COPY.account.profileLink }).click();
+    await expect(page.getByLabel(AUTH_COPY.profile.nameLabel)).toHaveValue(NAME);
+    await page.getByLabel(AUTH_COPY.profile.nameLabel).fill("   ");
+    await page.getByRole("button", { name: AUTH_COPY.profile.save }).click();
+    await expect(h1(page, "Hello")).toHaveText("Hello");
+    expect(sb.profileName).toBeNull();
+    expect(profileCalls(sb).filter((c) => c.method === "PATCH").at(-1)?.body).toEqual({ display_name: null });
+    await expect(page.getByRole("heading", { level: 2, name: AUTH_COPY.account.namePromptTitle })).toBeVisible();
+    expect(csp).toEqual([]);
+    await webStorageEmpty(page);
+  });
+
+  for (const [what, value] of [
+    ["a tab", "Ma\tria"],
+    ["a C0 control character", "Ma\u0007ria"],
+    ["a bidi override", "Ma\u202Eria"],
+    ["more than 50 characters", "x".repeat(51)],
+  ] as const) {
+    test(`invalid name (${what}): field error, nothing sent`, async ({ page, sb }) => {
+      await openProfile(page);
+      const field = page.getByLabel(AUTH_COPY.profile.nameLabel);
+      await field.evaluate((el, v) => {
+        (el as HTMLInputElement).value = v;
+      }, value);
+      await page.getByRole("button", { name: AUTH_COPY.profile.save }).click();
+      const msg = value.length > 50 ? tooLongText() : AUTH_COPY.errors.nameBadCharacter;
+      await expect(page.getByText(msg).first()).toBeVisible();
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(profileCalls(sb).filter((c) => c.method === "PATCH")).toEqual([]);
+      expect(new URL(page.url()).pathname).toBe("/account/profile");
+    });
+  }
+
+  test("exactly 50 characters is accepted", async ({ page, sb }) => {
+    await openProfile(page);
+    await page.getByLabel(AUTH_COPY.profile.nameLabel).fill("y".repeat(50));
+    await page.getByRole("button", { name: AUTH_COPY.profile.save }).click();
+    await expect(h1(page, /^Hello, y+$/)).toBeVisible();
+    expect(sb.profileName).toBe("y".repeat(50));
+  });
+
+  test("profile read fails on /account: plain Hello, no alert, no card, Edit your profile link", async ({ page, sb }) => {
+    sb.profilesDown = true;
+    await signedInAtAccount(page);
+    await expect(h1(page, "Hello")).toHaveText("Hello");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 2, name: AUTH_COPY.account.namePromptTitle })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: AUTH_COPY.account.profileLink })).toBeVisible();
+  });
+
+  test("profile read fails on /account/profile: alert and Try again, no form; Try again recovers", async ({ page, sb }) => {
+    sb.profilesDown = true;
+    await signedInAtAccount(page);
+    await page.getByRole("link", { name: AUTH_COPY.account.profileLink }).click();
+    await expect(h1(page, AUTH_COPY.profile.title)).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText(AUTH_COPY.profile.loadFailed);
+    await expect(page.getByLabel(AUTH_COPY.profile.nameLabel)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: AUTH_COPY.profile.save })).toHaveCount(0);
+    sb.profilesDown = false;
+    await page.getByRole("button", { name: AUTH_COPY.common.tryAgain }).click();
+    await expect(page.getByLabel(AUTH_COPY.profile.nameLabel)).toBeVisible();
+    expect(sb.calls.filter((c) => c.method === "PATCH")).toEqual([]);
+  });
+
+  test("save fails (server down): general error, stays on the form, name unchanged", async ({ page, sb }) => {
+    sb.profileName = "Keep";
+    await signedInAtAccount(page);
+    await page.getByRole("link", { name: AUTH_COPY.account.profileLink }).click();
+    await expect(page.getByLabel(AUTH_COPY.profile.nameLabel)).toHaveValue("Keep");
+    sb.profilesDown = true;
+    await page.getByLabel(AUTH_COPY.profile.nameLabel).fill("Changed");
+    await page.getByRole("button", { name: AUTH_COPY.profile.save }).click();
+    await expect(page.getByRole("alert")).toContainText(AUTH_COPY.profile.saveFailed);
+    expect(new URL(page.url()).pathname).toBe("/account/profile");
+    expect(sb.profileName).toBe("Keep");
+  });
+
+  test("no session: a full load of /account/profile (SPA fallback) goes to /login?next=%2Faccount%2Fprofile, signs in, comes back; no profile call before sign-in", async ({ page, sb }) => {
+    const res = await page.goto("/account/profile");
+    expect(res?.status()).toBe(200);
+    await expect(h1(page, "Sign in")).toBeVisible();
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/login?next=%2Faccount%2Fprofile");
+    expect(profileCalls(sb)).toEqual([]);
+    await signIn(page);
+    await expect(h1(page, AUTH_COPY.profile.title)).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/account/profile");
+  });
+
+  test("a deep /account/ path that is not the profile still gets the SPA, not a server 404", async ({ page }) => {
+    const res = await page.goto("/account/nope");
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  test("Cancel returns to /account without saving", async ({ page, sb }) => {
+    await openProfile(page);
+    await page.getByLabel(AUTH_COPY.profile.nameLabel).fill("Nope");
+    await page.getByRole("link", { name: AUTH_COPY.profile.cancel }).click();
+    await expect(h1(page, "Hello")).toBeVisible();
+    expect(profileCalls(sb).filter((c) => c.method === "PATCH")).toEqual([]);
+  });
 });

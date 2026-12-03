@@ -50,6 +50,8 @@ body:has(.page--pay) .site-footer { padding-bottom: calc(var(--pay-bar-height) +
 .prose { max-width: 65ch; overflow-wrap: anywhere; }
 /* Long unbroken words (email addresses) wrap at 320 px and 200% text (AUTH-OVF-1..3, PRIV-OVF-1). */
 .page p, .page li, .page a { overflow-wrap: anywhere; }
+/* A long unbroken name in "Hello, <name>" wraps at 320 px and 200% text (BUG-PROFILE-1). */
+.page h1 { overflow-wrap: anywhere; }
 .prose h2 { margin-top: var(--space-4); }
 .banner--offline, .banner--info { margin: 0; }
 .wizard__offline:empty { display: none; }
