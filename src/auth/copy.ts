@@ -3,7 +3,8 @@
 // Plain TypeScript, no imports, so it compiles under both tsconfigs.
 // Tone: grade 8, plain words, "Sign in" is the verb. Never "Booked" or "Confirmed" about a session.
 // Placeholders in {braces} are filled by code: {email}, {minLength}, {privacyLink}, {privacyEmail}, {deletionDays}.
-// No Google strings and no console strings here.
+// No console strings here. The Google strings (google: below) follow Google's allowed button label "Continue with Google"
+// (Unverified: Google's branding page could not be read; re-check before launch).
 
 // TODO(owner): replace with the real contact and privacy email. Matches CONTACT_EMAIL in src/components/ui-text.ts.
 export const PRIVACY_EMAIL = "hello@example.com";
@@ -115,6 +116,26 @@ export const AUTH_COPY = {
       "Deleting your account doesn't delete session requests you already sent. If you'd like those deleted too, say so in your email.",
     // The mailto link carries no personal data: the client's own mail app adds the From address.
     deleteMailtoSubject: "Account deletion request",
+  },
+
+  google: {
+    // Allowed label per Google's branding summary (Unverified). Never "Google" alone. The accessible name is this text.
+    button: "Continue with Google",
+    working: "Opening Google…",
+    // The divider between the Google button and the email form.
+    or: "or",
+    // /signup only, under the Google button: continuing with Google can create an account.
+    // {privacyLink} is filled with signUp.privacyLink and sits last.
+    signUpConsent: "If you continue with Google, you agree to how we handle your details. {privacyLink}",
+    startFailed: "We couldn't open Google sign-in in this browser. Please try again, or use your email and password.",
+    // /auth/callback
+    callbackTitle: "Signing you in",
+    callbackWorking: "Finishing your Google sign-in…",
+    failedTitle: "We couldn't sign you in with Google",
+    cancelled: "You cancelled signing in with Google. You can try again, or use your email and password.",
+    expired:
+      "Your Google sign-in took too long or was started in another tab. Please try again in this tab.",
+    failed: "Something went wrong signing you in with Google. Please try again, or use your email and password.",
   },
 
   errors: {

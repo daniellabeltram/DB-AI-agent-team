@@ -3,6 +3,7 @@
 // enters the main bundle's static closure. Every route here is a screen inside the shell the main router already built.
 import { showExpired, mountConfirm, type LinkParams } from "./confirm";
 import { mountAccount } from "./account";
+import { mountCallback } from "./callback";
 import { mountLogin } from "./login";
 import { mountReset } from "./reset";
 import { mountSignup } from "./signup";
@@ -27,6 +28,8 @@ function takeLinkParams(query: URLSearchParams): LinkParams {
 
 export function mountAuthPage(path: string, root: HTMLElement, env?: Partial<AuthEnv>): AuthPageHandle {
   const route = normalize(path);
+  // The Google callback needs to know whether a fragment arrived (implicit-flow tokens are refused, errors are shown).
+  const arrivedFragment = location.hash;
   // Tokens or errors in a URL fragment are never used: strip them before anything else runs (F-7).
   if (/(?:^|[#&])(?:access_token|refresh_token|error|error_code|error_description)=/.test(location.hash)) {
     history.replaceState(history.state, "", location.pathname + location.search);
@@ -60,6 +63,8 @@ export function mountAuthPage(path: string, root: HTMLElement, env?: Partial<Aut
         return mountConfirm(scope, link);
       case "/auth/reset-password":
         return mountReset(scope, link);
+      case "/auth/callback":
+        return mountCallback(scope, { query: full.query, fragment: arrivedFragment });
       default:
         return showExpired(scope);
     }

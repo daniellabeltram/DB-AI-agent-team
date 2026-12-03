@@ -412,7 +412,8 @@ describe("/auth/confirm", () => {
     expect(root.textContent).toContain(AUTH_COPY.confirm.linkExpired);
     expect(root.querySelector('a[href="/login"]')?.textContent).toBe(AUTH_COPY.common.backToLogin);
     cleanup?.();
-    for (const path of ["/auth/confirm", "/auth/confirm?token_hash=abcdef123456&type=recovery", "/auth/callback?code=xyz"]) {
+    for (const path of ["/auth/confirm", "/auth/confirm?token_hash=abcdef123456&type=recovery", "/auth/unknown?code=xyz"]) {
+      // (/auth/callback is the Google callback now; its outcomes are in auth-callback.test.ts.)
       await mount(path);
       expect(q("h1").textContent, path).toBe(AUTH_COPY.confirm.linkExpiredTitle);
       expect(location.search).toBe("");

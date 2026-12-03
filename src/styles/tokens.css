@@ -37,6 +37,12 @@
   --divider: #d2d2d7;            /* decorative only */
   --error: #b3261e;              /* error text, always with an icon and words */
 
+  /* Continue with Google (auth pages only): Google's light button theme in BOTH colour schemes, so the G always sits on white.
+     Values from a summary of Google's branding page (Unverified; re-check before launch). Text on fill is 16:1. */
+  --google-fill: #ffffff;
+  --google-stroke: #747775;
+  --google-text: #1f1f1f;
+
   /* Score colors: background of the badge, label text is --on-score. Never used without a text label. */
   --score-great: #1e6b3a;
   --score-good: #2f5d8a;

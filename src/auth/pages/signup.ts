@@ -3,6 +3,7 @@
 import { append, h } from "../../components/dom";
 import { getAuthApi } from "../api";
 import { AUTH_COPY, PASSWORD_MIN_LENGTH } from "../copy";
+import { googleBlock } from "./google";
 import {
   appLink, bookLink, createAuthForm, emailField, emailProblem, fill, guarded, heading, messageFor, newPasswordProblem, passwordField,
   safeNext, startResendCooldown, type PageScope, type SummaryItem,
@@ -58,12 +59,16 @@ export async function mountSignup(scope: PageScope): Promise<void> {
   append(consent, before, appLink("/privacy", AUTH_COPY.signUp.privacyLink, ""), after === "" ? null : after);
   form.submit.insertAdjacentElement("afterend", consent);
 
+  // Continue with Google sits above the email form, with its own consent line and an "or" divider.
+  const google = googleBlock(scope, { next, consent: true, onError: (message) => form.generalError(message) });
+
   const showForm = (): void => {
     const screen = h(
       "div",
       { class: "stack" },
       heading(AUTH_COPY.signUp.title),
       h("p", { class: "text-secondary" }, AUTH_COPY.signUp.intro),
+      ...google.nodes,
       form.form,
       appLink(`/login${carry}`, AUTH_COPY.signUp.haveAccount),
     );

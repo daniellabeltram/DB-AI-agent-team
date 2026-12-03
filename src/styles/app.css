@@ -120,3 +120,15 @@ body:has(.page--pay) .site-footer { padding-bottom: calc(var(--pay-bar-height) +
 /* ---------- Sheet (native dialog) ---------- */
 dialog.sheet { top: auto; margin: 0; width: 100%; max-width: none; color: var(--text-primary); }
 dialog.sheet::backdrop { background: var(--glass-dim-over-bright); }
+
+/* ---------- Continue with Google (auth pages) ---------- */
+/* Google's light theme in both colour schemes (tokens --google-*), pill shape like our other buttons, 44 px target. */
+.google-btn { background: var(--google-fill); color: var(--google-text); border: 1px solid var(--google-stroke); font-weight: 500; gap: var(--space-3); }
+.google-btn[disabled] { background: var(--google-fill); color: var(--google-text); border-color: var(--google-stroke); border-style: dashed; }
+@media (hover: hover) {
+  .google-btn:not([disabled]):hover { box-shadow: var(--shadow-raised); }
+}
+.google-btn__mark { width: 20px; height: 20px; flex: none; }
+/* The "or" between Google and the email form: a short rule either side of the word. */
+.auth-divider { display: flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--text-secondary); }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--divider); }

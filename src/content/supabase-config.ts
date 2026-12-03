@@ -16,8 +16,9 @@ export const SUPABASE_URL = "https://kzlsrvoofsfgesfwfbky.supabase.co";
 export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_beMC75nRU2N6W9bqSBbjJQ_23OBuLPB";
 
 /**
- * The origin our email links return to (phase 1: the main site). It must match the dashboard's Site URL, and the two URLs
- * below must be the dashboard's redirect allow-list exactly (Supabase matches them exactly, query string included).
+ * The origin our email links and Continue with Google return to (phase 1: the main site). It must match the dashboard's
+ * Site URL. The dashboard's redirect allow-list is exactly three URLs on this origin: the two below and /auth/callback
+ * (Google; built from this origin in src/auth/oauth.ts, OAUTH_CALLBACK_URL). Supabase matches them exactly, query string included.
  */
 export const AUTH_REDIRECT_ORIGIN = "https://photobooking-beltram.netlify.app";
 

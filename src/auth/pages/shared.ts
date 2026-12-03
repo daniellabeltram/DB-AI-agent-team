@@ -66,31 +66,8 @@ export function fill(template: string, vars: Record<string, string | number>): s
   return template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in vars ? String(vars[key]) : whole));
 }
 
-/** A same-origin path (with its query) or null. Rejects full URLs, "//", backslashes, control characters and the console. */
-export function safeNext(raw: string | null | undefined, origin: string): string | null {
-  if (typeof raw !== "string" || raw === "" || raw.length > 512) return null;
-  if (raw[0] !== "/" || raw[1] === "/" || raw[1] === "\\") return null;
-  // eslint-disable-next-line no-control-regex
-  if (/[\\\u0000-\u001f\u007f]/.test(raw)) return null;
-  let url: URL;
-  try {
-    url = new URL(raw, origin);
-  } catch {
-    return null;
-  }
-  if (url.origin !== origin) return null;
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(url.pathname).toLowerCase();
-  } catch {
-    return null;
-  }
-  if (decoded === "/console" || decoded.startsWith("/console/")) return null;
-  const out = `${url.pathname}${url.search}`;
-  // Normalization can turn "/.//evil.example" into "//evil.example" (protocol-relative): check the result, not just the input (N-1).
-  if (/^\/[\/\\]/.test(out)) return null;
-  return out;
-}
+/** A same-origin path (with its query) or null. Lives in ../redirects (pure), re-exported here for the pages. */
+export { safeNext } from "../redirects";
 
 /** Every API error code maps to one AUTH_COPY sentence. */
 export function messageFor(code: AuthErrorCode): string {

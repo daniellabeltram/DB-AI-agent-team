@@ -3,6 +3,7 @@
 import { append, h } from "../../components/dom";
 import { getAuthApi } from "../api";
 import { AUTH_COPY } from "../copy";
+import { googleBlock } from "./google";
 import {
   appLink, bookLink, createAuthForm, emailField, emailProblem, guarded, heading, messageFor, passwordField, safeNext, startResendCooldown,
   statusLine, takeFlash, type PageScope, type SummaryItem,
@@ -64,7 +65,17 @@ export async function mountLogin(scope: PageScope): Promise<void> {
     }),
   );
 
-  const screen = h("div", { class: "stack" }, heading(AUTH_COPY.login.title), statusLine(takeFlash()), h("p", { class: "text-secondary" }, AUTH_COPY.login.bookingNote), form.form);
+  // Continue with Google sits above the email form, with an "or" divider (it also forgets a half-finished Google sign-in).
+  const google = googleBlock(scope, { next, onError: (message) => form.generalError(message) });
+  const screen = h(
+    "div",
+    { class: "stack" },
+    heading(AUTH_COPY.login.title),
+    statusLine(takeFlash()),
+    h("p", { class: "text-secondary" }, AUTH_COPY.login.bookingNote),
+    ...google.nodes,
+    form.form,
+  );
   // DOM order = visual order: Show password sits with the field, then "Forgot", then the submit button.
   form.submit.insertAdjacentElement("beforebegin", forgot);
   append(screen, appLink(`/signup${carry}`, AUTH_COPY.login.noAccount), bookLink(false));
