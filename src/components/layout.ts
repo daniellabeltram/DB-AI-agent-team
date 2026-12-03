@@ -2,6 +2,8 @@
 // The Console is never linked from here (G4).
 import { COPY } from "../content/copy";
 import { append, clear, h } from "./dom";
+import { getSignedInName, onSignedInNameChange } from "./greeting";
+import { createThemeToggle } from "./theme";
 import { CONTACT_EMAIL, SITE, UI } from "./ui-text";
 
 export interface Shell {
@@ -40,7 +42,21 @@ export function mountShell(app: HTMLElement, opts: { accountLinks?: boolean } = 
   const tabLinks = makeLinks("tab-bar__link");
 
   const headerNav = h("nav", { class: "site-nav", "aria-label": UI.navLabel }, ...headerLinks);
-  const header = h("header", { class: "site-header" }, brand, headerNav);
+  const themeToggle = createThemeToggle();
+  // "Welcome, NAME": only while a name is known (signed in, name saved). The name is a text node inside <bdi>.
+  const greeting = h("a", { class: "site-header__greeting", href: "/account", "data-link": "" });
+  const showName = (name: string | null): void => {
+    if (name === null) {
+      greeting.hidden = true;
+      greeting.replaceChildren();
+      return;
+    }
+    greeting.replaceChildren(UI.welcome, h("bdi", {}, name));
+    greeting.hidden = false;
+  };
+  showName(getSignedInName());
+  onSignedInNameChange(showName);
+  const header = h("header", { class: "site-header" }, brand, themeToggle, greeting, headerNav);
   const banners = h("div", { class: "banners" });
   const main = h("main", { id: "main", class: "page", tabindex: "-1" });
   const footer = h(

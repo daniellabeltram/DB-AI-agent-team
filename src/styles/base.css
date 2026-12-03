@@ -74,7 +74,7 @@ body {
 
 /* ---------- Flora: line drawings of flowers at the page edges (decoration only) ----------
    Two fixed pseudo-elements behind everything (z-index -1, pointer-events none, no content, so nothing for a screen reader).
-   Each is a CSS mask of a stroke-only SVG in src/assets/flora/, painted with --flora so the line follows the theme.
+   Each is a CSS mask of a stroke-only SVG in public/flora/, painted with --flora so the line follows the theme.
    Phones: a small hanging sprig in each top corner, partly off-screen. 48rem+: upright sprigs beside the 36rem column.
    64rem+: taller, with a eucalyptus stem behind each. Cards are opaque, so lines never run behind card text. */
 body::before, body::after {
@@ -90,12 +90,12 @@ body::before, body::after {
 /* The box is turned 180 degrees on phones (the sprig hangs from the top corner), so its mask positions are the mirror of what they look like. */
 body::before {
   left: 0;
-  -webkit-mask-image: url("../assets/flora/flora-stem.svg"); mask-image: url("../assets/flora/flora-stem.svg");
+  -webkit-mask-image: url("/flora/flora-stem.svg"); mask-image: url("/flora/flora-stem.svg");
   -webkit-mask-position: right bottom; mask-position: right bottom;
 }
 body::after {
   right: 0;
-  -webkit-mask-image: url("../assets/flora/flora-peony.svg"); mask-image: url("../assets/flora/flora-peony.svg");
+  -webkit-mask-image: url("/flora/flora-peony.svg"); mask-image: url("/flora/flora-peony.svg");
   -webkit-mask-position: left bottom; mask-position: left bottom;
 }
 @media (min-width: 48rem) {
@@ -106,14 +106,14 @@ body::after {
 @media (min-width: 64rem) {
   body::before, body::after { width: 12rem; height: min(100dvh, 44rem); }
   body::before {
-    -webkit-mask-image: url("../assets/flora/flora-stem.svg"), url("../assets/flora/flora-eucalyptus.svg");
-    mask-image: url("../assets/flora/flora-stem.svg"), url("../assets/flora/flora-eucalyptus.svg");
+    -webkit-mask-image: url("/flora/flora-stem.svg"), url("/flora/flora-eucalyptus.svg");
+    mask-image: url("/flora/flora-stem.svg"), url("/flora/flora-eucalyptus.svg");
     -webkit-mask-position: left bottom, right bottom; mask-position: left bottom, right bottom;
     -webkit-mask-size: contain, 85% auto; mask-size: contain, 85% auto;
   }
   body::after {
-    -webkit-mask-image: url("../assets/flora/flora-peony.svg"), url("../assets/flora/flora-eucalyptus.svg");
-    mask-image: url("../assets/flora/flora-peony.svg"), url("../assets/flora/flora-eucalyptus.svg");
+    -webkit-mask-image: url("/flora/flora-peony.svg"), url("/flora/flora-eucalyptus.svg");
+    mask-image: url("/flora/flora-peony.svg"), url("/flora/flora-eucalyptus.svg");
     -webkit-mask-position: right bottom, left bottom; mask-position: right bottom, left bottom;
     -webkit-mask-size: contain, 85% auto; mask-size: contain, 85% auto;
   }

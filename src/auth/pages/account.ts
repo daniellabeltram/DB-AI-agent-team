@@ -4,6 +4,7 @@
 // "Hello" and a card invites the client to add it on /account/profile. If the profile can't be read (offline, Supabase
 // down, migration not applied yet), the page still works: "Hello", no card, and the "Edit your profile" link.
 import { h } from "../../components/dom";
+import { setSignedInName } from "../../components/greeting";
 import { getAuthApi } from "../api";
 import { AUTH_COPY, DELETION_DAYS, PRIVACY_EMAIL } from "../copy";
 import { appLink, bookLink, fill, guarded, heading, messageFor, setFlash, statusLine, takeFlash, type PageScope } from "./shared";
@@ -23,6 +24,7 @@ export async function mountAccount(scope: PageScope): Promise<void> {
   if (scope.cancelled) return;
   // No memory session (a cold load, a reload, or a session that ended): sign in again, then come back here (AX-3).
   if (!user) {
+    setSignedInName(null);
     scope.env.navigate(`/login?next=${encodeURIComponent("/account")}`, { replace: true });
     return;
   }

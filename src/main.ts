@@ -6,6 +6,7 @@ import "./styles/app.css";
 import { COPY } from "./content/copy";
 import { append, h } from "./components/dom";
 import { mountShell, type Shell } from "./components/layout";
+import { initTheme } from "./components/theme";
 import { mountResendBanner, type ResendHandle } from "./components/resend-banner";
 import { UI } from "./components/ui-text";
 import { registerServiceWorker } from "./offline/register-sw";
@@ -35,6 +36,7 @@ function normalize(path: string): string {
 }
 
 function start(app: HTMLElement): void {
+  initTheme(); // public/theme-init.js already applied a saved choice before first paint; this is the fallback
   const path = normalize(location.pathname);
   if (path === "/console" || path.startsWith("/console/")) {
     void renderConsole(app);

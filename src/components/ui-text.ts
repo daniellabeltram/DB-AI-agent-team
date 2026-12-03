@@ -22,6 +22,8 @@ export const UI = {
   footerLabel: "Site",
   tabBook: "Book",
   tabPlanner: "Planner",
+  themeToggle: "Dark mode",
+  welcome: "Welcome, ",
   home: {
     h1: "Family and portrait photos in South Florida's golden light.",
     primary: "Book a session",

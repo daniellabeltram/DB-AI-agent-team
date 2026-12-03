@@ -181,6 +181,8 @@ const REJECTED: [string, string][] = [
   ["src/Auth/pages/signup.ts", "deny-listed"],
   ["src/content/supabase-config.ts", "deny-listed"],
   ["src/content/Supabase-Config.ts", "deny-listed"],
+  ["public/theme-init.js", "deny-listed"],
+  ["Public/Theme-Init.mjs", "deny-listed"],
   ["SRC/CONTENT/SUPABASE-CONFIG.TS", "deny-listed"],
   ["supabase/migrations/0001_profiles.sql", "deny-listed"],
   ["Supabase/migrations/a.sql", "deny-listed"],

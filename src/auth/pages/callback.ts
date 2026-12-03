@@ -6,6 +6,7 @@
 // address bar by the loader (src/pages/auth.ts) and mountAuthPage; this page strips it again, plus any fragment, before it
 // does anything else. The stored verifier is deleted by finish() before the exchange, whatever happens next.
 import { h } from "../../components/dom";
+import { getAuthApi } from "../api";
 import { AUTH_COPY } from "../copy";
 import { getGoogleSignIn, type FinishCode } from "../oauth";
 import { appLink, bookLink, heading, messageFor, type PageScope } from "./shared";
@@ -42,6 +43,8 @@ export async function mountCallback(scope: PageScope, params: CallbackParams): P
   const result = await getGoogleSignIn().finish({ query: params.query, fragment: params.fragment });
   if (scope.cancelled) return;
   if (result.ok) {
+    // /account reads the profile itself; for any other page, read it here so the header can greet.
+    if (!/^\/account(?:[/?#]|$)/.test(result.next)) void getAuthApi().getProfile();
     scope.env.navigate(result.next, { replace: true });
     return;
   }

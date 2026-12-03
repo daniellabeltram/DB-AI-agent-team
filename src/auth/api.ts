@@ -20,6 +20,7 @@
 // user, never copied from Google or user_metadata, shown as text only, and never authorizes anything.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { setSignedInName } from "../components/greeting";
 import { EMAIL_CONFIRM_URL, PASSWORD_RESET_URL } from "../content/supabase-config";
 import { getAuthClient } from "./client";
 
@@ -205,7 +206,7 @@ export function createAuthApi(client: AuthClientLike): AuthApi {
     }
   }
 
-  return {
+  const api: AuthApi = {
     async signUp(rawEmail, password) {
       const email = normalizeEmail(rawEmail);
       if (!isEmailShaped(email)) return { ok: false, code: "invalid_email" };
@@ -257,6 +258,7 @@ export function createAuthApi(client: AuthClientLike): AuthApi {
       }
       try {
         const { data } = await auth.getSession();
+        if (!data.session) setSignedInName(null);
         return data.session ? { ok: false, code: "unavailable" } : { ok: true };
       } catch {
         return { ok: false, code: "unavailable" };
@@ -361,7 +363,9 @@ export function createAuthApi(client: AuthClientLike): AuthApi {
           .abortSignal(AbortSignal.timeout(PROFILE_TIMEOUT_MS));
         if (error) return { ok: false, code: restFailure(status, error, false) as ProfileCode };
         const got = oneName(data);
-        return got.ok ? { ok: true, displayName: got.name } : { ok: false, code: "unavailable" };
+        if (!got.ok) return { ok: false, code: "unavailable" };
+        setSignedInName(got.name);
+        return { ok: true, displayName: got.name };
       } catch {
         return { ok: false, code: "unavailable" };
       }
@@ -386,12 +390,14 @@ export function createAuthApi(client: AuthClientLike): AuthApi {
         const got = oneName(data);
         // Zero rows: the token's user is not this id, or there is no profile row. Nothing was saved.
         if (!got.ok || got.rows !== 1) return { ok: false, code: "unavailable" };
+        setSignedInName(got.name);
         return { ok: true, displayName: got.name };
       } catch {
         return { ok: false, code: "unavailable" };
       }
     },
   };
+  return api;
 }
 
 let shared: AuthApi | null = null;

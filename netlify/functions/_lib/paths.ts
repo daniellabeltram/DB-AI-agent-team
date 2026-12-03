@@ -65,6 +65,8 @@ export const WRITE_DENY: readonly RegExp[] = [
   // tools such as hash-password.mjs. src/authors.md and src/auth.ts stay proposable (the match needs "auth/").
   // F-1: supabase-config by stem (supabase-config.js would replace the project URL in the build).
   /^src\/auth\//, /^src\/content\/supabase-config(\.|\/)/, /^supabase\//, /^scripts\//,
+  // 2026-12-03: the pre-paint theme script runs first on every page, including the sign-in pages (by stem).
+  /^public\/theme-init(\.|\/)/,
 ];
 
 /** Read allow-list: the write allow-list plus netlify/functions (minus _lib/auth*), README.md and CLAUDE.md. */

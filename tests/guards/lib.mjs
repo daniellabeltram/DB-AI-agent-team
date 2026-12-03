@@ -819,6 +819,9 @@ export const DIST_EXPECTED = [
   /^manifest\.webmanifest$/,
   /^icons\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9._-]+\.(?:png|svg|webp|ico)$/,
   /^assets\/[A-Za-z0-9._-]+\.(?:js|css|png|svg|webp|woff2)$/,
+  // 2026-12-03, owner request (theme switch and flowers): the pre-paint theme script and the stroke-only flower masks.
+  /^theme-init\.js$/,
+  /^flora\/[a-z0-9-]+\.svg$/,
 ];
 
 /** Paths (relative to dist/) that match none of DIST_EXPECTED. An `environ-<hash>` file has no extension, so it lands here. */

@@ -43,7 +43,11 @@ export async function mountLogin(scope: PageScope): Promise<void> {
       const result = await api.signIn(email.input.value, password.input.value);
       if (scope.cancelled) return;
       form.setBusy(false);
-      if (result.ok) return scope.env.navigate(target);
+      if (result.ok) {
+        // /account reads the profile itself; for any other page, read it here so the header can greet.
+        if (!/^\/account(?:[/?#]|$)/.test(target)) void api.getProfile();
+        return scope.env.navigate(target);
+      }
       if (result.code === "bad_credentials" || result.code === "email_not_confirmed") {
         // The email stays filled in. Reset and resend are offered next to the message (AL-3).
         return form.generalError(messageFor(result.code), [appLink("/auth/reset-password", AUTH_COPY.reset.title), resend]);
