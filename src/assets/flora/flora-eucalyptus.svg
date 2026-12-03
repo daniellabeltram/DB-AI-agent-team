@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 640" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Decorative line drawing: an arching eucalyptus stem with round leaves in pairs. Stroke only. Used as a CSS mask. -->
+  <path d="M100 640 C90 520 130 400 96 300 C70 220 110 140 100 30"/>
+  <!-- leaf pairs: short petiole plus a round leaf with a midrib -->
+  <path d="M97 590 L76 582"/><ellipse cx="62" cy="578" rx="15" ry="12" transform="rotate(-12 62 578)"/><path d="M76 582 L50 575"/>
+  <path d="M100 560 L124 550"/><ellipse cx="138" cy="545" rx="15" ry="12" transform="rotate(-18 138 545)"/><path d="M124 550 L152 541"/>
+  <path d="M104 500 L80 490"/><ellipse cx="66" cy="485" rx="16" ry="12" transform="rotate(-16 66 485)"/><path d="M80 490 L52 481"/>
+  <path d="M110 450 L136 440"/><ellipse cx="150" cy="435" rx="16" ry="12" transform="rotate(-18 150 435)"/><path d="M136 440 L164 431"/>
+  <path d="M112 400 L88 392"/><ellipse cx="74" cy="388" rx="15" ry="11" transform="rotate(-12 74 388)"/><path d="M88 392 L62 384"/>
+  <path d="M106 350 L130 340"/><ellipse cx="144" cy="335" rx="15" ry="11" transform="rotate(-20 144 335)"/><path d="M130 340 L158 331"/>
+  <path d="M96 300 L72 292"/><ellipse cx="58" cy="288" rx="14" ry="11" transform="rotate(-14 58 288)"/><path d="M72 292 L46 284"/>
+  <path d="M90 250 L114 240"/><ellipse cx="127" cy="235" rx="14" ry="11" transform="rotate(-22 127 235)"/><path d="M114 240 L140 231"/>
+  <path d="M92 200 L68 192"/><ellipse cx="55" cy="188" rx="13" ry="10" transform="rotate(-14 55 188)"/><path d="M68 192 L43 184"/>
+  <path d="M100 150 L124 142"/><ellipse cx="136" cy="138" rx="13" ry="10" transform="rotate(-18 136 138)"/><path d="M124 142 L148 134"/>
+  <path d="M104 100 L82 92"/><ellipse cx="70" cy="89" rx="12" ry="9" transform="rotate(-14 70 89)"/><path d="M82 92 L58 85"/>
+  <ellipse cx="100" cy="20" rx="9" ry="12"/>
+</svg>

@@ -72,6 +72,54 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* ---------- Flora: line drawings of flowers at the page edges (decoration only) ----------
+   Two fixed pseudo-elements behind everything (z-index -1, pointer-events none, no content, so nothing for a screen reader).
+   Each is a CSS mask of a stroke-only SVG in src/assets/flora/, painted with --flora so the line follows the theme.
+   Phones: a small hanging sprig in each top corner, partly off-screen. 48rem+: upright sprigs beside the 36rem column.
+   64rem+: taller, with a eucalyptus stem behind each. Cards are opaque, so lines never run behind card text. */
+body::before, body::after {
+  content: "";
+  position: fixed; top: 0; z-index: -1;
+  width: 4rem; height: 7rem;
+  background-color: var(--flora);
+  pointer-events: none;
+  transform: rotate(180deg);
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-size: contain; mask-size: contain;
+}
+/* The box is turned 180 degrees on phones (the sprig hangs from the top corner), so its mask positions are the mirror of what they look like. */
+body::before {
+  left: 0;
+  -webkit-mask-image: url("../assets/flora/flora-stem.svg"); mask-image: url("../assets/flora/flora-stem.svg");
+  -webkit-mask-position: right bottom; mask-position: right bottom;
+}
+body::after {
+  right: 0;
+  -webkit-mask-image: url("../assets/flora/flora-peony.svg"); mask-image: url("../assets/flora/flora-peony.svg");
+  -webkit-mask-position: left bottom; mask-position: left bottom;
+}
+@media (min-width: 48rem) {
+  body::before, body::after { top: auto; bottom: 0; width: 5.5rem; height: min(100dvh, 22rem); transform: none; }
+  body::before { -webkit-mask-position: left bottom; mask-position: left bottom; }
+  body::after { -webkit-mask-position: right bottom; mask-position: right bottom; }
+}
+@media (min-width: 64rem) {
+  body::before, body::after { width: 12rem; height: min(100dvh, 44rem); }
+  body::before {
+    -webkit-mask-image: url("../assets/flora/flora-stem.svg"), url("../assets/flora/flora-eucalyptus.svg");
+    mask-image: url("../assets/flora/flora-stem.svg"), url("../assets/flora/flora-eucalyptus.svg");
+    -webkit-mask-position: left bottom, right bottom; mask-position: left bottom, right bottom;
+    -webkit-mask-size: contain, 85% auto; mask-size: contain, 85% auto;
+  }
+  body::after {
+    -webkit-mask-image: url("../assets/flora/flora-peony.svg"), url("../assets/flora/flora-eucalyptus.svg");
+    mask-image: url("../assets/flora/flora-peony.svg"), url("../assets/flora/flora-eucalyptus.svg");
+    -webkit-mask-position: right bottom, left bottom; mask-position: right bottom, left bottom;
+    -webkit-mask-size: contain, 85% auto; mask-size: contain, 85% auto;
+  }
+}
+@media print { body::before, body::after { display: none; } }
+
 h1, h2, h3 { line-height: var(--leading-tight); margin: 0 0 var(--space-3); font-weight: 600; text-wrap: balance; }
 h1 { font-size: var(--text-title1); letter-spacing: var(--tracking-display); }
 h2 { font-size: var(--text-title2); letter-spacing: var(--tracking-display); }
@@ -146,8 +194,10 @@ img, svg, video { max-width: 100%; height: auto; }
   }
 }
 @media (prefers-contrast: more) {
-  :root { --border: var(--text-primary); --divider: var(--text-primary); --line: var(--text-primary); }
+  /* :root:root:root outranks the dark token blocks (:root:not([data-theme]) and :root[data-theme]) */
+  :root:root:root { --border: var(--text-primary); --divider: var(--text-primary); --line: var(--text-primary); }
   body { background-image: none; }
+  body::before, body::after { display: none; }
   .glass, .pay-bar, .toast, .sheet {
     background: var(--surface-solid);
     -webkit-backdrop-filter: none;
@@ -389,4 +439,5 @@ fieldset.choice-group { border: 0; margin: 0; padding: 0; min-width: 0; display:
   .choice-card__input:checked + .choice-card__body { outline: 3px solid Highlight; }
   .segmented__input:checked + .segmented__label { outline: 3px solid Highlight; }
   body { background-image: none; }
+  body::before, body::after { display: none; }
 }

@@ -12,6 +12,38 @@
   border-bottom: 1px solid var(--line);
 }
 .site-header__brand { color: var(--text-primary); font-weight: 600; font-size: 1.1875rem; letter-spacing: -0.01em; text-decoration: none; display: inline-flex; align-items: center; min-height: var(--target-min); }
+/* Header order in the DOM: brand, theme switch, greeting, nav. The brand takes the free space so the rest sit together at the end. */
+.site-header { justify-content: flex-start; }
+.site-header__brand { margin-inline-end: auto; }
+
+/* Light/dark switch: a solid round button (the header is the glass layer, so no glass on glass). aria-pressed="true" = dark chosen. */
+.theme-toggle {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: var(--target-min); height: var(--target-min); padding: 0;
+  background: var(--surface-solid); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 50%;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+}
+.theme-toggle[aria-pressed="true"] { background: var(--surface-tint); border: 2px solid var(--accent); }
+.theme-toggle__icon { width: 1.375rem; height: 1.375rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+@media (hover: hover) { .theme-toggle:hover { background: var(--surface-tint); } }
+
+/* "Welcome, name": one line, truncated with an ellipsis when narrow, never hidden. Secondary ink, underlined as a link, 44 px tall. */
+.site-header__greeting {
+  display: block; flex: 0 1 auto; min-width: 0; max-width: min(14rem, 100%);
+  padding-block: 0.75rem; /* 44 px with the 1.25rem line */
+  font-size: var(--text-subhead); line-height: 1.25rem; font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.site-header__greeting[hidden] { display: none; }
+.site-header__greeting bdi { font-weight: 600; color: var(--text-primary); }
+@media (hover: hover) { .site-header__greeting:hover { color: var(--text-primary); } }
+/* The greeting's focus ring would be clipped by overflow: hidden, so draw it inside. */
+.site-header__greeting:focus-visible { outline-offset: -3px; }
+
 .site-nav { display: none; gap: var(--space-6); }
 .site-nav__link, .site-footer__link, .link-block {
   display: inline-flex; align-items: center; min-height: var(--target-min);
@@ -67,6 +99,12 @@ body:has(.page--pay) .site-footer { padding-bottom: calc(var(--pay-bar-height) +
 }
 @media (prefers-contrast: more) {
   .site-header { background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom-color: var(--text-primary); }
+}
+
+@media (forced-colors: active) {
+  .theme-toggle { border: 1px solid ButtonText; background: ButtonFace; color: ButtonText; }
+  .theme-toggle[aria-pressed="true"] { border: 2px solid Highlight; }
+  .site-header__greeting, .site-header__greeting bdi { color: LinkText; }
 }
 
 /* ---------- Pieces used on several pages ---------- */

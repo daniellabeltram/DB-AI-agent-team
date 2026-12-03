@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 520" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Decorative line drawing: a peony and a small ranunculus on one sprig, with leaves and berries. Stroke only. Used as a CSS mask. -->
+  <path d="M150 520 C140 440 90 400 100 300 C106 230 100 170 108 130"/>
+  <path d="M100 330 C80 310 62 292 58 272"/>
+  <path d="M104 300 C130 280 150 270 168 244"/>
+  <!-- leaves with midribs -->
+  <path d="M120 430 C160 418 182 392 182 366 C154 368 126 392 120 430 Z"/>
+  <path d="M120 430 C146 410 166 388 182 366"/>
+  <path d="M104 372 C70 372 46 352 42 328 C70 326 98 346 104 372 Z"/>
+  <path d="M104 372 C84 358 62 342 42 328"/>
+  <path d="M100 250 C130 244 148 222 148 200 C122 202 104 224 100 250 Z"/>
+  <path d="M100 250 C118 232 134 216 148 200"/>
+  <!-- berries -->
+  <circle cx="132" cy="283" r="3.4"/>
+  <circle cx="150" cy="268" r="3.4"/>
+  <circle cx="170" cy="240" r="4"/>
+  <!-- peony: three layers of scalloped petals and a spiral heart -->
+  <g transform="translate(108 88) rotate(-8)">
+    <path d="M-34 0 C-40 -30 -10 -42 0 -32 C10 -42 40 -30 34 0 C42 28 10 40 0 32 C-10 40 -42 28 -34 0 Z"/>
+    <g transform="rotate(24) scale(0.68)" stroke-width="3.2">
+      <path d="M-34 0 C-40 -30 -10 -42 0 -32 C10 -42 40 -30 34 0 C42 28 10 40 0 32 C-10 40 -42 28 -34 0 Z"/>
+    </g>
+    <g transform="rotate(50) scale(0.38)" stroke-width="5.8">
+      <path d="M-34 0 C-40 -30 -10 -42 0 -32 C10 -42 40 -30 34 0 C42 28 10 40 0 32 C-10 40 -42 28 -34 0 Z"/>
+    </g>
+    <path d="M-3 2 C-4 -4 4 -5 5 0 C5 5 -2 6 -3 2"/>
+  </g>
+  <!-- ranunculus: round, many-layered -->
+  <g transform="translate(56 258)">
+    <circle r="18"/>
+    <circle r="12.5" stroke-width="2.6"/>
+    <circle r="7" stroke-width="3"/>
+    <path d="M-18 0 C-14 -10 -6 -14 0 -12.5 M18 0 C14 10 6 14 0 12.5 M-12.5 0 C-8 6 -2 8 0 7" stroke-width="2"/>
+  </g>
+</svg>
