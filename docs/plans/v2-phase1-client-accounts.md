@@ -46,6 +46,8 @@ Plan §7 moved all sign-in to a separate site because, under v2, a Supabase sess
    - `private.handle_new_user()`: security definer, `search_path = ''`, inserts `'user'`, `on conflict do nothing`, execute revoked.
 
    **The orchestrator applies it** through the Supabase connection, only after Bastian approves the SQL.
+
+   **Amendment 2026-12-03 (owner request):** `0003_profile_display_name.sql` adds an optional `display_name` that each user may set on their own row only (column-level update grant plus `profiles_update_own`). `/account` greets "Hello, {name}" and `/account/profile` edits it. See the V2-C3 amendment in `docs/plans/v2-auth-build-plan.md`.
 9. **CSP and routes** (`netlify.toml`): `connect-src 'self' https://kzlsrvoofsfgesfwfbky.supabase.co`, the exact host only. SPA rewrites (status 200, no force) for `/login`, `/signup`, `/account` and `/auth/*`. Those paths get `Cache-Control: no-store`, `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer`. Nothing else in the CSP changes.
 10. **Service worker** (`src/sw.ts`): the network handles `/login`, `/signup`, `/account` and `/auth/*` directly, with no caching. So does any same-origin URL that carries `token_hash`, `code`, `access_token`, `refresh_token` or `error_description`. Supabase calls are cross-origin and are already bypassed.
 11. **Guards** (`tests/guards/**`):

@@ -1,4 +1,4 @@
-// Lazy loader for the client account pages (/login, /signup, /account, /auth/*). The auth code, its copy and
+// Lazy loader for the client account pages (/login, /signup, /account, /account/profile, /auth/*). The auth code, its copy and
 // supabase-js are their own chunk: they are reached only through this dynamic import(), never from the main
 // bundle's static imports (same pattern as pages/console.ts). The pages render into the normal shell.
 import { h } from "../components/dom";
@@ -7,7 +7,7 @@ import type { PageContext, PageHandle } from "./context";
 
 /** The paths the auth chunk answers. Kept here as plain strings so this file imports nothing from src/auth. */
 export function isAuthRoute(path: string): boolean {
-  return path === "/login" || path === "/signup" || path === "/account" || path.startsWith("/auth/");
+  return path === "/login" || path === "/signup" || path === "/account" || path === "/account/profile" || path.startsWith("/auth/");
 }
 
 export function renderAuth(ctx: PageContext): PageHandle {

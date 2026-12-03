@@ -62,6 +62,12 @@
   to = "/index.html"
   status = 200
 
+# /account/profile (and any other /account/... path the SPA answers; unknown ones get its not-found page).
+[[redirects]]
+  from = "/account/*"
+  to = "/index.html"
+  status = 200
+
 [[redirects]]
   from = "/auth/*"
   to = "/index.html"

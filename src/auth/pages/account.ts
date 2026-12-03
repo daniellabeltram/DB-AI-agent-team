@@ -1,9 +1,21 @@
-// /account: the signed-in email, "Book a session", Sign out, the mailto deletion request and a privacy link (AX, AO).
-// DENY-LISTED (src/auth/**). Shows no role, id, avatar or provider, and no link to the studio area (AX-2).
+// /account: "Hello, {name}", the signed-in email, "Book a session", Sign out, the mailto deletion request and a privacy
+// link (AX, AO). DENY-LISTED (src/auth/**). Shows no role, id, avatar or provider, and no link to the studio area (AX-2).
+// The name is the client's own profile name (getProfile), inserted as text inside <bdi>, never HTML. Without one, the h1 is
+// "Hello" and a card invites the client to add it on /account/profile. If the profile can't be read (offline, Supabase
+// down, migration not applied yet), the page still works: "Hello", no card, and the "Edit your profile" link.
 import { h } from "../../components/dom";
 import { getAuthApi } from "../api";
 import { AUTH_COPY, DELETION_DAYS, PRIVACY_EMAIL } from "../copy";
 import { appLink, bookLink, fill, guarded, heading, messageFor, setFlash, statusLine, takeFlash, type PageScope } from "./shared";
+
+export const PROFILE_PATH = "/account/profile";
+
+/** "Hello, {name}" with the name as a text node inside <bdi> (a right-to-left name can't reorder the words around it). */
+function greeting(name: string | null): HTMLHeadingElement {
+  if (name === null) return heading(AUTH_COPY.account.greetingNoName);
+  const [before = "", after = ""] = AUTH_COPY.account.greeting.split("{name}");
+  return h("h1", { tabindex: "-1" }, before, h("bdi", {}, name), after);
+}
 
 export async function mountAccount(scope: PageScope): Promise<void> {
   const api = getAuthApi();
@@ -14,6 +26,21 @@ export async function mountAccount(scope: PageScope): Promise<void> {
     scope.env.navigate(`/login?next=${encodeURIComponent("/account")}`, { replace: true });
     return;
   }
+  const profile = await api.getProfile();
+  if (scope.cancelled) return;
+  const name = profile.ok ? profile.displayName : null;
+  // The invitation shows only when we KNOW there is no name; a failed read shows the plain link instead.
+  const prompt =
+    profile.ok && name === null
+      ? h(
+          "section",
+          { class: "card stack stack--tight", "aria-labelledby": "account-name-prompt-title" },
+          h("h2", { id: "account-name-prompt-title" }, AUTH_COPY.account.namePromptTitle),
+          h("p", {}, AUTH_COPY.account.namePrompt),
+          appLink(PROFILE_PATH, AUTH_COPY.account.namePromptLink, "btn btn--secondary btn--block"),
+        )
+      : null;
+  const profileLink = prompt ? null : appLink(PROFILE_PATH, AUTH_COPY.account.profileLink);
 
   const alertHost = h("div", {});
   const signOut = h("button", { type: "button", class: "btn btn--secondary btn--block" }, AUTH_COPY.account.signOut);
@@ -48,12 +75,14 @@ export async function mountAccount(scope: PageScope): Promise<void> {
   const screen = h(
     "div",
     { class: "stack" },
-    heading(AUTH_COPY.account.title),
+    greeting(name),
     statusLine(takeFlash()),
+    prompt,
     h("p", {}, fill(AUTH_COPY.account.signedInAs, { email: user.email })),
     h("p", { class: "text-secondary" }, AUTH_COPY.account.bookingNote),
     h("p", { class: "text-secondary" }, AUTH_COPY.account.reloadNote),
     bookLink(true),
+    profileLink,
     signOut,
     alertHost,
     appLink("/privacy", AUTH_COPY.account.privacyLink),

@@ -2,7 +2,8 @@
 // Deny-listed for console proposals: changes only through a human-reviewed commit.
 // Plain TypeScript, no imports, so it compiles under both tsconfigs.
 // Tone: grade 8, plain words, "Sign in" is the verb. Never "Booked" or "Confirmed" about a session.
-// Placeholders in {braces} are filled by code: {email}, {minLength}, {privacyLink}, {privacyEmail}, {deletionDays}.
+// Placeholders in {braces} are filled by code: {email}, {minLength}, {privacyLink}, {privacyEmail}, {deletionDays}, {name},
+// {maxLength}. {name} is the client's own profile name: always inserted as text (inside <bdi>), never as HTML.
 // No console strings here. The Google strings (google: below) follow Google's allowed button label "Continue with Google"
 // (Unverified: Google's branding page could not be read; re-check before launch).
 
@@ -100,7 +101,15 @@ export const AUTH_COPY = {
   },
 
   account: {
+    // The page title (browser tab and history). Never the client's name.
     title: "Your account",
+    // The h1. {name} is the profile name the client typed on Your profile.
+    greeting: "Hello, {name}",
+    greetingNoName: "Hello",
+    namePromptTitle: "Make it yours",
+    namePrompt: "Add your name so we can greet you.",
+    namePromptLink: "Add your name",
+    profileLink: "Edit your profile",
     signedInAs: "Signed in as {email}",
     bookingNote: "You don't need an account to request a session. Having one doesn't reserve a date.",
     reloadNote: "For your safety, you'll sign in again if you reload or close this page.",
@@ -116,6 +125,20 @@ export const AUTH_COPY = {
       "Deleting your account doesn't delete session requests you already sent. If you'd like those deleted too, say so in your email.",
     // The mailto link carries no personal data: the client's own mail app adds the From address.
     deleteMailtoSubject: "Account deletion request",
+  },
+
+  profile: {
+    title: "Your profile",
+    intro: "Tell us what to call you, and we'll greet you by name when you sign in.",
+    nameLabel: "Your name",
+    nameHint: "What should we call you? Up to {maxLength} characters. Leave it empty to remove your name.",
+    save: "Save",
+    working: "Saving…",
+    cancel: "Cancel",
+    saved: "Saved.",
+    loadFailed: "We couldn't load your profile right now. Please try again in a few minutes.",
+    saveFailed: "We couldn't save your name right now. Please try again in a few minutes.",
+    backToAccount: "Back to your account",
   },
 
   google: {
@@ -155,6 +178,9 @@ export const AUTH_COPY = {
     generic: "Something went wrong on our side. Please try again.",
     // No reason is given on purpose. Shown with a link to the booking form (common.book).
     signupsClosed: "New accounts are closed for now. You can still request a session without one.",
+    nameTooLong: "Please keep your name to {maxLength} characters or fewer.",
+    nameBadCharacter: "Your name has a character we can't use, like a tab or a line break. Please remove it.",
+    nameInvalid: "We couldn't save that name. Please check it and try again.",
     // Heading for an alert that is not about one field (field-error summaries keep "Please fix N things").
     summaryTitle: "We couldn't finish that",
   },

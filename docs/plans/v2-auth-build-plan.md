@@ -173,6 +173,13 @@ The 200 response is unchanged from v1 (`{ status: "approved", commitSha, commitU
   - no insert, update, delete or all policy on `profiles`
 - **First super_admin** (owner only, in the SQL editor, R-32): `update public.profiles set role = 'super_admin' where id = (select id from auth.users where email = '<her email>');`
 - With sign-ups on, the trigger runs for every client, so the "always `'user'`" and metadata-escalation tests carry more weight.
+- **Amendment 2026-12-03 (owner request: profile name, `supabase/migrations/0003_profile_display_name.sql`):**
+  - New column `display_name text null`, with a shape check: trimmed, 1–50 characters, no control, line-separator or bidi characters.
+  - `revoke update on public.profiles from anon, authenticated`, then `grant update (display_name)` only to `authenticated`.
+  - A second policy, `profiles_update_own`: `for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id)`. This replaces "one policy only".
+  - Lint rule changed: no insert, delete or all policy on `profiles`, and the only update policy is `profiles_update_own`. No other column may get an update grant.
+  - Role protection now rests on two layers that must both stay: the column-level grant (a `role` update gets "permission denied") and the role-guard trigger. Proven by `knowledge/supabase-auth-engineer/examples/04-profile-display-name.mjs`, including the negative controls.
+  - The name is never copied from Google's `user_metadata`.
 
 ### V2-C4 Config and env (R-1, R-28)
 

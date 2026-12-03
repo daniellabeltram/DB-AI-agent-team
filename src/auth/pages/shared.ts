@@ -89,6 +89,8 @@ export function messageFor(code: AuthErrorCode): string {
       return e.signupsClosed;
     case "unavailable":
       return e.unavailable;
+    case "invalid_name":
+      return e.nameInvalid;
     case "link_invalid":
     case "no_session":
       return e.generic;
@@ -126,7 +128,7 @@ interface FieldSpec {
   value?: string;
 }
 
-function buildField(spec: FieldSpec, inputAttrs: Record<string, string>, after?: (input: HTMLInputElement) => Node): TextField {
+function buildField(spec: FieldSpec, inputAttrs: Record<string, string | boolean>, after?: (input: HTMLInputElement) => Node): TextField {
   const id = uid(`auth-${spec.name}`);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -167,6 +169,17 @@ export function emailField(autocomplete: "username" | "email", value = ""): Text
   return buildField(
     { name: "email", label: AUTH_COPY.common.emailLabel, autocomplete, value },
     { type: "email", inputmode: "email", autocapitalize: "off", spellcheck: "false" },
+  );
+}
+
+/**
+ * The profile name: plain text, optional (empty removes the name), autocomplete "nickname" ("what should we call you").
+ * No maxlength attribute: browsers count UTF-16 units, so it would cut emoji names short; the page checks characters.
+ */
+export function nameField(opts: { label: string; hint: string; value: string }): TextField {
+  return buildField(
+    { name: "display_name", label: opts.label, autocomplete: "nickname", hint: opts.hint, value: opts.value },
+    { type: "text", autocapitalize: "words", spellcheck: "false", required: false, "aria-required": false },
   );
 }
 

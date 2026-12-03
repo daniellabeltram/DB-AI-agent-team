@@ -3,6 +3,7 @@
 // enters the main bundle's static closure. Every route here is a screen inside the shell the main router already built.
 import { showExpired, mountConfirm, type LinkParams } from "./confirm";
 import { mountAccount } from "./account";
+import { mountProfile } from "./profile";
 import { mountCallback } from "./callback";
 import { mountLogin } from "./login";
 import { mountReset } from "./reset";
@@ -59,6 +60,8 @@ export function mountAuthPage(path: string, root: HTMLElement, env?: Partial<Aut
         return mountSignup(scope);
       case "/account":
         return mountAccount(scope);
+      case "/account/profile":
+        return mountProfile(scope);
       case "/auth/confirm":
         return mountConfirm(scope, link);
       case "/auth/reset-password":

@@ -21,7 +21,7 @@ public.profiles
   created_at timestamptz not null default now()
 ```
 
-No email, Google name or photo is copied into it. Supabase holds account data only. Bookings and questionnaires stay in Netlify Forms (D-002).
+No email, Google name or photo is copied into it. **Phase 1 addition, written but not applied (2026-12-03):** `display_name text null` (typed by the client on `/account/profile`, never copied from Google or `user_metadata`; trimmed, 1 to 50 characters, no control or bidi controls), with `grant update (display_name)` to `authenticated` and one update policy `profiles_update_own` (own row, `using` and `with check`). Migration `supabase/migrations/0003_profile_display_name.sql`, proven by `examples/04-profile-display-name.mjs`. Once applied, rule 2's "no update policy" no longer holds: the role is then protected by the column grant and the trigger (both required), and other rows by RLS. See note 04's addendum. Supabase holds account data only. Bookings and questionnaires stay in Netlify Forms (D-002).
 
 ## Four rules (Planned)
 

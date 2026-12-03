@@ -12,6 +12,8 @@ const api = vi.hoisted(() => ({
   verifyEmailLink: vi.fn(),
   setNewPassword: vi.fn(),
   currentUser: vi.fn(),
+  getProfile: vi.fn(),
+  updateDisplayName: vi.fn(),
 }));
 vi.mock("../../src/auth/api", () => ({ getAuthApi: () => api }));
 
@@ -68,6 +70,7 @@ beforeEach(() => {
   navigate.mockReset();
   for (const fn of Object.values(api)) fn.mockReset();
   api.currentUser.mockResolvedValue(null);
+  api.getProfile.mockResolvedValue({ ok: true, displayName: null });
   Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
 });
 afterEach(() => cleanup?.());
@@ -525,7 +528,8 @@ describe("/account", () => {
   it("shows the email as text, Book a session first, Sign out, a privacy link and the mailto deletion request", async () => {
     api.currentUser.mockResolvedValue({ id: "11111111-1111-1111-1111-111111111111", email: "<b>a</b>@example.com" });
     await mount("/account");
-    expect(q("h1").textContent).toBe(AUTH_COPY.account.title);
+    expect(q("h1").textContent).toBe(AUTH_COPY.account.greetingNoName); // the greeting cases are in auth-profile.test.ts
+    expect(document.title).toContain(AUTH_COPY.account.title);
     expect(root.textContent).toContain(AUTH_COPY.account.signedInAs.replace("{email}", "<b>a</b>@example.com"));
     expect(root.querySelector("b")).toBeNull(); // text only, never HTML
     expect(root.textContent).not.toContain("11111111-1111");

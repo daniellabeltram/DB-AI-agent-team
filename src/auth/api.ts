@@ -13,6 +13,11 @@
 // ResourceOwnerPasswordGrant), so that answer goes only to someone who already knows the password (Wren's AL-3b).
 //
 // Nothing here logs. Emails, passwords, tokens and token hashes never go to a console, a log, storage or a URL we build.
+//
+// The profile name (getProfile, updateDisplayName; supabase/migrations/0003_profile_display_name.sql): one column,
+// public.profiles.display_name, read and written with the user's own token through supabase-js's REST client (the
+// publishable key plus the memory session's access token; RLS limits both to the caller's own row). It is typed by the
+// user, never copied from Google or user_metadata, shown as text only, and never authorizes anything.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { EMAIL_CONFIRM_URL, PASSWORD_RESET_URL } from "../content/supabase-config";
@@ -31,6 +36,7 @@ export type AuthErrorCode =
   | "link_invalid" // the email link is expired, used or malformed
   | "no_session" // no signed-in session in this tab (for example, the reset link was not verified first)
   | "rate_limited" // too many attempts from this network; try again later
+  | "invalid_name" // the profile name breaks the rules in checkDisplayName (checked before any call, and by the database)
   | "unavailable"; // Supabase could not be reached, or answered with a gateway error
 
 export type AuthResult<T extends object, C extends AuthErrorCode> = ({ ok: true } & T) | { ok: false; code: C };
@@ -46,6 +52,32 @@ export type ResetRequestCode = "invalid_email" | "rate_limited" | "unavailable";
 export type ResendCode = "invalid_email" | "rate_limited" | "unavailable";
 export type VerifyLinkCode = "link_invalid" | "rate_limited" | "unavailable";
 export type NewPasswordCode = "password_too_short" | "password_rejected" | "no_session" | "rate_limited" | "unavailable";
+export type ProfileCode = "no_session" | "rate_limited" | "unavailable";
+export type SaveNameCode = "invalid_name" | "no_session" | "rate_limited" | "unavailable";
+
+/** Most characters a profile name may have (counted in Unicode code points, like Postgres char_length). */
+export const DISPLAY_NAME_MAX_LENGTH = 50;
+
+/**
+ * The same rules as the database check in 0003: C0 and C1 control characters (\p{Cc}), lone surrogates (\p{Cs}), the line
+ * and paragraph separators, and the bidi embedding, override and isolate controls. Marks such as RLM, ZWJ (emoji) and ZWNJ
+ * (Persian names) are allowed.
+ */
+const NAME_FORBIDDEN = /[\p{Cc}\p{Cs}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
+
+export type DisplayNameCheck = { ok: true; value: string | null } | { ok: false; reason: "too_long" | "bad_character" };
+
+/**
+ * NFC, then trim (JavaScript trims every Unicode space, which is stricter than the database's btrim). Empty means "no
+ * name" (null). Anything this accepts, the database check accepts too.
+ */
+export function checkDisplayName(raw: string): DisplayNameCheck {
+  const value = raw.normalize("NFC").trim();
+  if (value === "") return { ok: true, value: null };
+  if (NAME_FORBIDDEN.test(value)) return { ok: false, reason: "bad_character" };
+  if ([...value].length > DISPLAY_NAME_MAX_LENGTH) return { ok: false, reason: "too_long" };
+  return { ok: true, value };
+}
 
 export interface AuthApi {
   /** Always { ok: true, next: "check_email" } unless the input or the network is the problem. */
@@ -66,6 +98,10 @@ export interface AuthApi {
   setNewPassword(password: string): Promise<AuthResult<{ user: AccountUser }, NewPasswordCode>>;
   /** The memory session's user, or null. UI only: it is not verified and must never authorize anything. */
   currentUser(): Promise<AccountUser | null>;
+  /** The caller's own profile name, or null when none is set (or there is no row). UI only, shown as text. */
+  getProfile(): Promise<AuthResult<{ displayName: string | null }, ProfileCode>>;
+  /** Set (or, for an empty value, clear) the caller's own profile name. Checks checkDisplayName before any call. */
+  updateDisplayName(raw: string): Promise<AuthResult<{ displayName: string | null }, SaveNameCode>>;
 }
 
 /** The part of the Supabase client this module uses. Tests inject a mock with these methods. */
@@ -81,6 +117,8 @@ export type AuthClientLike = {
     | "updateUser"
     | "getSession"
   >;
+  /** supabase-js's REST client: used only for public.profiles (display_name), with the memory session's token. */
+  from: SupabaseClient["from"];
 };
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
@@ -123,8 +161,49 @@ function toAccountUser(user: { id?: string; email?: string | undefined } | null 
 
 const CHECK_EMAIL = Object.freeze({ ok: true as const, next: "check_email" as const });
 
+/** A profile read or write gives up after this long, so /account never hangs on "Loading". */
+export const PROFILE_TIMEOUT_MS = 5_000;
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A PostgREST failure as one of our codes. status 0 is postgrest-js's "no response" (network, abort, timeout). An expired
+ * or invalid token is 401 / PGRST30x. Before 0003 is applied the column is missing (42703 / PGRST204): that reads as
+ * "unavailable", so the pages degrade to "Hello" without a name.
+ */
+function restFailure(status: number, error: unknown, forName: boolean): SaveNameCode {
+  const code = typeof error === "object" && error !== null && typeof (error as { code?: unknown }).code === "string" ? (error as { code: string }).code : "";
+  if (status === 0 || status >= 500) return "unavailable";
+  if (status === 429) return "rate_limited";
+  if (status === 401 || code.startsWith("PGRST30")) return "no_session";
+  if (forName && (code === "23514" || code === "22001")) return "invalid_name";
+  return "unavailable";
+}
+
+/** Exactly zero or one row of { display_name }; anything else is null (not an answer we expect). */
+function oneName(data: unknown): { ok: true; rows: number; name: string | null } | { ok: false } {
+  if (!Array.isArray(data) || data.length > 1) return { ok: false };
+  if (data.length === 0) return { ok: true, rows: 0, name: null };
+  const raw: unknown = (data[0] as { display_name?: unknown } | null)?.display_name;
+  if (raw === null || raw === undefined) return { ok: true, rows: 1, name: null };
+  if (typeof raw !== "string") return { ok: false };
+  // The database holds only checked names; a value that fails our own check is not shown.
+  const checked = checkDisplayName(raw);
+  return { ok: true, rows: 1, name: checked.ok && checked.value === raw ? raw : null };
+}
+
 export function createAuthApi(client: AuthClientLike): AuthApi {
   const auth = client.auth;
+
+  /** The memory session's user id, if it is shaped like one. Only a filter: RLS decides the row from the token. */
+  async function sessionUserId(): Promise<string | null> {
+    try {
+      const { data, error } = await auth.getSession();
+      const id = !error && data.session ? data.session.user?.id : undefined;
+      return typeof id === "string" && UUID_SHAPE.test(id) ? id : null;
+    } catch {
+      return null;
+    }
+  }
 
   return {
     async signUp(rawEmail, password) {
@@ -266,6 +345,50 @@ export function createAuthApi(client: AuthClientLike): AuthApi {
         return toAccountUser(data.session.user);
       } catch {
         return null;
+      }
+    },
+
+    async getProfile() {
+      const id = await sessionUserId();
+      if (!id) return { ok: false, code: "no_session" };
+      try {
+        // GET /rest/v1/profiles?select=display_name&id=eq.<id>. No retries (a paused project should fail fast), 5 s cap.
+        const { data, error, status } = await client
+          .from("profiles")
+          .select("display_name")
+          .eq("id", id)
+          .retry(false)
+          .abortSignal(AbortSignal.timeout(PROFILE_TIMEOUT_MS));
+        if (error) return { ok: false, code: restFailure(status, error, false) as ProfileCode };
+        const got = oneName(data);
+        return got.ok ? { ok: true, displayName: got.name } : { ok: false, code: "unavailable" };
+      } catch {
+        return { ok: false, code: "unavailable" };
+      }
+    },
+
+    async updateDisplayName(raw) {
+      if (typeof raw !== "string") return { ok: false, code: "invalid_name" };
+      const checked = checkDisplayName(raw);
+      if (!checked.ok) return { ok: false, code: "invalid_name" };
+      const id = await sessionUserId();
+      if (!id) return { ok: false, code: "no_session" };
+      try {
+        // PATCH /rest/v1/profiles?id=eq.<id>&select=display_name with exactly { display_name } (the only column the
+        // authenticated role may update). Never sends role, id or anything else.
+        const { data, error, status } = await client
+          .from("profiles")
+          .update({ display_name: checked.value })
+          .eq("id", id)
+          .select("display_name")
+          .abortSignal(AbortSignal.timeout(PROFILE_TIMEOUT_MS));
+        if (error) return { ok: false, code: restFailure(status, error, true) };
+        const got = oneName(data);
+        // Zero rows: the token's user is not this id, or there is no profile row. Nothing was saved.
+        if (!got.ok || got.rows !== 1) return { ok: false, code: "unavailable" };
+        return { ok: true, displayName: got.name };
+      } catch {
+        return { ok: false, code: "unavailable" };
       }
     },
   };
