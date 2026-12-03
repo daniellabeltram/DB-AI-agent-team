@@ -404,6 +404,13 @@ let shared: AuthApi | null = null;
 
 /** The API on the shared memory client (client.ts). Pages call this; tests use createAuthApi with a mock. */
 export function getAuthApi(): AuthApi {
-  shared ??= createAuthApi(getAuthClient());
+  if (!shared) {
+    const client = getAuthClient();
+    // A session can end without a tap on Sign out (a failed refresh, a sign-out elsewhere): clear the header greeting then too.
+    client.auth.onAuthStateChange((_event, session) => {
+      if (!session) setSignedInName(null);
+    });
+    shared = createAuthApi(client);
+  }
   return shared;
 }
