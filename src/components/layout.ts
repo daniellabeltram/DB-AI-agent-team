@@ -1,5 +1,6 @@
 // App shell: skip link, header, <main>, footer (Privacy + Contact Daniella) and the phone tab bar (Book, Planner).
-// The Console is never linked from here (G4).
+// The Console is linked ("Agents") only on a device where the owner has opened /console before (owner request 2026-12-03; was G4).
+import { isOwnerDevice } from "./owner-device";
 import { COPY } from "../content/copy";
 import { append, clear, h } from "./dom";
 import { getSignedInName, onSignedInNameChange } from "./greeting";
@@ -36,8 +37,12 @@ export function mountShell(app: HTMLElement, opts: { accountLinks?: boolean } = 
   const skip = h("a", { class: "skip-link", href: "#main" }, UI.skipToMain);
   const brand = h("a", { class: "site-header__brand", href: "/", "data-link": "" }, COPY.brand.name);
 
-  const makeLinks = (cls: string): HTMLAnchorElement[] =>
-    NAV_LINKS.map((l) => h("a", { class: cls, href: l.href, "data-link": "" }, l.label));
+  // The "Agents" tab is a full page load (no data-link) so /console gets its own strict CSP header.
+  const ownerDevice = isOwnerDevice();
+  const makeLinks = (cls: string): HTMLAnchorElement[] => [
+    ...NAV_LINKS.map((l) => h("a", { class: cls, href: l.href, "data-link": "" }, l.label)),
+    ...(ownerDevice ? [h("a", { class: cls, href: "/console" }, UI.tabAgents)] : []),
+  ];
   const headerLinks = makeLinks("site-nav__link");
   const tabLinks = makeLinks("tab-bar__link");
 

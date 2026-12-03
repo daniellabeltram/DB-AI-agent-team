@@ -22,6 +22,7 @@ export const UI = {
   footerLabel: "Site",
   tabBook: "Book",
   tabPlanner: "Planner",
+  tabAgents: "Agents",
   themeToggle: "Dark mode",
   welcome: "Welcome, ",
   home: {
