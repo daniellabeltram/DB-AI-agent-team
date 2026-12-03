@@ -64,12 +64,12 @@ describe("home", () => {
 });
 
 describe("portfolio", () => {
-  it("shows all 13 photos, each with alt, width and height", () => {
+  it("shows all 12 photos, each with alt, width and height", () => {
     const ctx = ctxFor("/portfolio");
     renderPortfolio(ctx);
     const imgs = ctx.shell.main.querySelectorAll(".works__grid figure.works__item img");
-    expect(imgs).toHaveLength(13);
-    expect(PORTFOLIO).toHaveLength(13);
+    expect(imgs).toHaveLength(12);
+    expect(PORTFOLIO).toHaveLength(12);
     for (const img of imgs) {
       expect(img.getAttribute("alt")?.trim()).toBeTruthy();
       expect(Number(img.getAttribute("width"))).toBeGreaterThan(0);

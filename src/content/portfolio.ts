@@ -32,7 +32,6 @@ export const PORTFOLIO: readonly PortfolioPhoto[] = [
   { id: "graduation-group", stem: "graduation-group", category: "graduations", alt: "A group of graduates wearing sashes on brick steps", w: 1038, h: 1280 },
   { id: "headshot-suit", stem: "headshot-suit", category: "headshots", alt: "A man in a navy suit standing by white columns", w: 1031, h: 1280 },
   { id: "headshot-studio", stem: "headshot-studio", category: "headshots", alt: "A studio headshot of a woman dressed in black", w: 853, h: 1280 },
-  { id: "headshot-portrait", stem: "headshot-portrait", category: "headshots", alt: "A smiling headshot of a woman dressed in black", w: 1058, h: 1280 },
   { id: "baby-bear", stem: "baby-bear", category: "babies", alt: "A baby dressed in a teddy-bear costume", w: 853, h: 1280 },
   { id: "baby-smile", stem: "baby-smile", category: "babies", alt: "A smiling baby in a blue gingham outfit", w: 853, h: 1280 },
   { id: "event-cookies", stem: "event-cookies", category: "events", alt: "Strawberry-decorated birthday cookies", w: 853, h: 1280 },
