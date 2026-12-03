@@ -66,7 +66,7 @@ export async function mountLogin(scope: PageScope): Promise<void> {
   );
 
   // Continue with Google sits above the email form, with an "or" divider (it also forgets a half-finished Google sign-in).
-  const google = googleBlock(scope, { next, onError: (message) => form.generalError(message) });
+  const google = googleBlock(scope, { next, consent: true, onError: (message) => form.generalError(message) });
   const screen = h(
     "div",
     { class: "stack" },

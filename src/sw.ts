@@ -67,7 +67,7 @@ type Route = "bypass" | "navigate" | "asset" | "forecast";
 // Account pages and auth callbacks (Supabase email links, OAuth returns) are private and carry
 // one-time tokens: the worker must never answer or store them.
 const AUTH_PATHS = ["/login", "/signup", "/account", "/auth"];
-const AUTH_PARAMS = ["token_hash", "code", "access_token", "refresh_token", "error", "error_description"];
+const AUTH_PARAMS = ["token_hash", "code", "access_token", "refresh_token", "error", "error_code", "error_description"];
 
 function isAuthPath(p: string): boolean {
   return AUTH_PATHS.some((a) => p === a || p.startsWith(`${a}/`));
