@@ -1,57 +1,92 @@
-/* PhotobookingTeam design tokens (Sable). "Powder sky" theme: airy white, pale sky and periwinkle tints, a deeper
-   blue only where contrast needs it (primary buttons, links, focus rings). Liquid Glass feel with standard CSS.
+/* PhotobookingTeam design tokens (Sable). "Natural" boutique theme: warm ivory and cream, sage-green botanicals, dusty soft
+   blue, deep ink text, a muted deep sage for primary buttons and links. Liquid Glass feel with standard CSS.
    Rules: glass only on the floating control layer (header on desktop, tab bar, pay bar, toast, sheet), never on cards
    or forms, never glass on glass. Text on glass uses --text-primary or --text-secondary only (never --accent text).
-   Light blue is decoration and surface only: body text and button labels never sit on --sky or --periwinkle.
+   Sage and dusty blue tints (--sage, --sky, --periwinkle, --panel) are decoration and surfaces: body text and button
+   labels sit only on the surfaces listed in tests/unit/contrast.test.ts. Text over photos always sits on the photo scrim
+   (--scrim-*), which is computed against a pure white photo behind it (white dress, bright sky).
    Every color pair below is checked by tests/unit/contrast.test.ts, which parses THIS file.
    Structure (theme switch): 1) light values in :root; 2) the dark media block, first at-rule in the file after :root, applies
    when the system is dark and the user has NOT chosen light; 3) :root[data-theme="dark"] repeats the SAME dark values for
    a user who chose dark. data-theme is set on <html> by src/components/theme.ts; no attribute = follow the system.
    KEEP BLOCKS 2 AND 3 IDENTICAL (edit both). The test splits on the dark media query and reads everything after it.
-   Color values must be #rrggbb or rgb(r g b / a) so the test can read them. */
+   Color values must be #rrggbb or rgb(r g b / a) so the test can read them.
+
+   Fonts: Cormorant Garamond (SIL OFL, @fontsource/cormorant-garamond 5.3.0), latin subset, woff2 only, three files:
+   500 (headings), 600 (small headings, brand), 400 italic (quotes). Same-origin from /assets, so CSP font-src falls back to
+   default-src 'self'. Body text stays on the system stack. The woff2 files are referenced directly (not through the
+   package's own CSS) so Vite does not also emit the unused .woff fallbacks. */
+
+@font-face {
+  font-family: "Cormorant Garamond"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cormorant Garamond"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cormorant Garamond"; font-style: italic; font-weight: 400; font-display: swap;
+  src: url("../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-400-italic.woff2") format("woff2");
+}
 
 :root {
   color-scheme: light;
 
-  /* Type: system stack only (no web fonts, no proprietary fonts shipped). rem so text scales. */
+  /* Type: body = system stack (no proprietary fonts). Display = Cormorant Garamond with a serif fallback. rem so text scales. */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Cormorant Garamond", "Cormorant", Georgia, "Times New Roman", serif;
   --text-large-title: 2.25rem;  /* 36 */
-  --text-title1: 1.875rem;      /* 30 */
-  --text-title2: 1.4375rem;     /* 23 */
-  --text-headline: 1.0625rem;   /* 17, semibold */
+  --text-title1: 2.25rem;       /* 36: Cormorant runs small, so display sizes are larger than the sans scale */
+  --text-title2: 1.75rem;       /* 28 */
+  --text-headline: 1.0625rem;   /* 17, semibold (sans) */
   --text-body: 1.0625rem;       /* 17 */
   --text-subhead: 0.9375rem;    /* 15 */
   --text-footnote: 0.8125rem;   /* 13 */
-  --leading-tight: 1.25;
+  --text-eyebrow: 0.75rem;      /* 12, uppercase, tracked */
+  --leading-tight: 1.15;
   --leading-body: 1.55;
-  --tracking-display: -0.02em;  /* tighter tracking on large headings only */
+  --tracking-display: 0.005em;  /* serif headings: almost neutral */
+  --tracking-eyebrow: 0.2em;
 
-  /* Color, light: white and powder blue */
-  --bg: #f4f8fd;                 /* page: a breath of sky over white */
-  --bg-sky: #e8f1fc;             /* top of the page wash (body gradient), text still >= 6.7:1 */
-  --surface: #ffffff;
-  --surface-solid: #ffffff;      /* glass fallback */
-  --surface-tint: #edf4fd;       /* selected cards, info banners, golden-hour card */
-  --sky: #dbe9fb;                /* decoration only: no text on it */
-  --periwinkle: #c9d6f7;         /* decoration only: no text on it */
-  --text-primary: #0f1b2d;       /* ink navy */
-  --text-secondary: #44546b;     /* >= 4.5:1 even over glass above black */
-  --text-disabled: #55657c;
-  --disabled-bg: #e3ecf7;        /* tracks, skeletons, hover wash */
-  --accent: #2f5bd0;             /* deep periwinkle blue: links, primary buttons (white label 5.9:1) */
-  --accent-hover: #2447a8;       /* darker on hover (white label 8.3:1) */
-  --on-accent: #ffffff;
-  --gold: #b7791f;               /* decoration only (golden-hour edge), never text */
-  --twilight: #1c2a4a;           /* blue hour */
-  --on-twilight: #f4f8fd;
-  --focus: #1d4ed8;              /* >= 3:1 on page, surfaces and over glass above black */
-  --border: #7587a3;             /* input and control boundaries, >= 3:1 on every surface */
-  --line: #d5e1f1;               /* hairlines around cards: decorative only */
-  --divider: #d5e1f1;            /* decorative only */
-  --error: #b3261e;              /* error text, always with an icon and words */
+  /* Color, light: warm ivory, sage, dusty blue, deep ink */
+  --bg: #faf6ee;                 /* page: warm ivory */
+  --bg-sky: #e8eef0;             /* top of the page wash (body gradient): a breath of dusty blue */
+  --surface: #fffdf8;            /* cards, inputs: warm white */
+  --surface-solid: #fffdf8;      /* glass fallback */
+  --surface-tint: #f1efe3;       /* selected cards, info banners, golden-hour card: sage cream */
+  --panel: #e3ebf0;              /* soft dusty-blue band (testimonial). Ink text only. */
+  --sky: #d4e0e8;                /* decoration only: no text on it */
+  --periwinkle: #c3d2e0;         /* decoration only: no text on it (name kept from the old theme) */
+  --sage: #a9bba3;               /* decoration only: no text on it */
+  --text-primary: #1f2925;       /* deep ink with a green cast */
+  --text-secondary: #46514c;     /* >= 4.5:1 even over glass above black (5.07) */
+  --text-disabled: #5d6762;
+  --disabled-bg: #e6e8dd;        /* tracks, skeletons, hover wash */
+  --accent: #3e5c4a;             /* muted deep sage: links, primary buttons (cream label 7.3:1) */
+  --accent-hover: #2e4a3a;       /* darker on hover */
+  --on-accent: #fffdf8;
+  --eyebrow: #3d6079;            /* dusty-blue ink for small uppercase labels: 6.2:1 on page, 5.5:1 on --panel */
+  --gold: #b08a3e;               /* decoration only (golden-hour edge), never text */
+  --twilight: #263745;           /* blue hour */
+  --on-twilight: #f6f2e8;
+  --focus: #2a5a88;              /* >= 3:1 on page, surfaces, panel and over glass above black (4.4) */
+  --border: #758379;             /* input and control boundaries, >= 3:1 on every surface */
+  --line: #ded9c8;               /* hairlines around cards: decorative only */
+  --divider: #ded9c8;            /* decorative only */
+  --error: #a8281f;              /* error text, always with an icon and words */
   /* Botanical line drawings at the page edges (decoration only, aria-irrelevant, no text on it).
-     Over --bg: about 1.9:1 line vs page; primary text across a line still >= 10:1, secondary >= 4.6:1. */
-  --flora: rgb(111 134 214 / 0.38);
+     Sage on ivory: a line crossing text leaves primary text >= 9:1 and secondary text >= 5:1. */
+  --flora: rgb(116 143 112 / 0.4);
+
+  /* Photo scrims (hero, call-to-action band): white text over a photo is computed against a PURE WHITE photo behind.
+     ink rgb(22 32 27) at 0.64 over white = rgb(106 112 109): white text 5.0:1 (needs 4.5). The plateau must cover all text. */
+  --on-photo: #ffffff;
+  --scrim-strong: rgb(22 32 27 / 0.64);
+  --scrim-soft: rgb(22 32 27 / 0.34);
+  --on-photo-button: #f7f2e7;    /* cream primary button on a scrim, ink label 13:1 */
+  --on-photo-ink: #1f2925;       /* that label: the same ink in light and dark themes (the button is cream in both) */
+  --on-photo-button-hover: #ffffff;
 
   /* Continue with Google (auth pages only): Google's light button theme in BOTH colour schemes, so the G always sits on white.
      Values from a summary of Google's branding page (Unverified; re-check before launch). Text on fill is 16:1. */
@@ -60,25 +95,26 @@
   --google-text: #1f1f1f;
 
   /* Score colors: background of the badge, label text is --on-score. Never used without a text label. */
-  --score-great: #1e6b3a;
-  --score-good: #1f5f7a;
+  --score-great: #2f6a42;
+  --score-good: #2b5f7a;
   --score-fair: #7a4f00;
   --score-poor: #a12a2a;
   --on-score: #ffffff;
 
   /* Glass (regular variant). 0.8 fill keeps text legible without blur (iOS can't report Reduce Transparency) */
-  --glass-fill: rgb(255 255 255 / 0.8);
-  --glass-stroke: rgb(176 198 232 / 0.55);
-  --glass-dim-over-bright: rgb(8 18 40 / 0.4); /* dimming layer behind sheets */
+  --glass-fill: rgb(255 253 248 / 0.8);
+  --glass-stroke: rgb(169 187 163 / 0.55);
+  --glass-dim-over-bright: rgb(16 26 21 / 0.4); /* dimming layer behind sheets */
   --glass-blur: 20px;            /* keep <= 24px for mid-range Android */
 
-  /* Shape, space (4-pt grid), depth (3 levels: flat, raised, float), motion */
-  --radius-control: 14px; --radius-card: 24px; --radius-sheet: 32px; --radius-pill: 999px;
+  /* Shape, space (4-pt grid), depth (3 levels: flat, raised, float), motion. Boutique look: small radii on photos and cards. */
+  --radius-control: 10px; --radius-card: 16px; --radius-sheet: 24px; --radius-pill: 999px; --radius-photo: 3px;
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
-  --shadow-raised: 0 1px 2px rgb(30 60 120 / 0.06), 0 6px 18px rgb(30 60 120 / 0.07);
-  --shadow-float: 0 10px 32px rgb(30 60 120 / 0.14);
-  --shadow-float-up: 0 -8px 28px rgb(30 60 120 / 0.1);
-  --shadow-button: 0 6px 16px rgb(47 91 208 / 0.28);
+  --space-section: clamp(3rem, 8vw, 6rem); /* vertical rhythm between home sections */
+  --shadow-raised: 0 1px 2px rgb(40 55 45 / 0.06), 0 6px 18px rgb(40 55 45 / 0.07);
+  --shadow-float: 0 10px 32px rgb(40 55 45 / 0.14);
+  --shadow-float-up: 0 -8px 28px rgb(40 55 45 / 0.1);
+  --shadow-button: 0 6px 16px rgb(46 74 58 / 0.25);
   --target-min: 44px;
   /* Safe no-JS default for the sticky Pay bar (measured 150 px at 390 px wide, 209 px at 320 px / 200% text).
      book.ts overrides it at runtime from a ResizeObserver (style.setProperty on <main>). */
@@ -89,41 +125,44 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    /* Dark: deep navy ink with the same periwinkle hue */
-    --bg: #0b1424;
-    --bg-sky: #101d36;
-    --surface: #121e33;
-    --surface-solid: #121e33;
-    --surface-tint: #172742;
-    --sky: #22365a;
-    --periwinkle: #2d4373;
-    --text-primary: #eef3fb;
-    --text-secondary: #b4c2d8;
-    --text-disabled: #8fa1bd;
-    --disabled-bg: #1f2f4c;
-    --accent: #8fb4ff;
-    --accent-hover: #b0c8ff;
-    --on-accent: #0b1424;
-    --gold: #f0c27a;
-    --twilight: #07101f;
-    --on-twilight: #eef3fb;
-    --focus: #a9c6ff;
-    --border: #6f84a6;
-    --line: #26385a;
-    --divider: #26385a;
-    --error: #ff9b94;
-    --flora: rgb(169 198 255 / 0.3); /* decoration only; primary text across a line stays >= 8:1 */
+    /* Dark: deep warm forest night, cream text, sage and dusty blue accents */
+    --bg: #131b17;
+    --bg-sky: #17232a;
+    --surface: #1b2621;
+    --surface-solid: #1b2621;
+    --surface-tint: #223029;
+    --panel: #1d2b33;
+    --sky: #2b3f4a;
+    --periwinkle: #34495a;
+    --sage: #5d7a63;
+    --text-primary: #f4efe3;
+    --text-secondary: #c0cac0;
+    --text-disabled: #9aa89c;
+    --disabled-bg: #2a3830;
+    --accent: #a9c8b0;
+    --accent-hover: #c4dcc9;
+    --on-accent: #12201a;
+    --eyebrow: #9fc0d8;
+    --gold: #e0bd7a;
+    --twilight: #0c1419;
+    --on-twilight: #f4efe3;
+    --focus: #9cc6ea;
+    --border: #7f9487;
+    --line: #2f3f37;
+    --divider: #2f3f37;
+    --error: #ff9d94;
+    --flora: rgb(150 180 150 / 0.3); /* decoration only; text across a line stays >= 5:1 */
 
     /* Dark badges are light tints with dark text */
     --score-great: #6fcf8e;
     --score-good: #7cc4d8;
     --score-fair: #f0b84a;
     --score-poor: #ff8a80;
-    --on-score: #0b1424;
+    --on-score: #12201a;
 
-    --glass-fill: rgb(14 24 42 / 0.82); /* >= 0.8 so the focus ring and secondary text hold over a white sky */
-    --glass-stroke: rgb(190 210 255 / 0.16);
-    --glass-dim-over-bright: rgb(2 6 16 / 0.6);
+    --glass-fill: rgb(19 28 24 / 0.84); /* >= 0.8 so the focus ring and secondary text hold over a white sky */
+    --glass-stroke: rgb(169 200 176 / 0.18);
+    --glass-dim-over-bright: rgb(4 10 7 / 0.6);
     --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px rgb(0 0 0 / 0.3);
     --shadow-float: 0 10px 32px rgb(0 0 0 / 0.55);
     --shadow-float-up: 0 -8px 28px rgb(0 0 0 / 0.45);
@@ -134,37 +173,40 @@
 /* The user chose dark with the switch: the SAME values as the media block above (keep them identical). */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b1424;
-  --bg-sky: #101d36;
-  --surface: #121e33;
-  --surface-solid: #121e33;
-  --surface-tint: #172742;
-  --sky: #22365a;
-  --periwinkle: #2d4373;
-  --text-primary: #eef3fb;
-  --text-secondary: #b4c2d8;
-  --text-disabled: #8fa1bd;
-  --disabled-bg: #1f2f4c;
-  --accent: #8fb4ff;
-  --accent-hover: #b0c8ff;
-  --on-accent: #0b1424;
-  --gold: #f0c27a;
-  --twilight: #07101f;
-  --on-twilight: #eef3fb;
-  --focus: #a9c6ff;
-  --border: #6f84a6;
-  --line: #26385a;
-  --divider: #26385a;
-  --error: #ff9b94;
-  --flora: rgb(169 198 255 / 0.3);
+  --bg: #131b17;
+  --bg-sky: #17232a;
+  --surface: #1b2621;
+  --surface-solid: #1b2621;
+  --surface-tint: #223029;
+  --panel: #1d2b33;
+  --sky: #2b3f4a;
+  --periwinkle: #34495a;
+  --sage: #5d7a63;
+  --text-primary: #f4efe3;
+  --text-secondary: #c0cac0;
+  --text-disabled: #9aa89c;
+  --disabled-bg: #2a3830;
+  --accent: #a9c8b0;
+  --accent-hover: #c4dcc9;
+  --on-accent: #12201a;
+  --eyebrow: #9fc0d8;
+  --gold: #e0bd7a;
+  --twilight: #0c1419;
+  --on-twilight: #f4efe3;
+  --focus: #9cc6ea;
+  --border: #7f9487;
+  --line: #2f3f37;
+  --divider: #2f3f37;
+  --error: #ff9d94;
+  --flora: rgb(150 180 150 / 0.3);
   --score-great: #6fcf8e;
   --score-good: #7cc4d8;
   --score-fair: #f0b84a;
   --score-poor: #ff8a80;
-  --on-score: #0b1424;
-  --glass-fill: rgb(14 24 42 / 0.82);
-  --glass-stroke: rgb(190 210 255 / 0.16);
-  --glass-dim-over-bright: rgb(2 6 16 / 0.6);
+  --on-score: #12201a;
+  --glass-fill: rgb(19 28 24 / 0.84);
+  --glass-stroke: rgb(169 200 176 / 0.18);
+  --glass-dim-over-bright: rgb(4 10 7 / 0.6);
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px rgb(0 0 0 / 0.3);
   --shadow-float: 0 10px 32px rgb(0 0 0 / 0.55);
   --shadow-float-up: 0 -8px 28px rgb(0 0 0 / 0.45);

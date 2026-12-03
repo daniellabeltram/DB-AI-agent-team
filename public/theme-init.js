@@ -5,7 +5,7 @@
     var t = localStorage.getItem("pb-theme");
     if (t !== "light" && t !== "dark") return;
     document.documentElement.setAttribute("data-theme", t);
-    var c = t === "dark" ? "#0b1424" : "#f4f8fd";
+    var c = t === "dark" ? "#131b17" : "#faf6ee";
     var m = document.querySelectorAll('meta[name="theme-color"]');
     for (var i = 0; i < m.length; i++) {
       m[i].removeAttribute("media");

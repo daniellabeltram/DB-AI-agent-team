@@ -100,8 +100,8 @@ export function renderHome(ctx: PageContext): void {
   const quote = h(
     "figure",
     { class: "quote-band" },
-    h("blockquote", {}, h("p", {}, T.quote)),
-    h("figcaption", {}, `— ${T.quoteBy}`),
+    h("blockquote", { class: "quote-band__quote" }, h("p", {}, T.quote)),
+    h("figcaption", { class: "quote-band__by" }, `— ${T.quoteBy}`),
   );
 
   const cta = h(
@@ -110,7 +110,7 @@ export function renderHome(ctx: PageContext): void {
     h("img", { class: "cta-band__img", src: "/work/couple-sunset-1280.webp", srcset: "/work/couple-sunset-640.webp 427w, /work/couple-sunset-1280.webp 853w", sizes: "100vw", alt: T.ctaAlt, width: 853, height: 1280, loading: "lazy", decoding: "async" }),
     h(
       "div",
-      { class: "cta-band__body" },
+      { class: "cta-band__overlay" },
       h("h2", { class: "display", id: "cta-title" }, T.ctaHeading),
       h("p", {}, T.ctaText),
       h("a", { class: "btn", href: "/book", "data-link": "" }, T.ctaLink),

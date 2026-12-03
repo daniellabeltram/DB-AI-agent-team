@@ -1,0 +1,250 @@
+/* Boutique photographer layout (Sable): hero, intro, selected works, portfolio chips, quote band, call-to-action band.
+   Imported at the top of base.css, so it ships in the same stylesheet. Colors come from tokens.css only.
+   No inline styles anywhere (CSP style-src 'self').
+
+   CLASS CONTRACT (frontend-engineer renders exactly these)
+     .eyebrow                         small tracked uppercase label (sans). Inside .hero__overlay / .cta-band__overlay it turns white.
+     .display                         display-serif heading for h2 (use .display--caps for tracked capitals)
+     section.hero > img.hero__img + div.hero__overlay > p.eyebrow, h1.hero__title, p.hero__subtitle, div.hero__actions
+     section.intro > div.intro__photos > img.intro__photo (1 or 2) + div.intro__text > p.eyebrow, h2.display, p, a.btn
+     section.works > h2.display + div.works__grid > figure.works__item > img + figcaption.works__caption
+     div.portfolio > div.portfolio__filters[role=group] > button.chip[aria-pressed] ..., then div.works__grid
+     section.quote-band > blockquote.quote-band__quote + p.quote-band__by
+     section.cta-band > img.cta-band__img + div.cta-band__overlay > h2.display, p, a.btn
+   Full-bleed bands (.hero, .quote-band, .cta-band) break out of the centered .page column with 100vw. A .page that directly
+   contains .hero, .intro, .works or .portfolio widens to 64rem (or add .page--wide yourself). The booking wizard and forms keep
+   their 36rem column. Photos always need width and height attributes (no layout shift) and alt text (decorative: alt="").
+
+   TEXT OVER PHOTOS: white text on the scrim is >= 4.5:1 even if the photo behind is pure white (see tokens.css, --scrim-strong).
+   The scrim is a radial plateau centred on the text. Keep every line of text inside .hero__overlay / .cta-band__overlay
+   children (max-width 40rem) so it stays on the plateau. */
+
+/* ---------- Eyebrow and display type ---------- */
+.eyebrow {
+  margin: 0 0 var(--space-3);
+  font: 600 var(--text-eyebrow) / 1.4 var(--font);
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--eyebrow);
+}
+.display {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(2rem, 1.4rem + 2.8vw, 3.25rem);
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.display--caps { text-transform: uppercase; letter-spacing: 0.06em; font-size: clamp(1.75rem, 1.2rem + 2.6vw, 3rem); }
+
+/* ---------- Wider column on the pages that carry the photo grid ---------- */
+.page--wide, .page--home, .page--portfolio,
+.page:has(.hero), .page:has(.intro), .page:has(.works), .page:has(.portfolio) { max-width: 64rem; }
+/* the hero sits flush under the header; a closing CTA band sits flush above the footer */
+.page:has(.hero:first-child) { padding-top: 0; }
+.page:has(.cta-band:last-child) { padding-bottom: 0; }
+
+/* ---------- Hero (home) ---------- */
+.hero, .cta-band {
+  position: relative; isolation: isolate;
+  display: grid;                       /* the overlay stretches over the photo and grows with its text (200% zoom safe) */
+  width: 100vw; max-width: none;
+  margin-inline: calc(50% - 50vw);
+  overflow: hidden;
+  background: var(--twilight);         /* shows while the photo loads */
+  color: var(--on-photo);
+}
+.hero { min-height: 70vh; min-height: 70svh; margin-block: 0 var(--space-section); }
+.hero__img, .cta-band__img {
+  position: absolute; inset: 0; z-index: -1;
+  width: 100%; height: 100%; max-width: none;
+  object-fit: cover;
+}
+.hero__overlay, .cta-band__overlay {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0;
+  padding: clamp(3rem, 9vw, 6rem) max(var(--space-5), env(safe-area-inset-right, 0px)) clamp(3rem, 9vw, 6rem) max(var(--space-5), env(safe-area-inset-left, 0px));
+  text-align: center;
+  /* scrim plateau (alpha 0.64 up to 60% of the ellipse) then a gentle vignette to 0.34 at the edges */
+  background: radial-gradient(ellipse 140% 100% at 50% 50%, var(--scrim-strong) 0, var(--scrim-strong) 60%, var(--scrim-soft) 100%);
+  color: var(--on-photo);
+  text-shadow: 0 1px 14px rgb(0 0 0 / 0.35);
+  forced-color-adjust: none;           /* keep the authored scrim and white text in Windows high-contrast */
+}
+.hero__overlay > *, .cta-band__overlay > * { max-width: 40rem; }
+/* wide screens: a narrower plateau (58% x 75% of the box, 60% of it solid) so the photo breathes at the sides;
+   text is capped at 40rem, which at 64rem wide is +-31% of the width, inside the +-34.8% plateau */
+@media (min-width: 64rem) {
+  .hero__overlay, .cta-band__overlay {
+    background: radial-gradient(ellipse 58% 75% at 50% 50%, var(--scrim-strong) 0, var(--scrim-strong) 60%, var(--scrim-soft) 100%);
+  }
+}
+.hero .eyebrow, .cta-band .eyebrow { color: inherit; }
+.hero__title {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display); font-weight: 500;
+  font-size: clamp(2rem, 1.2rem + 4.5vw, 4.25rem);
+  line-height: 1.1;
+  letter-spacing: 0.14em; text-transform: uppercase;
+  color: inherit;
+  text-wrap: balance; overflow-wrap: break-word;
+}
+.hero__subtitle { margin: 0 0 var(--space-6); font-size: 1.0625rem; line-height: 1.5; color: inherit; }
+.hero__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+
+/* Buttons on a scrim: cream fill with ink label, or a white outline with white label (both >= 4.5:1 on the plateau). */
+.hero .btn, .cta-band .btn {
+  text-transform: uppercase; letter-spacing: 0.14em; font-size: var(--text-footnote);
+  padding-inline: var(--space-8);
+  text-shadow: none;
+  box-shadow: none;
+}
+.hero .btn--primary, .cta-band .btn--primary { background: var(--on-photo-button); color: var(--on-photo-ink); border-color: var(--on-photo-button); }
+.hero .btn--secondary, .cta-band .btn--secondary { background: transparent; color: var(--on-photo); border-color: var(--on-photo); }
+@media (hover: hover) {
+  .hero .btn--primary:not([disabled]):hover, .cta-band .btn--primary:not([disabled]):hover { background: var(--on-photo-button-hover); border-color: var(--on-photo-button-hover); }
+  .hero .btn--secondary:not([disabled]):hover, .cta-band .btn--secondary:not([disabled]):hover { background: var(--scrim-strong); }
+}
+/* The CTA band uses a plain .btn (no modifier): style it like the cream primary so it is never an unstyled button on a photo. */
+.cta-band .btn:not(.btn--primary):not(.btn--secondary) { background: var(--on-photo-button); color: var(--on-photo-ink); border-color: var(--on-photo-button); }
+@media (hover: hover) {
+  .cta-band .btn:not(.btn--primary):not(.btn--secondary):hover { background: var(--on-photo-button-hover); border-color: var(--on-photo-button-hover); }
+}
+.hero :focus-visible, .cta-band :focus-visible { outline-color: var(--on-photo); }
+.page--home .hero, .page--home .cta-band, .page--home .quote-band { max-width: none; }
+
+/* ---------- Intro / meet Daniella ---------- */
+.intro { display: grid; gap: clamp(2rem, 6vw, 4rem); align-items: center; margin-block: var(--space-section); }
+.intro__photos { display: grid; grid-template-columns: 1.15fr 1fr; gap: var(--space-3); align-items: start; }
+.intro__photo {
+  display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover;
+  border-radius: var(--radius-photo); background: var(--sky);
+}
+.intro__photo:nth-child(2) { margin-top: clamp(2rem, 10vw, 4.5rem); }   /* the second photo sits lower, like the demo */
+.intro__photo:only-child { grid-column: 1 / -1; aspect-ratio: 4 / 5; }
+.intro__text { max-width: 32rem; }
+.intro__text p { color: var(--text-primary); }
+.intro__text .btn { margin-top: var(--space-3); }
+@media (min-width: 48rem) {
+  .intro { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+}
+
+/* ---------- Selected works (masonry with CSS columns) and the portfolio ---------- */
+.works { margin-block: var(--space-section); }
+.works > .eyebrow, .works > .display { text-align: center; }
+.works > .display { margin-bottom: clamp(1.5rem, 4vw, 2.5rem); }
+.works__grid { column-count: 2; column-gap: var(--space-3); }
+.works__item { margin: 0 0 var(--space-3); break-inside: avoid; -webkit-column-break-inside: avoid; page-break-inside: avoid; }
+.works__item[hidden] { display: none; }
+/* Portfolio photo button: a bare wrapper around the image (reset), full width, zoom-in cursor, visible focus ring. */
+.works__open {
+  display: block; width: 100%; margin: 0; padding: 0;
+  background: none; border: 0; border-radius: var(--radius-photo);
+  color: inherit; font: inherit; text-align: inherit; cursor: zoom-in;
+}
+.works__open:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.works__item img { display: block; width: 100%; height: auto; border-radius: var(--radius-photo); background: var(--sky); }
+.works__caption {
+  margin-top: var(--space-2);
+  font-size: var(--text-eyebrow); line-height: 1.4; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--text-secondary);
+}
+@media (min-width: 48rem) {
+  .works__grid { column-count: 3; column-gap: var(--space-4); }
+  .works__item { margin-bottom: var(--space-4); }
+}
+/* gentle lift, only for people who allow motion and have a hover device */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .works__item { transition: transform var(--motion-base) var(--ease-out); }
+  .works__item img { transition: box-shadow var(--motion-base) var(--ease-out); }
+  .works__item:hover { transform: translateY(-4px); }
+  .works__item:hover img { box-shadow: var(--shadow-float); }
+}
+
+.portfolio { margin-block: var(--space-6) var(--space-section); }
+.portfolio__filters { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin: 0 0 var(--space-8); }
+.portfolio__filters ~ .works { margin-block-start: var(--space-4); }
+.chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--target-min); min-width: var(--target-min);
+  padding: var(--space-2) var(--space-5);
+  background: var(--surface); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  font: 600 var(--text-footnote) / 1.2 var(--font); letter-spacing: 0.12em; text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+/* pressed = filled sage + a check mark, so it never relies on color alone */
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chip[aria-pressed="true"]::before { content: "\2713" / ""; font-size: 0.9em; }
+@media (hover: hover) { .chip[aria-pressed="false"]:hover { background: var(--surface-tint); } }
+
+/* ---------- Lightbox (native dialog, appended to body) ----------
+   The close button is solid cream with an ink label (13:1) so it never depends on the photo behind it; it sits above the
+   image, not on it. The focus ring is white against the near-black backdrop. */
+dialog.lightbox {
+  display: none;
+  margin: auto; padding: 0; border: 0; background: transparent; color: var(--on-photo);
+  max-width: 92vw; max-height: 88vh; max-height: 88dvh; overflow: visible;
+}
+dialog.lightbox[open] { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
+dialog.lightbox::backdrop { background: rgb(10 16 13 / 0.9); }
+.lightbox__img {
+  display: block; width: auto; height: auto; max-width: 92vw;
+  max-height: calc(88vh - 3.5rem); max-height: calc(88dvh - 3.5rem);
+  object-fit: contain; border-radius: var(--radius-photo);
+}
+.lightbox__close {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: var(--target-min); min-height: var(--target-min); padding: var(--space-2) var(--space-5);
+  background: var(--on-photo-button); color: var(--on-photo-ink);
+  border: 2px solid var(--on-photo-button); border-radius: var(--radius-pill);
+  font: 600 var(--text-footnote) / 1.2 var(--font); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer;
+}
+.lightbox__close:focus-visible, .lightbox__img:focus-visible { outline: 3px solid var(--on-photo); outline-offset: 3px; }
+@media (hover: hover) { .lightbox__close:hover { background: var(--on-photo-button-hover); border-color: var(--on-photo-button-hover); } }
+
+/* ---------- Testimonial band ---------- */
+.quote-band {
+  width: 100vw; max-width: none;
+  margin-inline: calc(50% - 50vw); margin-block: var(--space-section);
+  padding: clamp(3rem, 9vw, 6rem) max(var(--space-5), env(safe-area-inset-right, 0px)) clamp(3rem, 9vw, 6rem) max(var(--space-5), env(safe-area-inset-left, 0px));
+  background: var(--panel); color: var(--text-primary);
+  text-align: center;
+}
+.quote-band > * { max-width: 44rem; margin-inline: auto; }
+.quote-band__quote {
+  margin-block: 0 var(--space-5);
+  font-family: var(--font-display); font-style: italic; font-weight: 400;
+  font-size: clamp(1.5rem, 1.1rem + 2vw, 2.25rem); line-height: 1.35;
+  text-wrap: balance;
+}
+.quote-band__quote::before { content: "\201C" / ""; display: block; margin-bottom: var(--space-2); font-size: 4rem; line-height: 0.6; color: var(--sage); }
+.quote-band__by { margin-block: 0; font: 600 var(--text-eyebrow) / 1.4 var(--font); letter-spacing: var(--tracking-eyebrow); text-transform: uppercase; color: var(--text-secondary); }
+
+/* ---------- Closing call-to-action band ---------- */
+.cta-band { min-height: clamp(26rem, 60vh, 38rem); margin-block: var(--space-section) 0; }
+.cta-band .display {
+  color: inherit; text-transform: uppercase; letter-spacing: 0.08em;
+  font-size: clamp(1.75rem, 1.2rem + 3.5vw, 3.25rem);
+}
+.cta-band__overlay p { margin: 0 0 var(--space-6); font-size: 1.0625rem; line-height: 1.5; color: inherit; }
+
+/* ---------- Flora and wide screens ----------
+   The botanicals are fixed behind everything (z-index -1), so full-bleed photos and the tinted band simply cover them.
+   On the photo pages the 64rem column leaves room for the 12rem sprigs only from 88rem; between 48rem and 88rem they would
+   run behind the grid and the intro text, so they step aside there. */
+@media (min-width: 48rem) and (max-width: 87.99rem) {
+  body:has(.hero)::before, body:has(.hero)::after,
+  body:has(.works)::before, body:has(.works)::after,
+  body:has(.intro)::before, body:has(.intro)::after { display: none; }
+}
+
+/* ---------- More contrast: a nearly solid scrim ---------- */
+@media (prefers-contrast: more) {
+  :root:root:root { --scrim-strong: rgb(22 32 27 / 0.88); --scrim-soft: rgb(22 32 27 / 0.88); }
+  .hero__overlay, .cta-band__overlay { text-shadow: none; }
+}

@@ -6,7 +6,7 @@ import { UI } from "./ui-text";
 
 export type ThemeChoice = "light" | "dark";
 export const THEME_KEY = "pb-theme";
-export const THEME_COLORS: Readonly<Record<ThemeChoice, string>> = { light: "#f4f8fd", dark: "#0b1424" };
+export const THEME_COLORS: Readonly<Record<ThemeChoice, string>> = { light: "#faf6ee", dark: "#131b17" };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const DARK_QUERY = "(prefers-color-scheme: dark)";

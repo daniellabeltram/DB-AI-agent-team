@@ -11,7 +11,8 @@
   padding-right: max(var(--space-4), env(safe-area-inset-right, 0px));
   border-bottom: 1px solid var(--line);
 }
-.site-header__brand { color: var(--text-primary); font-weight: 600; font-size: 1.1875rem; letter-spacing: -0.01em; text-decoration: none; display: inline-flex; align-items: center; min-height: var(--target-min); }
+/* Brand: the display serif in small spaced capitals, like a boutique studio mark. */
+.site-header__brand { color: var(--text-primary); font-family: var(--font-display); font-weight: 600; font-size: 1.25rem; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.2; text-decoration: none; display: inline-flex; align-items: center; min-height: var(--target-min); }
 /* Header order in the DOM: brand, theme switch, greeting, nav. The brand takes the free space so the rest sit together at the end. */
 .site-header { justify-content: flex-start; }
 .site-header__brand { margin-inline-end: auto; }
@@ -49,6 +50,9 @@
   display: inline-flex; align-items: center; min-height: var(--target-min);
   color: var(--text-primary); font-weight: 600;
 }
+/* Minimal top nav: small tracked capitals (footer links keep normal case). */
+.site-nav__link { font-size: var(--text-footnote); letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; }
+.site-nav__link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.35em; }
 /* Current page in the header nav: ink text with a blue underline (never accent text on glass). */
 .site-nav__link[aria-current="page"] { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 3px; text-underline-offset: 0.35em; }
 .banners { display: flex; flex-direction: column; gap: var(--space-2); max-width: 36rem; margin-inline: auto; padding-inline: var(--space-4); }

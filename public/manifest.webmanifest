@@ -6,8 +6,8 @@
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f4f8fd",
-  "theme_color": "#f4f8fd",
+  "background_color": "#faf6ee",
+  "theme_color": "#faf6ee",
   "orientation": "portrait",
   "categories": ["photography", "lifestyle"],
   "icons": [
