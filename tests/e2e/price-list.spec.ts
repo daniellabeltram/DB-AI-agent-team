@@ -7,7 +7,7 @@ import { addDays, chooseSession, expectNoAxeViolations, expectStep, fillToReview
 test.use({ serviceWorkers: "block" });
 
 const DATE = addDays(floridaToday(), 30);
-const where = { date: DATE, location: "miami-beach", locationName: "Miami Beach" } as const;
+const where = { date: DATE, location: "boynton-beach", locationName: "Boynton Beach" } as const;
 
 async function text200(page: Page): Promise<void> {
   await page.evaluate(() => {

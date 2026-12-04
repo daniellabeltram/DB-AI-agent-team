@@ -53,7 +53,7 @@ test.describe("booking happy path", () => {
     await startBooking(page);
 
     // Step 1 to 4 are axe-scanned in a.spec; here we walk them for real.
-    await fillToReview(page, { pkg: "engagement", date: DATE, backup: BACKUP, location: "key-biscayne", locationName: "Key Biscayne", adults: 3, children: 2, name: "Test Client", email: "test.client+shoot@example.com", notes: "Synthetic note" });
+    await fillToReview(page, { pkg: "engagement", date: DATE, backup: BACKUP, location: "wellington", locationName: "Wellington", adults: 3, children: 2, name: "Test Client", email: "test.client+shoot@example.com", notes: "Synthetic note" });
 
     // Review: exact money in the Price summary and on the Pay button (D-007 A1: engagement 70000 / 14000 / 56000).
     const price = page.getByRole("region", { name: "Price summary" });
@@ -103,7 +103,7 @@ test.describe("booking happy path", () => {
     expect(body.get("consent")).toBe("yes");
     expect(body.get("preferred_date")).toBe(DATE);
     expect(body.get("backup_date")).toBe(BACKUP);
-    expect(body.get("location")).toBe("key-biscayne");
+    expect(body.get("location")).toBe("wellington");
     expect(body.get("adults")).toBe("3");
     expect(body.get("children")).toBe("2");
     expect(body.get("name")).toBe("Test Client");
@@ -160,7 +160,7 @@ test.describe("booking happy path", () => {
       const forms = await mockForms(page);
       const stripe = await mockStripe(page);
       await startBooking(page);
-      await fillToReview(page, { pkg, date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+      await fillToReview(page, { pkg, date: DATE, location: "boynton-beach", locationName: "Boynton Beach" });
       await expect(page.getByRole("button", { name: `Pay ${label} deposit with Stripe` })).toBeVisible();
       await expect(page.getByRole("region", { name: "Price summary" }).locator(".price-line--total")).toContainText(label);
       await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
@@ -189,7 +189,7 @@ test("a specific start time is sent as time_of_day=specific with 'Preferred time
   await expect(page.getByText("Please choose a start time.").first()).toBeVisible();
   await page.getByLabel(/^Start time/).fill("17:30");
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("radio", { name: /Miami Beach/ }).check({ force: true });
+  await page.getByRole("radio", { name: /Boynton Beach/ }).check({ force: true });
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel(/^Your name/).fill("Time Tester");
   await page.getByRole("textbox", { name: /^Email/ }).fill("time.tester@example.com");
@@ -216,7 +216,7 @@ test.describe("failure path (E1-E8)", () => {
       const forms = await mockForms(page, respond);
       const stripe = await mockStripe(page);
       await startBooking(page);
-      await fillToReview(page, { pkg: "engagement", date: DATE, location: "miami-beach", locationName: "Miami Beach", name: "Fail Tester", email: "fail.tester@example.com" });
+      await fillToReview(page, { pkg: "engagement", date: DATE, location: "boynton-beach", locationName: "Boynton Beach", name: "Fail Tester", email: "fail.tester@example.com" });
       await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
       const pay = page.getByRole("button", { name: "Pay $140.00 deposit with Stripe" });
       await pay.click();
@@ -251,7 +251,7 @@ test.describe("failure path (E1-E8)", () => {
     await mockForms(page, () => ({ status: 500 }));
     const stripe = await mockStripe(page);
     await startBooking(page);
-    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "boynton-beach", locationName: "Boynton Beach" });
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
     const pay = page.getByRole("button", { name: /deposit with Stripe/ });
     const alert = page.getByRole("alert").filter({ hasText: "We couldn't send your request" });
@@ -268,7 +268,7 @@ test.describe("failure path (E1-E8)", () => {
     const forms = await mockForms(page, () => ({ status: 200 }));
     await mockStripe(page);
     await startBooking(page);
-    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "boynton-beach", locationName: "Boynton Beach" });
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
     const pay = page.getByRole("button", { name: /deposit with Stripe/ });
     await pay.dblclick();
@@ -328,7 +328,7 @@ test.describe("offline (O1-O6)", () => {
     const stripe = await mockStripe(context);
     await mockForecast(context);
     await page.goto("/book");
-    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "boynton-beach", locationName: "Boynton Beach" });
     await context.setOffline(true);
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).focus();
     await page.keyboard.press("Enter");
@@ -353,7 +353,7 @@ test.describe("offline (O1-O6)", () => {
 test("Enter inside a text input on step 4 triggers Continue, not a submit to the network (B4.11)", async ({ page }) => {
   const forms = await mockForms(page);
   await startBooking(page);
-  await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+  await fillToReview(page, { pkg: "real-estate", date: DATE, location: "boynton-beach", locationName: "Boynton Beach" });
   await page.getByRole("button", { name: "Back" }).click();
   await expectStep(page, 4);
   await page.getByLabel(/^Your name/).press("Enter");
@@ -376,7 +376,7 @@ test("steps are a11y-clean (axe) with answers present", async ({ page }) => {
   await page.getByLabel(/^Preferred date/).fill(DATE);
   await page.getByRole("button", { name: "Continue" }).click();
   await expectStep(page, 3);
-  await page.getByRole("radio", { name: /Key Biscayne/ }).check({ force: true });
+  await page.getByRole("radio", { name: /Wellington/ }).check({ force: true });
   await expect(page.getByRole("region", { name: "Golden hour" }).getByText(/Arrive by/)).toBeVisible();
   await expectNoAxeViolations(page, "book step 3 (forecast card shown)");
   await page.getByRole("button", { name: "Continue" }).click();
@@ -399,7 +399,7 @@ test("steps are a11y-clean (axe) with answers present", async ({ page }) => {
 test("F-2 [O3, B5] 'Save my request and send it later' is hidden while online and nothing has failed", async ({ page }) => {
   await mockForecast(page);
   await page.goto("/book");
-  await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+  await fillToReview(page, { pkg: "real-estate", date: DATE, location: "boynton-beach", locationName: "Boynton Beach" });
   await expect(page.getByRole("button", { name: /deposit with Stripe/ })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Save my request and send it later" })).toBeHidden();
 });

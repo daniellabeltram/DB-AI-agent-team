@@ -92,7 +92,7 @@ test.describe("with stored booking data", () => {
     const stripe = await mockStripe(page);
     await mockForecast(page);
     await page.goto("/book");
-    await fillToReview(page, { pkg: "headshots-rush", date: addDays(floridaToday(), 20), backup: addDays(floridaToday(), 21), location: "miami-beach", locationName: "Miami Beach", name: "Journey Tester", email: "journey.tester@example.com", notes: "synthetic" });
+    await fillToReview(page, { pkg: "headshots-rush", date: addDays(floridaToday(), 20), backup: addDays(floridaToday(), 21), location: "boynton-beach", locationName: "Boynton Beach", name: "Journey Tester", email: "journey.tester@example.com", notes: "synthetic" });
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
     await page.getByRole("button", { name: "Pay $50.00 deposit with Stripe" }).click();
     await page.waitForURL("https://buy.stripe.com/**");

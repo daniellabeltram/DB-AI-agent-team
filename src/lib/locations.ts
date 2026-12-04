@@ -3,12 +3,13 @@
 // uses coordinates from this table, never from the request.
 
 export const LOCATION_IDS = [
-  "miami-beach",
-  "key-biscayne",
-  "coral-gables",
-  "fort-lauderdale-beach",
-  "delray-beach",
+  "port-st-lucie",
+  "wellington",
   "west-palm-beach",
+  "boynton-beach",
+  "delray-beach",
+  "fort-lauderdale-beach",
+  "coral-gables",
 ] as const;
 
 export type LocationId = (typeof LOCATION_IDS)[number];
@@ -25,8 +26,10 @@ export interface Location {
 }
 
 export const LOCATIONS: Readonly<Record<LocationId, Location>> = {
-  "miami-beach": { id: "miami-beach", name: "Miami Beach (South Pointe)", lat: 25.768, lon: -80.134, beach: true, verifyBeforeLaunch: true },
-  "key-biscayne": { id: "key-biscayne", name: "Key Biscayne", lat: 25.691, lon: -80.163, beach: true, verifyBeforeLaunch: true },
+  // Owner request 2026-12-04: Port St. Lucie, Wellington and Boynton Beach replace Miami Beach and Key Biscayne.
+  "port-st-lucie": { id: "port-st-lucie", name: "Port St. Lucie", lat: 27.293, lon: -80.35, beach: false, verifyBeforeLaunch: true },
+  "wellington": { id: "wellington", name: "Wellington", lat: 26.659, lon: -80.241, beach: false, verifyBeforeLaunch: true },
+  "boynton-beach": { id: "boynton-beach", name: "Boynton Beach (Oceanfront Park)", lat: 26.528, lon: -80.06, beach: true, verifyBeforeLaunch: true },
   "coral-gables": { id: "coral-gables", name: "Coral Gables", lat: 25.722, lon: -80.268, beach: false, verifyBeforeLaunch: true },
   "fort-lauderdale-beach": { id: "fort-lauderdale-beach", name: "Fort Lauderdale Beach", lat: 26.122, lon: -80.104, beach: true, verifyBeforeLaunch: true },
   "delray-beach": { id: "delray-beach", name: "Delray Beach", lat: 26.462, lon: -80.073, beach: true, verifyBeforeLaunch: true },

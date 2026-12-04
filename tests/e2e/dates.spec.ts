@@ -145,7 +145,7 @@ test.describe("date field rules on the live clock", () => {
 
   test("a ?date= query from the planner prefills the booking date, and an out-of-range one is dropped (D11)", async ({ page }) => {
     const ok = addDays(floridaToday(), 5);
-    await page.goto(`/book?package=real-estate&date=${ok}&location=miami-beach`);
+    await page.goto(`/book?package=real-estate&date=${ok}&location=boynton-beach`);
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByLabel(/^Preferred date/)).toHaveValue(ok);
     await page.evaluate(() => sessionStorage.clear());

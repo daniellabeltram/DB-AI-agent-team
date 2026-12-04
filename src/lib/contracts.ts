@@ -126,7 +126,7 @@ export const QUESTIONNAIRE_FIELDS = [
 ] as const;
 export type QuestionnaireField = (typeof QUESTIONNAIRE_FIELDS)[number];
 
-/** Query parameter → prefilled field: /questionnaire?ref=PB-20261221-K7Q3&package=engagement&date=2026-12-21&location=key-biscayne */
+/** Query parameter → prefilled field: /questionnaire?ref=PB-20261221-K7Q3&package=engagement&date=2026-12-21&location=wellington */
 export const QUESTIONNAIRE_QUERY = {
   ref: "booking_ref",
   package: "package",

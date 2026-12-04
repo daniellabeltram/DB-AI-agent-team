@@ -13,7 +13,7 @@ const NOW = new Date("2026-12-01T15:00:00Z");
 function filled() {
   const s = defaultState();
   Object.assign(s, {
-    package: "engagement", preferred_date: "2026-12-21", time_of_day: "evening", location: "key-biscayne",
+    package: "engagement", preferred_date: "2026-12-21", time_of_day: "evening", location: "wellington",
     name: "Test Client", email: "test@example.com", consent: "yes", terms_accepted: "yes",
   });
   return s;
@@ -42,8 +42,8 @@ describe("text helpers", () => {
 
 describe("booking state", () => {
   it("prefills from the query and drops out-of-range dates silently", () => {
-    const ok = applyQuery(defaultState(), new URLSearchParams("package=engagement&location=key-biscayne&date=2026-12-21"), NOW);
-    expect(ok).toMatchObject({ package: "engagement", location: "key-biscayne", preferred_date: "2026-12-21" });
+    const ok = applyQuery(defaultState(), new URLSearchParams("package=engagement&location=wellington&date=2026-12-21"), NOW);
+    expect(ok).toMatchObject({ package: "engagement", location: "wellington", preferred_date: "2026-12-21" });
     const bad = applyQuery(defaultState(), new URLSearchParams("package=nope&location=x&date=2020-01-01"), NOW);
     expect(bad).toMatchObject({ package: "", location: "", preferred_date: "" });
     // removed packages from old emailed links fall back to "Choose a session"
@@ -166,7 +166,7 @@ describe("ScoreBadge", () => {
 
 describe("GoldenHourCard", () => {
   const forecast = {
-    location: "key-biscayne", date: "2026-12-05",
+    location: "wellington", date: "2026-12-05",
     sun: { sunrise: "2026-12-05T06:55", sunset: "2026-12-05T17:34", goldenStart: "2026-12-05T17:03", goldenEnd: "2026-12-05T17:52", blueEnd: "2026-12-05T18:15", azimuthSunset: 244 },
     hourly: [], score: { value: 86, label: "Great", reasons: ["Light breeze"] },
     confidence: { level: "high", note: "x" },
@@ -178,14 +178,14 @@ describe("GoldenHourCard", () => {
     const scores: Array<number | null> = [];
     const card = createGoldenHourCard({ fetchFn: fetchFn as unknown as typeof fetch, now: () => new Date("2026-12-01T15:00:00Z"), onScore: (s) => scores.push(s) });
     document.body.append(card.root);
-    card.update("key-biscayne", "2026-12-05");
-    card.update("key-biscayne", "2026-12-05");
+    card.update("wellington", "2026-12-05");
+    card.update("wellington", "2026-12-05");
     await vi.advanceTimersByTimeAsync(350);
     expect(fetchFn).toHaveBeenCalledTimes(1); // debounced to one request
     expect(card.root.querySelector(".score-badge")?.textContent).toBe("Great86/100");
     expect(card.root.textContent).toContain("Arrive by 4:48 PM");
     expect(card.root.textContent).toContain("Weather data by Open-Meteo.com");
-    expect(card.root.querySelector('[role="status"]')?.textContent).toBe("Key Biscayne, Sat, Dec 5: Great light expected. Golden hour 5:03 PM to 5:52 PM. Score 86 of 100.");
+    expect(card.root.querySelector('[role="status"]')?.textContent).toBe("Wellington, Sat, Dec 5: Great light expected. Golden hour 5:03 PM to 5:52 PM. Score 86 of 100.");
     expect(scores.at(-1)).toBe(86);
     vi.useRealTimers();
   });
@@ -193,7 +193,7 @@ describe("GoldenHourCard", () => {
     vi.useFakeTimers();
     const card = createGoldenHourCard({ fetchFn: (async () => { throw new Error("net"); }) as unknown as typeof fetch, now: () => new Date("2026-12-01T15:00:00Z") });
     document.body.append(card.root);
-    card.update("miami-beach", "2026-12-05");
+    card.update("boynton-beach", "2026-12-05");
     await vi.advanceTimersByTimeAsync(350);
     expect(card.root.textContent).toContain("We couldn't load the forecast. Golden-hour times are still shown.");
     expect(card.root.textContent).toContain("Golden hour");
@@ -206,7 +206,7 @@ describe("GoldenHourCard", () => {
     const fetchFn = vi.fn();
     const card = createGoldenHourCard({ fetchFn: fetchFn as unknown as typeof fetch, now: () => new Date("2026-12-01T15:00:00Z") });
     document.body.append(card.root);
-    card.update("miami-beach", "2027-03-01");
+    card.update("boynton-beach", "2027-03-01");
     await vi.advanceTimersByTimeAsync(350);
     expect(fetchFn).not.toHaveBeenCalled();
     expect(card.root.textContent).toContain("The forecast opens 16 days before your date.");
@@ -214,6 +214,6 @@ describe("GoldenHourCard", () => {
     vi.useRealTimers();
   });
   it("resultSentence works without a score", () => {
-    expect(resultSentence("Miami Beach", "2026-12-21", forecast.sun, null)).toBe("Miami Beach, Mon, Dec 21: Golden hour 5:03 PM to 5:52 PM.");
+    expect(resultSentence("Boynton Beach", "2026-12-21", forecast.sun, null)).toBe("Boynton Beach, Mon, Dec 21: Golden hour 5:03 PM to 5:52 PM.");
   });
 });

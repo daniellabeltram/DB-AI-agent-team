@@ -22,7 +22,7 @@ const flush = async (): Promise<void> => {
 };
 function seedReview(pkg = "engagement"): void {
   const s = {
-    ...defaultState(), step: 5, package: pkg, preferred_date: "2099-01-01", time_of_day: "evening", location: "miami-beach",
+    ...defaultState(), step: 5, package: pkg, preferred_date: "2099-01-01", time_of_day: "evening", location: "boynton-beach",
     name: "Test Client", email: "test@example.com", consent: "yes", terms_accepted: pkg === "school-play" ? "" : "yes",
   };
   // A date far in the future is outside the 1-year window; use a fake clock instead.

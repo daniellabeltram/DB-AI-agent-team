@@ -384,21 +384,27 @@ export function moneyLine(deposit: string, balance: string, total: string): stri
  * VERIFY BEFORE LAUNCH (not client text): coordinates are approximate, the facing and the
  * best-time notes come from the sun geometry and example 03, and NO photo-permit rule has been
  * checked for any spot. Daniella must confirm each name, the exact meeting spot and each
- * permit or fee with the city, county or park before launch. Coral Gables and Delray Beach
- * hints are generic because no source was checked for specific gardens or beach access.
+ * permit or fee with the city, county or park before launch. Coral Gables, Delray Beach, Port St. Lucie
+ * and Wellington hints are generic because no source was checked for specific gardens, parks or beach access.
  */
 export const LOCATION_COPY = {
-  "miami-beach": {
-    name: "Miami Beach (South Pointe)",
-    shortName: "Miami Beach",
-    hint: "Faces east: sunrise rises over the ocean",
-    bestTime: "Sunrise for ocean views. In the evening the sun sets behind the city.",
+  "port-st-lucie": {
+    name: "Port St. Lucie",
+    shortName: "Port St. Lucie",
+    hint: "Riverside parks and gardens, lovely in soft evening light",
+    bestTime: "Evening golden hour, or morning in the shade.",
   },
-  "key-biscayne": {
-    name: "Key Biscayne",
-    shortName: "Key Biscayne",
-    hint: "Sunrise over the ocean, or sunset over the bay",
-    bestTime: "Sunrise on the ocean side, or evening on the bay side looking west.",
+  "wellington": {
+    name: "Wellington",
+    shortName: "Wellington",
+    hint: "Open fields and equestrian scenery, great for sunsets",
+    bestTime: "Evening golden hour, with the sun setting over open land.",
+  },
+  "boynton-beach": {
+    name: "Boynton Beach (Oceanfront Park)",
+    shortName: "Boynton Beach",
+    hint: "Faces east: sunrise rises over the ocean",
+    bestTime: "Sunrise over the ocean. In the evening the sun sets behind the land.",
   },
   "coral-gables": {
     name: "Coral Gables",

@@ -83,7 +83,7 @@ describe("morning window", () => {
 
 describe("SunCalc sunset vs the recorded Open-Meteo sunset (|delta| <= 2 min)", () => {
   it("Miami Beach fixture, three days", () => {
-    const loc = LOCATIONS["miami-beach"];
+    const loc = MIA; // the fixture was recorded at the former Miami Beach preset
     expect(miami.daily.time).toHaveLength(3);
     miami.daily.time.forEach((date, i) => {
       const t = sunTimes(date, loc.lat, loc.lon);

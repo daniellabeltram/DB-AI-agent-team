@@ -36,7 +36,7 @@ export interface GoldenHourCard {
   destroy(): void;
 }
 
-/** The sentence announced once per result, e.g. "Key Biscayne, Mon Dec 21: Great light expected. Golden hour 5:01 to 5:51 PM. Score 86 of 100." */
+/** The sentence announced once per result, e.g. "Wellington, Mon Dec 21: Great light expected. Golden hour 5:01 to 5:51 PM. Score 86 of 100." */
 export function resultSentence(place: string, ymd: string, sun: ForecastSun, score: ForecastResponse["score"]): string {
   const start = clockFromLocal(sun.goldenStart);
   const end = clockFromLocal(sun.goldenEnd);

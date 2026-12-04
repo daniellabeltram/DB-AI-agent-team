@@ -42,7 +42,7 @@ const VALID = {
   preferred_date: "2026-12-21",
   backup_date: "2026-12-22",
   time_of_day: "evening",
-  location: "key-biscayne",
+  location: "wellington",
   adults: "2",
   children: "2",
   pets: "no",
@@ -429,7 +429,7 @@ describe("questionnaire (Stage 2)", () => {
     booking_ref: "PB-20261221-K7Q3",
     package: "baby-toddler",
     preferred_date: "2026-12-21",
-    location: "key-biscayne",
+    location: "wellington",
     consent: "yes",
   };
   const qErrs = (patch: Record<string, unknown>) => errs(questionnaireSchema, { ...QVALID, ...patch });

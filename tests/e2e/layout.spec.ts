@@ -154,7 +154,7 @@ test.describe("step 5 Pay bar (BP1-BP6)", () => {
         await mockForecast(page);
         await page.goto("/book");
         if (zoom === "200% text") await text200(page);
-        await fillToReview(page, { pkg: "engagement", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+        await fillToReview(page, { pkg: "engagement", date: DATE, location: "boynton-beach", locationName: "Boynton Beach" });
         if (zoom === "200% text") await text200(page);
         const m = await measurePayBar(page);
         info.annotations.push({
@@ -177,7 +177,7 @@ test.describe("step 5 Pay bar (BP1-BP6)", () => {
         await mockForecast(page);
         await page.goto("/book");
         if (zoom === "200% text") await text200(page);
-        await fillToReview(page, { pkg: "adult-birthday", date: DATE, backup: addDays(DATE, 1), location: "miami-beach", locationName: "Miami Beach" });
+        await fillToReview(page, { pkg: "adult-birthday", date: DATE, backup: addDays(DATE, 1), location: "boynton-beach", locationName: "Boynton Beach" });
         if (zoom === "200% text") await text200(page);
         await page.locator("h1").focus();
         const hidden: string[] = [];
@@ -206,7 +206,7 @@ test.describe("step 5 Pay bar (BP1-BP6)", () => {
   test("on step 5 the tab bar gives way to the Pay bar; the bar has its group name, caption and a 44 px button, and stays on screen", async ({ page }) => {
     await mockForecast(page);
     await page.goto("/book");
-    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "boynton-beach", locationName: "Boynton Beach" });
     await expect(page.getByRole("navigation", { name: "Main (phone)" })).toBeHidden();
     const group = page.getByRole("group", { name: "Payment" });
     await expect(group).toContainText("Secure checkout by Stripe · Daniella Beltram Photography");
@@ -248,7 +248,7 @@ test("touch targets: controls on every wizard step are at least 44 px tall (24 p
   await page.getByLabel(/^Start time/).fill("17:30");
   await scan(2);
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("radio", { name: /Miami Beach/ }).check({ force: true });
+  await page.getByRole("radio", { name: /Boynton Beach/ }).check({ force: true });
   await expect(page.getByRole("region", { name: "Golden hour" })).toContainText("Arrive by");
   await scan(3);
   await page.getByRole("button", { name: "Continue" }).click();
@@ -267,7 +267,7 @@ test("axe on step 1 and step 5 at 320 px and 200% text", async ({ page }) => {
   await page.goto("/book");
   await text200(page);
   await expectNoAxeViolations(page, "step 1 (320 px, 200% text)");
-  await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+  await fillToReview(page, { pkg: "real-estate", date: DATE, location: "boynton-beach", locationName: "Boynton Beach" });
   await text200(page);
   await expectNoAxeViolations(page, "step 5 (320 px, 200% text)");
 });

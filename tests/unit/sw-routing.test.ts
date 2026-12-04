@@ -238,7 +238,7 @@ describe("sw routing: handled", () => {
 });
 
 describe("sw routing: forecast", () => {
-  const url = `${ORIGIN}/api/forecast?location=miami-beach&date=2026-12-21`;
+  const url = `${ORIGIN}/api/forecast?location=boynton-beach&date=2026-12-21`;
   beforeEach(() => {
     netImpl = async () => new Response('{"ok":1}', { headers: { "content-type": "application/json" } });
   });
@@ -294,7 +294,7 @@ describe("sw: nothing private ever lands in Cache Storage", () => {
       ["GET", `${ORIGIN}/api/console/agents`, "cors"],
       ["POST", `${ORIGIN}/`, "cors"],
       ["GET", "https://buy.stripe.com/test_x", "navigate"],
-      ["GET", `${ORIGIN}/api/forecast?location=miami-beach&date=2026-12-21`, "cors"],
+      ["GET", `${ORIGIN}/api/forecast?location=boynton-beach&date=2026-12-21`, "cors"],
     ] as const) {
       const r = dispatchFetch(m, u, mode);
       await r.responded;

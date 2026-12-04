@@ -20,11 +20,11 @@ test("empty state, then a result: window, arrive by, sunrise/sunset, score as te
   expect(forecast.calls).toHaveLength(0);
   await expectNoAxeViolations(page, "planner (empty)");
 
-  await page.getByLabel(/^Location/).selectOption("key-biscayne");
+  await page.getByLabel(/^Location/).selectOption("wellington");
   await page.getByLabel(/^Date/).fill(DAY);
   await expect(card(page)).toContainText(/Arrive by \d{1,2}:\d{2} [AP]M/);
   await expect(card(page)).not.toHaveAttribute("aria-busy", "true");
-  expect(forecast.calls).toEqual([`key-biscayne|${DAY}`]);
+  expect(forecast.calls).toEqual([`wellington|${DAY}`]);
 
   const text = (await card(page).innerText()).replace(/\s+/g, " ");
   const win = /Golden hour (\d{1,2}):(\d{2}) ([AP]M)[–-](\d{1,2}):(\d{2}) ([AP]M)/.exec(text);
@@ -49,12 +49,12 @@ test("empty state, then a result: window, arrive by, sunrise/sunset, score as te
   const credit = card(page).getByRole("link", { name: "Weather data by Open-Meteo.com" });
   await expect(credit).toHaveAttribute("href", "https://open-meteo.com/");
 
-  // One polite sentence: "Key Biscayne, Mon Dec 21: <light>. Golden hour a to b. Score N of 100."
-  await expect(card(page).getByRole("status")).toContainText(/^Key Biscayne, \w{3}, \w{3} \d{1,2}: .*Golden hour .* to .*\. Score \d{1,3} of 100\.$/);
+  // One polite sentence: "Wellington, Mon Dec 21: <light>. Golden hour a to b. Score N of 100."
+  await expect(card(page).getByRole("status")).toContainText(/^Wellington, \w{3}, \w{3} \d{1,2}: .*Golden hour .* to .*\. Score \d{1,3} of 100\.$/);
 
   // Book this day carries both answers (SC 3.3.7).
   const book = page.getByRole("link", { name: "Book this day" });
-  await expect(book).toHaveAttribute("href", `/book?location=key-biscayne&date=${DAY}`);
+  await expect(book).toHaveAttribute("href", `/book?location=wellington&date=${DAY}`);
   await expectNoAxeViolations(page, "planner (result)");
   await book.click();
   await expect(page).toHaveURL(/\/book$/);
@@ -63,7 +63,7 @@ test("empty state, then a result: window, arrive by, sunrise/sunset, score as te
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByLabel(/^Preferred date/)).toHaveValue(DAY);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("radio", { name: /Key Biscayne/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Wellington/ })).toBeChecked();
 });
 
 test("a ?location= and ?date= query prefills the planner; an out-of-range date is dropped silently (D11)", async ({ page }) => {
@@ -79,7 +79,7 @@ test("a ?location= and ?date= query prefills the planner; an out-of-range date i
 
 test("Why this score? opens a sheet with Close; Esc closes it and focus returns to the opener", async ({ page }) => {
   await mockForecast(page);
-  await page.goto(`/planner?location=miami-beach&date=${DAY}`);
+  await page.goto(`/planner?location=boynton-beach&date=${DAY}`);
   const why = page.getByRole("button", { name: "Why this score?" });
   await why.click();
   const dialog = page.getByRole("dialog");
@@ -127,7 +127,7 @@ test("offline with no cached forecast: golden times plus 'The forecast needs a c
   await mockForecast(page, () => "bad-json");
   await page.goto("/planner");
   await context.setOffline(true);
-  await page.getByLabel(/^Location/).selectOption("miami-beach");
+  await page.getByLabel(/^Location/).selectOption("boynton-beach");
   await page.getByLabel(/^Date/).fill(DAY);
   await expect(card(page)).toContainText("The forecast needs a connection.");
   await expect(card(page)).toContainText(/Golden hour \d{1,2}:\d{2} [AP]M/);
@@ -140,7 +140,7 @@ test("beyond +15 days: the planner refuses the date inline and never calls the f
   const date = page.getByLabel(/^Date/);
   expect(await date.getAttribute("min")).toBe(TODAY);
   expect(await date.getAttribute("max")).toBe(addDays(TODAY, 15));
-  await page.getByLabel(/^Location/).selectOption("miami-beach");
+  await page.getByLabel(/^Location/).selectOption("boynton-beach");
   await date.fill(addDays(TODAY, 16));
   await expect(page.locator(".inline-error")).toContainText(/^Pick a date from .+ to .+\.$/);
   await expect(date).toHaveAttribute("aria-invalid", "true");
@@ -163,7 +163,7 @@ test("booking step 3, date beyond the forecast: sun times and the no-forecast no
   await page.getByLabel(/^Preferred date/).fill(addDays(TODAY, 60));
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("Golden-hour times appear after you choose a location.")).toBeVisible();
-  await page.getByRole("radio", { name: /Miami Beach/ }).check({ force: true });
+  await page.getByRole("radio", { name: /Boynton Beach/ }).check({ force: true });
   await expect(card(page)).toContainText(COPY.planner.noForecast);
   await expect(card(page)).toContainText(/Golden hour \d{1,2}:\d{2} [AP]M/);
   await expect(card(page)).not.toContainText(/\d{1,3}\/100/);
@@ -182,7 +182,7 @@ test("booking step 3 sends forecast_score_shown: the integer the client saw, or 
   await page.route("https://buy.stripe.com/**", (r) => r.fulfill({ status: 200, body: "stripe (mocked)" }));
   const { fillToReview } = await import("./helpers");
   await page.goto("/book");
-  await fillToReview(page, { pkg: "engagement", date: DAY, location: "miami-beach", locationName: "Miami Beach" });
+  await fillToReview(page, { pkg: "engagement", date: DAY, location: "boynton-beach", locationName: "Boynton Beach" });
   await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
   await page.getByRole("button", { name: /deposit with Stripe/ }).click();
   await page.waitForURL("https://buy.stripe.com/**");
@@ -196,7 +196,7 @@ test("F-1 [P4, P7] 'Book this day' is not shown in the empty state or after a re
   await mockForecast(page);
   await page.goto("/planner");
   await expect(page.getByRole("link", { name: "Book this day" })).toBeHidden();
-  await page.getByLabel(/^Location/).selectOption("miami-beach");
+  await page.getByLabel(/^Location/).selectOption("boynton-beach");
   await page.getByLabel(/^Date/).fill(addDays(TODAY, 16));
   await expect(page.getByRole("link", { name: "Book this day" })).toBeHidden();
 });

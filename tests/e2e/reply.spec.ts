@@ -340,7 +340,7 @@ test.describe("wizard to reply, end to end", () => {
     const stripe = await mockStripe(page);
     await mockForecast(page);
     await page.goto("/book");
-    await fillToReview(page, { pkg: "engagement", date: DATE, location: "miami-beach", locationName: "Miami Beach", name: "Chain Tester", email: "chain.tester+a@example.com" });
+    await fillToReview(page, { pkg: "engagement", date: DATE, location: "boynton-beach", locationName: "Boynton Beach", name: "Chain Tester", email: "chain.tester+a@example.com" });
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
     await page.getByRole("button", { name: /^Pay \$140\.00 deposit/ }).click();
     await page.waitForURL("https://buy.stripe.com/**");
@@ -374,7 +374,7 @@ test.describe("wizard to reply, end to end", () => {
     const stripe = await mockStripe(page);
     await mockForecast(page);
     await page.goto("/book");
-    await fillToReview(page, { pkg: "school-play", date: DATE, location: "miami-beach", locationName: "Miami Beach", name: "Quote Chain", email: "quote.chain@example.com" });
+    await fillToReview(page, { pkg: "school-play", date: DATE, location: "boynton-beach", locationName: "Boynton Beach", name: "Quote Chain", email: "quote.chain@example.com" });
     await page.locator("#send-quote").click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Request received");
     expect(stripe.urls).toHaveLength(0);
