@@ -36,6 +36,21 @@ export const PORTFOLIO: readonly PortfolioPhoto[] = [
   { id: "baby-smile", stem: "baby-smile", category: "babies", alt: "A smiling baby in a blue gingham outfit", w: 853, h: 1280 },
   { id: "event-cookies", stem: "event-cookies", category: "events", alt: "Strawberry-decorated birthday cookies", w: 853, h: 1280 },
   { id: "event-market", stem: "event-market", category: "events", alt: "A vendor table at a market event", w: 1159, h: 1280 },
+  // Owner's Instagram photos, added 2026-12-04 (sent by the owner; resized, metadata stripped).
+  { id: "couple-beach-run", stem: "couple-beach-run", category: "couples", alt: "A black-and-white photo of a couple running hand in hand toward the waves", w: 973, h: 1280 },
+  { id: "couple-terrace-kiss", stem: "couple-terrace-kiss", category: "couples", alt: "A couple in white sharing a kiss on a coral-stone terrace above the ocean at dusk", w: 970, h: 1280 },
+  { id: "couple-ocean-sunset", stem: "couple-ocean-sunset", category: "couples", alt: "A couple in white embracing by the ocean as the sun rises behind the clouds", w: 864, h: 1280 },
+  { id: "graduation-oak-tree", stem: "graduation-oak-tree", category: "graduations", alt: "A graduate in a navy cap and gown looking up under the branches of an oak tree", w: 1012, h: 1280 },
+  { id: "graduation-fau-stole", stem: "graduation-fau-stole", category: "graduations", alt: "A smiling graduate wearing a stole and honor cords on campus", w: 1044, h: 1280 },
+  { id: "graduation-gingham-field", stem: "graduation-gingham-field", category: "graduations", alt: "A smiling young woman in a green gingham dress standing in a sunlit field", w: 968, h: 1280 },
+  { id: "graduation-gingham-fence", stem: "graduation-gingham-fence", category: "graduations", alt: "A young woman in a gingham dress leaning on a wooden fence in a park", w: 972, h: 1280 },
+  { id: "headshot-red-tie", stem: "headshot-red-tie", category: "headshots", alt: "A young man in a dark suit and red tie in front of a steel sculpture", w: 1051, h: 1280 },
+  { id: "headshot-navy-columns", stem: "headshot-navy-columns", category: "headshots", alt: "A man in a navy suit leaning against a white column in the sun", w: 1042, h: 1280 },
+  { id: "baby-strawberry-birthday", stem: "baby-strawberry-birthday", category: "babies", alt: "A laughing baby in a party hat and strawberry outfit beneath strawberry balloons", w: 966, h: 1280 },
+  { id: "baby-bunny-ears", stem: "baby-bunny-ears", category: "babies", alt: "A smiling toddler wearing blue bunny ears outdoors", w: 970, h: 1280 },
+  { id: "event-easter-bunny", stem: "event-easter-bunny", category: "events", alt: "A toddler giving a high five to the Easter bunny", w: 969, h: 1280 },
+  { id: "event-jockey", stem: "event-jockey", category: "events", alt: "A sepia photo of a jockey riding a racehorse along the track", w: 974, h: 1280 },
+  { id: "event-paddock", stem: "event-paddock", category: "events", alt: "A sepia photo of jockeys and racehorses leaving the paddock", w: 970, h: 1280 },
   { id: "real-estate-living", stem: "real-estate-living", category: "real-estate", alt: "A bright, airy living room", w: 1210, h: 823 },
 ];
 

@@ -96,12 +96,12 @@ describe("home", () => {
 });
 
 describe("portfolio", () => {
-  it("shows all 12 photos, each with alt, width and height", () => {
+  it("shows all 26 photos, each with alt, width and height", () => {
     const ctx = ctxFor("/portfolio");
     renderPortfolio(ctx);
     const imgs = ctx.shell.main.querySelectorAll(".works__grid figure.works__item img");
-    expect(imgs).toHaveLength(12);
-    expect(PORTFOLIO).toHaveLength(12);
+    expect(imgs).toHaveLength(26);
+    expect(PORTFOLIO).toHaveLength(26);
     for (const img of imgs) {
       expect(img.getAttribute("alt")?.trim()).toBeTruthy();
       expect(Number(img.getAttribute("width"))).toBeGreaterThan(0);
@@ -123,9 +123,9 @@ describe("portfolio", () => {
     expect(chips[0]!.getAttribute("aria-pressed")).toBe("false");
     expect(chips[2]!.getAttribute("aria-pressed")).toBe("true");
     const items = [...ctx.shell.main.querySelectorAll<HTMLElement>("figure.works__item")];
-    expect(items.filter((i) => !i.hidden)).toHaveLength(3);
+    expect(items.filter((i) => !i.hidden)).toHaveLength(7);
     expect(items.filter((i) => !i.hidden).every((i) => i.dataset.category === "graduations")).toBe(true);
-    expect(ctx.shell.main.querySelector("[role=status]")?.textContent).toBe("Showing 3 photos: Graduations");
+    expect(ctx.shell.main.querySelector("[role=status]")?.textContent).toBe("Showing 7 photos: Graduations");
     chips[6]!.click();
     expect(ctx.shell.main.querySelector("[role=status]")?.textContent).toBe("Showing 1 photo: Real estate");
     chips[0]!.click();
