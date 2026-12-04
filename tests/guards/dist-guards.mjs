@@ -109,6 +109,15 @@ rule("dist-public-has-no-console", "files linked from dist/index.html (the publi
   return { violations, checked: linked.length };
 });
 
+// D-010 Part 1: reply.html shares assets/config-*.js (src/reply/config.ts + Vite's modulepreload polyfill) with index.html. Accepted, but only
+// while everything reply.html loads is small, named for a reply module and free of every banned API (distReplyRule in lib.mjs).
+// C-1: literals that exist only in source outside src/reply/ (a literal also present in src/reply/ is shared, not foreign).
+const srcFiles = (dir) => { const out = []; const go = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (lstatSync(p).isDirectory()) go(p); else if (/\.ts$/.test(n)) out.push(p); } }; go(join(ROOT, dir)); return out; };
+const lits = (list) => new Set(list.flatMap((p) => L.sourceLiterals(readFileSync(p, "utf8"), rel(p))));
+const replyAll = [...lits(srcFiles("src/reply"))].join("\0"); // a literal that is a piece of a reply literal is shared, not foreign
+const foreignLiterals = [...lits(srcFiles("src").filter((p) => !rel(p).startsWith("src/reply/")))].filter((l) => !replyAll.includes(l));
+results.push(L.distReplyRule(all.map((f) => ({ path: f.replace(/^dist\//, ""), bytes: readFileSync(join(ROOT, f)) })), { foreignLiterals }));
+
 rule("dist-sw", "dist/sw.js exists, is classic script (no export), was built from src/sw.ts, and references /console and /api/console only as startsWith() bypass tests", () => {
   const violations = [];
   const bad = (m) => violations.push({ file: "dist/sw.js", line: 0, message: m });

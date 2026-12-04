@@ -77,3 +77,21 @@ export function unexpectedSrcFiles(paths: string[]): string[];
 
 export const AUTH_LOADER_FILE: string;
 export function scanAuthIsolation(text: string, relPath: string): Violation[];
+
+export const REPLY_DIR: string;
+export const REPLY_LINK_FILE: string;
+export const REPLY_LINK_IMPORTERS: string[];
+export const REPLY_BANNED_NAMES: string[];
+export const REPLY_BANNED_PROPS: string[];
+export const REPLY_DIST_MAX_BYTES: number;
+export const REPLY_DIST_MARKERS: RegExp[];
+export function scanReplyImports(text: string, relPath: string): { line: number; message: string }[];
+export function scanReplyLinkImporters(text: string, relPath: string): { line: number; message: string }[];
+export function scanReplyBannedApis(text: string, relPath: string): { line: number; message: string }[];
+export function scanReplyHtml(html: string): { line: number; message: string }[];
+export function scanReplyCss(css: string): { line: number; message: string }[];
+export function distReplyRule(entries: { path: string; bytes: Uint8Array | Buffer }[], opts?: { foreignLiterals?: string[]; polyfillSha256?: string }): { id: string; description: string; violations: { file: string; line: number; message: string }[]; checked: number };
+export const REPLY_HEADERS: Record<string, string>;
+export const VITE_POLYFILL_SHA256: string;
+export function scanReplyMetaCsp(html: string): { line: number; message: string }[];
+export function sourceLiterals(text: string, fileName: string): string[];

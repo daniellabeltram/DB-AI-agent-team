@@ -7,6 +7,7 @@
 // TypeScript sources are checked through the TypeScript compiler's AST (typescript is already a devDependency),
 // so comments never trigger a rule and strings are looked at only by the rules that care about strings.
 
+import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import ts from "typescript";
 
@@ -717,10 +718,32 @@ function checkCsp(cspRaw, expected, where) {
 export const REPLY_CSP_PATHS = ["/reply", "/reply.html"];
 export const REPLY_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
-/** D-010 (R1-14): every path in REPLY_CSP_PATHS must have its own header block in netlify.toml. Used by the source rule on the real file. */
+/** R1-14 / N-2: what both reply header blocks must carry, exactly (the CSP is compared after whitespace collapse). */
+export const REPLY_HEADERS = {
+  "Content-Security-Policy": REPLY_CSP,
+  "Cache-Control": "no-store",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "X-Robots-Tag": "noindex",
+  "Referrer-Policy": "no-referrer",
+};
+
+/**
+ * D-010 (R1-14, N-2): every path in REPLY_CSP_PATHS must have its own [[headers]] block in netlify.toml, and each block must carry
+ * all five reply headers with exactly the expected values. Deleting one line from either block fails. Used by the source rule on the real file.
+ */
 export function replyCspMissing(toml) {
-  const found = [...toml.split(/^\s*\[\[headers\]\]/m).slice(1)].map((chunk) => /^\s*for\s*=\s*"([^"]*)"/m.exec(chunk.split(/^\s*\[\[(?!headers\])/m)[0])?.[1]);
-  return REPLY_CSP_PATHS.filter((p) => !found.includes(p)).map((p) => ({ line: 1, rule: "csp", message: `netlify.toml has no [[headers]] block for "${p}" (D-010, R1-14)` }));
+  const blocks = toml.split(/^\s*\[\[headers\]\]/m).slice(1).map((chunk) => chunk.split(/^\s*\[\[(?!headers\])/m)[0]);
+  const out = [];
+  for (const path of REPLY_CSP_PATHS) {
+    const mine = blocks.filter((b) => /^\s*for\s*=\s*"([^"]*)"/m.exec(b)?.[1] === path);
+    if (mine.length === 0) { out.push({ line: 1, rule: "csp", message: `netlify.toml has no [[headers]] block for "${path}" (D-010, R1-14)` }); continue; }
+    for (const [name, want] of Object.entries(REPLY_HEADERS)) {
+      const values = mine.flatMap((b) => [...b.matchAll(new RegExp(`^\\s*${name}\\s*=\\s*"([^"\\n]*)"`, "gmi"))].map((m) => m[1].replace(/\s+/g, " ").trim()));
+      if (values.length === 0) out.push({ line: 1, rule: "csp", message: `the [[headers]] block for "${path}" has no ${name} (R1-14, N-2)` });
+      else if (values.some((v) => v.toLowerCase() !== want.toLowerCase())) out.push({ line: 1, rule: "csp", message: `${name} for "${path}" must be exactly "${want}" (R1-14, N-2)` });
+    }
+  }
+  return out;
 }
 
 /**
@@ -1163,4 +1186,243 @@ export function scanAuthIsolation(text, relPath) {
     out.push({ line: imp.line, message: why });
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* D-010 Part 1: the reply closure (accept-decline-security R1-12)     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The /reply page (reply.html + src/reply/**) runs next to the owner's mail app and writes mail in her name, so its code is
+ * a closed set: src/reply/** imports only src/reply/**, and only two proposable files may import the link builder.
+ */
+export const REPLY_DIR = "src/reply/";
+export const REPLY_LINK_FILE = "src/reply/link.ts";
+/** The only files outside src/reply/ that may import src/reply/link.ts (the wizard's wireValues and the schema's `mismatch` check). */
+export const REPLY_LINK_IMPORTERS = ["src/components/booking-state.ts", "src/lib/booking-schema.ts"];
+
+const resolveSpec = (relPath, spec) => posix.normalize(posix.join(posix.dirname(relPath), spec)).replace(/\.(m?ts|js|mjs)$/, "");
+
+/** Every import, export-from and import() in src/reply/**, type-only ones included, must name another file in src/reply/. */
+export function scanReplyImports(text, relPath) {
+  const sf = parseTs(text, relPath);
+  const out = [];
+  walk(sf, (n) => {
+    let spec = null;
+    let dynamic = false;
+    if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) spec = n.moduleSpecifier.text;
+    else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) { dynamic = true; spec = n.arguments[0] && ts.isStringLiteral(n.arguments[0]) ? n.arguments[0].text : ""; }
+    else if (ts.isImportEqualsDeclaration(n)) spec = "(import =)";
+    if (spec === null) return;
+    const line = lineOf(sf, n);
+    if (dynamic) out.push({ line, message: "dynamic import() in src/reply/** (it would make a lazy chunk; the reply page is one closed set)" });
+    else if (!spec.startsWith(".")) out.push({ line, message: `imports "${spec}"; src/reply/** imports only src/reply/** (no npm packages, no node: modules)` });
+    else if (!(resolveSpec(relPath, spec) + "/").startsWith(REPLY_DIR)) out.push({ line, message: `imports "${spec}" which is outside src/reply/; the reply closure holds only deny-listed reply code (R1-12)` });
+  });
+  return out;
+}
+
+/** Outside src/reply/, only REPLY_LINK_IMPORTERS may import src/reply/link.ts (type-only imports are erased and allowed). */
+export function scanReplyLinkImporters(text, relPath) {
+  if (relPath.startsWith(REPLY_DIR)) return [];
+  const out = [];
+  for (const imp of valueImports(text, relPath)) {
+    if (!imp.spec.startsWith(".")) continue;
+    if (resolveSpec(relPath, imp.spec) !== REPLY_LINK_FILE.replace(/\.ts$/, "")) continue;
+    if (!REPLY_LINK_IMPORTERS.includes(relPath)) out.push({ line: imp.line, message: `${imp.kind} of ${REPLY_LINK_FILE}; only ${REPLY_LINK_IMPORTERS.join(" and ")} may build reply links` });
+  }
+  return out;
+}
+
+/** Identifiers that may not appear (as a name, not as a key or a string) anywhere in src/reply/**. */
+export const REPLY_BANNED_NAMES = [
+  "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "localStorage", "sessionStorage", "indexedDB", "caches",
+  "setTimeout", "setInterval", "setImmediate", "requestAnimationFrame", "requestIdleCallback",
+  "BroadcastChannel", "postMessage", "eval", "Function", "globalThis", "importScripts", "Worker", "SharedWorker", "navigator",
+];
+/** Property names that may not be used (x.sendBeacon, x.innerHTML ...). */
+export const REPLY_BANNED_PROPS = [
+  "sendBeacon", "innerHTML", "outerHTML", "insertAdjacentHTML", "insertAdjacentElement", "cookie", "cookieStore",
+  "serviceWorker", ...REPLY_BANNED_NAMES,
+];
+/** Objects whose computed access (`window[x]`) could reach a banned API without naming it. */
+const REPLY_HOST_OBJECTS = ["window", "self", "globalThis", "document", "location", "history", "navigator", "top", "parent", "frames"];
+/** `location.assign(...)`, `location.replace(...)`, `window.open(...)`, `document.write(...)`, `location.href = ...`. */
+const REPLY_BANNED_CALLS = [["location", "assign"], ["location", "replace"], ["location", "reload"], ["window", "open"], ["document", "write"], ["document", "writeln"], ["document", "open"]];
+
+/**
+ * R1-12: the reply page has no network, no storage, no timers, no HTML strings, no navigation by script. It reads
+ * location.hash, calls history.replaceState and renders with textContent. AST-based, so comments and strings never match,
+ * and a computed access (`window[x]`, `document["inner"+"HTML"]`) is refused outright.
+ */
+export function scanReplyBannedApis(text, relPath) {
+  const sf = parseTs(text, relPath);
+  const out = [];
+  const add = (n, message) => out.push({ line: lineOf(sf, n), message });
+  const isKey = (n) => {
+    const p = n.parent;
+    return (ts.isPropertyAssignment(p) && p.name === n) || (ts.isPropertySignature(p) && p.name === n) || (ts.isMethodSignature(p) && p.name === n) ||
+      (ts.isPropertyDeclaration(p) && p.name === n) || (ts.isMethodDeclaration(p) && p.name === n) || (ts.isEnumMember(p) && p.name === n) ||
+      (ts.isPropertyAccessExpression(p) && p.name === n) || (ts.isBindingElement(p) && p.propertyName === n) ||
+      ((ts.isImportSpecifier(p) || ts.isExportSpecifier(p)) && p.propertyName === n);
+  };
+  const host = (e) => (ts.isIdentifier(e) ? e.text : ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.name) ? e.name.text : "");
+  walk(sf, (n) => {
+    if (ts.isIdentifier(n) && REPLY_BANNED_NAMES.includes(n.text) && !isKey(n)) add(n, `"${n.text}" is banned in src/reply/** (no network, storage, timers or dynamic code, R1-12)`);
+    else if (ts.isPropertyAccessExpression(n) && REPLY_BANNED_PROPS.includes(n.name.text)) add(n, `.${n.name.text} is banned in src/reply/** (R1-12)`);
+    else if (ts.isElementAccessExpression(n)) {
+      const lit = textOfLiteral(n.argumentExpression);
+      const owner = host(n.expression);
+      if (lit === null) { if (REPLY_HOST_OBJECTS.includes(owner)) add(n, `computed access on ${owner} is banned in src/reply/** (it can hide a banned API)`); }
+      else if (REPLY_BANNED_PROPS.includes(lit)) add(n, `["${lit}"] is banned in src/reply/** (R1-12)`);
+    } else if (ts.isCallExpression(n)) {
+      if (n.expression.kind === ts.SyntaxKind.ImportKeyword) add(n, "dynamic import() is banned in src/reply/**");
+      const f = n.expression;
+      if (ts.isPropertyAccessExpression(f)) {
+        const owner = host(f.expression);
+        if (REPLY_BANNED_CALLS.some(([o, m]) => o === owner && m === f.name.text)) add(n, `${owner}.${f.name.text}() is banned in src/reply/** (the only action is the owner's tap on a mailto: link, R1-11)`);
+      }
+    } else if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "Function") add(n, "new Function is banned in src/reply/**");
+    else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(n.left)) {
+      const o = host(n.left.expression);
+      if ((o === "location" && ["href", "pathname", "search", "hash", "host", "hostname", "protocol"].includes(n.left.name.text)) || (o === "window" && n.left.name.text === "location") || (o === "document" && n.left.name.text === "location")) {
+        add(n, `assigning ${o}.${n.left.name.text} is banned in src/reply/** (script navigation, R1-12)`);
+      }
+    }
+  });
+  return out;
+}
+
+/** reply.html and reply.css: only src/reply/ assets, no inline script or style, no @import, no url(). */
+export function scanReplyHtml(html) {
+  const clean = blankHtmlComments(html);
+  const out = [];
+  for (const v of scanInlineStyleHtml(html)) out.push(v);
+  for (const m of clean.matchAll(/<(script|link|img|iframe|form|a|base|object|embed|meta)\b([^>]*)>/gi)) {
+    const tag = m[1].toLowerCase();
+    const attrs = m[2] ?? "";
+    const line = lineAt(clean, m.index ?? 0);
+    if (tag === "script") {
+      const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1];
+      if (!src) out.push({ line, message: "inline <script> in reply.html (CSP script-src 'self')" });
+      else if (!src.startsWith("/src/reply/")) out.push({ line, message: `reply.html loads ${src}; only /src/reply/** is allowed` });
+    } else if (tag === "link") {
+      const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1] ?? "";
+      if (!href.startsWith("/src/reply/")) out.push({ line, message: `reply.html links ${href || "(no href)"}; only /src/reply/** is allowed` });
+    } else if (tag === "meta") {
+      if (/http-equiv\s*=\s*["']?refresh/i.test(attrs)) out.push({ line, message: "meta refresh in reply.html" });
+    } else {
+      out.push({ line, message: `<${tag}> in reply.html: the page has no links, forms, frames or images (R1-1, R1-11)` });
+    }
+  }
+  return out;
+}
+
+/** N-3: the backstop meta policy in reply.html, if present, must be the R1-14 policy minus frame-ancestors (a meta tag ignores it). Order is free. */
+export function scanReplyMetaCsp(html) {
+  const clean = blankHtmlComments(html);
+  const want = new Set(REPLY_CSP.split(";").map((d) => d.trim()).filter((d) => d && !d.startsWith("frame-ancestors")));
+  const metas = [...clean.matchAll(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi)];
+  if (metas.length === 0) return [{ line: 1, message: "no <meta http-equiv=\"Content-Security-Policy\"> backstop in reply.html (N-3)" }];
+  const out = [];
+  for (const m of metas) {
+    const content = /\bcontent\s*=\s*"([^"]*)"/i.exec(m[0])?.[1] ?? "";
+    const got = new Set(content.split(";").map((d) => d.trim().replace(/\s+/g, " ")).filter(Boolean));
+    const same = got.size === want.size && [...want].every((d) => got.has(d));
+    if (!same) out.push({ line: lineAt(clean, m.index ?? 0), message: "the meta CSP in reply.html must hold exactly the R1-14 directives (without frame-ancestors)" });
+  }
+  return out;
+}
+
+/** String literals of 10+ characters in a source file (templates' fixed parts too). Used to spot foreign code in the reply chunks. */
+export function sourceLiterals(text, fileName) {
+  return stringPieces(parseTs(text, fileName)).map((p) => p.text).filter((t) => t.length >= 10);
+}
+
+export function scanReplyCss(css) {
+  const out = [];
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+  for (const m of clean.matchAll(/@import\b|url\s*\(/gi)) out.push({ line: lineAt(clean, m.index ?? 0), message: `${m[0]} in reply CSS: no external or extra resources` });
+  return out;
+}
+
+/* dist side ----------------------------------------------------------- */
+
+/** Vite's modulepreload polyfill (a fixed IIFE at the top of the first chunk). It calls fetch() only in browsers without modulepreload. */
+const VITE_PRELOAD_POLYFILL = /^\(function\(\)\{const \w+=document\.createElement\("link"\)\.relList;[\s\S]*?\}\)\(\);/;
+/** sha256 of Vite 7.3.8's modulepreload polyfill as minified into the first chunk. A Vite bump changes it: re-read the new polyfill, then update this. */
+export const VITE_POLYFILL_SHA256 = "a65b3d5bf6bce151b448147ec0e782129ad0b3acc7610fd6930cc5429003d2f4";
+export const REPLY_DIST_MAX_BYTES = 24 * 1024;
+/** What may never appear in a chunk the reply page loads (the polyfill is cut out first). */
+export const REPLY_DIST_MARKERS = [
+  /\bfetch\b/, /XMLHttpRequest/, /sendBeacon/, /WebSocket/, /EventSource/, /localStorage/, /sessionStorage/, /indexedDB/, /\bcaches\b/, /\bsetTimeout\b/, /\bsetInterval\b/,
+  /\.innerHTML\b/, /\.outerHTML\b/, /insertAdjacentHTML/, /document\.cookie/, /BroadcastChannel/, /postMessage/, /serviceWorker/, /\beval\s*\(/, /new Function/, /\bimport\s*\(/,
+  /\/api\//, /\/console/, /supabase/i, /buy\.stripe\.com/, /form-name/, /sb_publishable_/, /document\.write/, /window\.open/, /location\.(?:assign|replace|href\s*=)/,
+];
+const normRef = (ref, from) => {
+  const clean = ref.split(/[?#]/)[0] ?? "";
+  const parts = (clean.startsWith("/") ? clean.slice(1) : `${from ? from.split("/").slice(0, -1).join("/") + "/" : ""}${clean}`).split("/");
+  const out = [];
+  for (const p of parts) { if (p === "..") out.pop(); else if (p !== "." && p !== "") out.push(p); }
+  return out.join("/");
+};
+
+/**
+ * D-010 Part 1, built output. reply.html may load only its own entry chunk, the chunk(s) that entry imports statically, and its CSS.
+ * Sharing `assets/config-*.js` with index.html is accepted (it holds constants only: the origin, the owner's address; plus Vite's
+ * preload polyfill), but ONLY if everything reply.html loads is small, named for a reply module, and free of every banned API.
+ * Heuristic by design: the real proof is the source rule (src/reply/** imports only src/reply/**), because Rollup puts a module in
+ * a shared chunk only when both entries reach it.
+ * C-1 (security review): the polyfill is cut out only if it is byte-for-byte Vite's (pinned sha256), so nothing else can hide behind the
+ * `fetch` exemption; and no string literal that exists only in source OUTSIDE src/reply/ (`foreignLiterals`, computed by dist-guards.mjs)
+ * may appear in any chunk reply.html loads. A literal that also lives in src/reply/ (the owner's address) is not foreign.
+ * `entries` = [{ path (relative to dist/), bytes }].
+ */
+export function distReplyRule(entries, { foreignLiterals = [], polyfillSha256 = VITE_POLYFILL_SHA256 } = {}) {
+  const byPath = new Map(entries.map((e) => [e.path, Buffer.from(e.bytes).toString("utf8")]));
+  const violations = [];
+  const bad = (file, message) => violations.push({ file: `dist/${file}`, line: 0, message });
+  const html = byPath.get("reply.html");
+  if (html === undefined) return { id: "dist-reply", description: "dist/reply.html loads only reply chunks", violations: [{ file: "dist/reply.html", line: 0, message: "missing (vite.config.ts must build reply.html)" }], checked: 0 };
+  const clean = blankHtmlComments(html);
+  for (const v of scanInlineStyleHtml(html)) bad("reply.html", v.message);
+  for (const v of scanReplyMetaCsp(html)) bad("reply.html", v.message);
+  const roots = new Set();
+  for (const m of clean.matchAll(/<(script|link)\b([^>]*)>/gi)) {
+    const attrs = m[2] ?? "";
+    const isScript = m[1].toLowerCase() === "script";
+    const ref = (isScript ? /\bsrc\s*=\s*["']([^"']+)["']/i : /\bhref\s*=\s*["']([^"']+)["']/i).exec(attrs)?.[1];
+    if (isScript && !ref) { bad("reply.html", "<script> without src (inline script)"); continue; }
+    if (!ref) continue;
+    if (!/^\/assets\/[A-Za-z0-9._-]+\.(?:m?js|css)$/.test(ref)) { bad("reply.html", `loads "${ref}"; only /assets/*.js and /assets/*.css are allowed (no external host, no other path)`); continue; }
+    roots.add(normRef(ref, "reply.html"));
+  }
+  if (![...roots].some((r) => r.endsWith(".js"))) bad("reply.html", "no module script found");
+  const closure = new Set();
+  const queue = [...roots];
+  while (queue.length) {
+    const f = queue.pop();
+    if (closure.has(f)) continue;
+    if (!byPath.has(f)) { bad(f, "named by reply.html (or imported by its chunk) but missing from dist/"); continue; }
+    closure.add(f);
+    if (!f.endsWith(".js")) continue;
+    for (const m of (byPath.get(f) ?? "").matchAll(/\b(?:import|from)\s*["']((?:\.{1,2}\/|\/)[^"']+?\.m?js)["']/g)) queue.push(normRef(m[1] ?? "", f));
+  }
+  let total = 0;
+  for (const f of closure) {
+    const text = byPath.get(f) ?? "";
+    total += Buffer.byteLength(text);
+    if (f.endsWith(".css")) {
+      for (const v of scanReplyCss(text)) bad(f, v.message);
+      continue;
+    }
+    if (!/^assets\/(?:reply|config)-[A-Za-z0-9_-]+\.m?js$/.test(f)) bad(f, "reply.html loads a chunk not named for a reply module (expected assets/reply-*.js, or the shared assets/config-*.js); a chunk named for other code could carry proposable code");
+    const poly = VITE_PRELOAD_POLYFILL.exec(text)?.[0];
+    if (poly !== undefined && createHash("sha256").update(poly).digest("hex") !== polyfillSha256) bad(f, "the code at the top of this chunk looks like a modulepreload polyfill but is not Vite's pinned one (VITE_POLYFILL_SHA256); it may hide a fetch. After a Vite upgrade, re-read the polyfill and update the pin");
+    const code = text.replace(VITE_PRELOAD_POLYFILL, "");
+    for (const lit of foreignLiterals) if (code.includes(lit)) { bad(f, `contains the literal ${JSON.stringify(lit.slice(0, 40))} which exists in source outside src/reply/ (code that is not from src/reply/)`); break; }
+    for (const re of REPLY_DIST_MARKERS) if (re.test(code)) bad(f, `contains ${re} (the reply page may not use it, R1-12)`);
+  }
+  if (total > REPLY_DIST_MAX_BYTES) bad("reply.html", `everything reply.html loads is ${total} bytes (limit ${REPLY_DIST_MAX_BYTES}); a bigger set may carry code that is not from src/reply/`);
+  return { id: "dist-reply", description: "dist/reply.html loads only its own entry, the chunk(s) that entry shares, and its CSS; each is small, named for a reply module, and free of every banned API (the shared assets/config-*.js is accepted)", violations, checked: closure.size };
 }

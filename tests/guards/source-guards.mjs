@@ -177,15 +177,16 @@ rule("netlify-import-extensions", "L-5: every relative import, re-export and imp
   scan(files("netlify", TS), (t, f) => L.scanImportExtensions(t, f)));
 
 /* 5 import direction ------------------------------------------------------- */
-const DENY_SRC = (p) => p.startsWith("src/console/") || p === "src/sw.ts" || p === "src/content/payment-links.ts";
+// D-010 Part 1: src/reply/** is deny-listed too (WRITE_DENY in paths.ts), so it counts as deny-listed code here.
+const DENY_SRC = (p) => p.startsWith("src/console/") || p.startsWith("src/reply/") || p === "src/sw.ts" || p === "src/content/payment-links.ts";
 const isDenyListed = (p) => DENY_SRC(p) || p.startsWith("netlify/functions/") || p.startsWith("netlify/") || p.startsWith("tests/guards/");
 // Ruling 2: these two functions import the pure scoring libraries at runtime, by design (ADR-008 risk, owner decides).
 const VALUE_IMPORT_EXCEPTIONS = {
   "netlify/functions/forecast.mts": ["src/lib/golden-hour", "src/lib/locations", "src/lib/score"],
   "netlify/functions/_lib/open-meteo.ts": ["src/lib/golden-hour"],
 };
-rule("import-direction", "deny-listed code (src/console/**, src/sw.ts, payment-links.ts, netlify/**) value-imports only deny-listed files; proposal-editable files only via `import type` (ruling 2 exceptions listed)", () => {
-  const list = [...files("src/console", TSJS), ...files("netlify", TSJS), ...["src/sw.ts", "src/content/payment-links.ts"].filter(has)];
+rule("import-direction", "deny-listed code (src/console/**, src/reply/**, src/sw.ts, payment-links.ts, netlify/**) value-imports only deny-listed files; proposal-editable files only via `import type` (ruling 2 exceptions listed)", () => {
+  const list = [...files("src/console", TSJS), ...files("src/reply", TSJS), ...files("netlify", TSJS), ...["src/sw.ts", "src/content/payment-links.ts"].filter(has)];
   const violations = [];
   for (const f of list) {
     for (const imp of L.valueImports(read(f), f)) {
@@ -195,6 +196,35 @@ rule("import-direction", "deny-listed code (src/console/**, src/sw.ts, payment-l
       if ((VALUE_IMPORT_EXCEPTIONS[f] ?? []).includes(target)) continue;
       violations.push({ file: f, line: imp.line, message: `value ${imp.kind} of proposal-editable ${target} from deny-listed code; use \`import type\` (a console proposal could change what this code runs)` });
     }
+  }
+  return { violations, checked: list.length };
+});
+
+/* D-010 Part 1: the reply closure (accept-decline-security R1-12) --------- */
+rule("reply-closure", "R1-12: src/reply/** imports only src/reply/**, uses none of fetch/XMLHttpRequest/sendBeacon/WebSocket/storage/timers/innerHTML/script navigation, and reply.html and reply.css load only src/reply assets", () => {
+  const list = files("src/reply", TSJS);
+  const violations = [];
+  for (const f of list) {
+    for (const v of L.scanReplyImports(read(f), f)) violations.push({ file: f, line: v.line, message: v.message });
+    for (const v of L.scanReplyBannedApis(read(f), f)) violations.push({ file: f, line: v.line, message: v.message });
+  }
+  for (const f of files("src/reply", [".css"])) for (const v of L.scanReplyCss(read(f))) violations.push({ file: f, line: v.line, message: v.message });
+  if (!has("reply.html")) violations.push({ file: "reply.html", line: 0, message: "missing" });
+  else {
+    for (const v of L.scanReplyHtml(read("reply.html"))) violations.push({ file: "reply.html", line: v.line, message: v.message });
+    for (const v of L.scanReplyMetaCsp(read("reply.html"))) violations.push({ file: "reply.html", line: v.line, message: v.message });
+  }
+  if (list.length === 0) violations.push({ file: "src/reply", line: 0, message: "no reply sources found (the guard would be checking nothing)" });
+  return { violations, checked: list.length + 1 };
+});
+
+rule("reply-link-importers", "only src/components/booking-state.ts and src/lib/booking-schema.ts import src/reply/link.ts", () => {
+  const list = files("src", TSJS).filter((f) => !f.startsWith("src/reply/"));
+  const violations = [];
+  for (const f of list) for (const v of L.scanReplyLinkImporters(read(f), f)) violations.push({ file: f, line: v.line, message: v.message });
+  for (const f of L.REPLY_LINK_IMPORTERS) {
+    if (!has(f)) violations.push({ file: f, line: 0, message: "listed as a reply-link importer but missing (update the guard with the change)" });
+    else if (!L.valueImports(read(f), f).some((i) => i.spec.endsWith("reply/link"))) violations.push({ file: f, line: 0, message: "listed as a reply-link importer but no longer imports it (the allow-list must stay tight)" });
   }
   return { violations, checked: list.length };
 });

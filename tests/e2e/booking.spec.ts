@@ -26,7 +26,20 @@ const C1 = [
   "bot-field", "subject", "booking_ref", "package", "event_hours", "total_cents", "deposit_cents", "balance_cents",
   "terms_accepted", "preferred_date", "backup_date", "time_of_day", "location", "adults", "children", "pets", "name",
   "name_pronunciation", "email", "phone", "contact_method", "purpose", "notes", "consent", "forecast_score_shown",
+  // D-010: appended after forecast_score_shown (25 -> 26 fields + form-name = the POST body's 27 keys, bot-field included)
+  "reply_accept", "reply_decline",
 ];
+
+/** The reply link, built here by hand from the spec (C-8), NOT with src/reply/link.ts, so the builder is checked and not trusted. */
+function expectedReplyLink(action: "accept" | "decline", ref: string, email: string, name: string): string {
+  const p = new URLSearchParams();
+  p.set("v", "1");
+  p.set("a", action);
+  p.set("r", ref);
+  p.set("e", email);
+  p.set("n", name);
+  return `https://photobooking-beltram.netlify.app/reply#${p.toString()}`;
+}
 
 async function startBooking(page: Page): Promise<void> {
   await mockForecast(page);
@@ -69,6 +82,19 @@ test.describe("booking happy path", () => {
     expect(body.get("bot-field")).toBe("");
     expect(body.has("bot-field")).toBe(true);
     expect([...body.keys()].filter((k) => k !== "form-name").every((k) => C1.includes(k))).toBe(true);
+    // D-010: the form has 27 fields (25 + reply_accept, reply_decline). Blank optional fields are not sent, so the body holds
+    // form-name plus a subset of them, each at most once and in C-1 order, and always both reply links.
+    expect(C1).toHaveLength(27);
+    const keys = [...body.keys()];
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.map((k) => (k === "form-name" ? -1 : C1.indexOf(k)))).toEqual([...keys.map((k) => (k === "form-name" ? -1 : C1.indexOf(k)))].sort((a, b) => a - b));
+    expect(keys).toEqual(expect.arrayContaining(["form-name", "bot-field", "booking_ref", "email", "name", "reply_accept", "reply_decline"]));
+    expect(keys.slice(-2)).toEqual(["reply_accept", "reply_decline"]); // appended last, after forecast_score_shown
+    // The links equal the link built from THIS booking's ref, email and name (not just "some link").
+    const ref = body.get("booking_ref")!;
+    expect(body.get("reply_accept")).toBe(expectedReplyLink("accept", ref, "test.client+shoot@example.com", "Test Client"));
+    expect(body.get("reply_decline")).toBe(expectedReplyLink("decline", ref, "test.client+shoot@example.com", "Test Client"));
+    expect(body.get("reply_accept")!.length).toBeLessThanOrEqual(600);
     expect(body.get("package")).toBe("engagement");
     expect(body.get("total_cents")).toBe("70000");
     expect(body.get("deposit_cents")).toBe("14000");

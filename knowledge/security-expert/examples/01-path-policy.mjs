@@ -7,7 +7,10 @@ import { posix } from "node:path";
 const ALLOW = [/^src\//, /^public\//, /^docs\//, /^tests\//, /^index\.html$/, /^\.claude\/agents\//, /^\.claude\/skills\//, /^knowledge\//];
 const DENY = [/^netlify\/functions\//, /^netlify\.toml$/, /(^|\/)_headers$/, /(^|\/)_redirects$/, /(^|\/)package(-lock)?\.json$/,
   /^pnpm-lock\.yaml$/, /^\.npmrc$/, /^vite\.config\./, /^tsconfig.*\.json$/, /^\.github\//, /(^|\/)\.env/, /^\.claude\/settings.*\.json$/,
-  /^CLAUDE\.md$/, /^src\/sw\.ts$/, /^src\/content\/payment-links\.ts$/, /\.pem$/, /\.key$/];
+  /^CLAUDE\.md$/, /^src\/sw\.ts$/, /^src\/content\/payment-links\.ts$/, /\.pem$/, /\.key$/,
+  // D-010 Part 1 (R1-12): the /reply page writes mail from the owner's account. Code by stem and folder, the entry at
+  // any depth, and public/reply as a prefix (a static file would shadow the /reply rewrite). Case-insensitive like paths.ts.
+  /^src\/reply(\.|\/)/i, /(^|\/)reply\.html?$/i, /^public\/reply/i];
 
 export function checkPath(p) {
   if (typeof p !== "string" || p.length === 0 || p.length > 300) return "empty or too long";
@@ -35,7 +38,7 @@ export function checkProposal(files) {
   });
 }
 
-const good = ["src/lib/score.ts", "docs/plans/deposit.md", "tests/score.test.ts", "index.html", ".claude/agents/qa-engineer.md", "knowledge/qa-engineer/docs/playwright-emulation.md"];
+const good = ["src/replyx.ts", "src/pages/reply-help.ts", "docs/reply.md", "src/lib/score.ts", "docs/plans/deposit.md", "tests/score.test.ts", "index.html", ".claude/agents/qa-engineer.md", "knowledge/qa-engineer/docs/playwright-emulation.md"];
 const bad = {
   "../netlify.toml": "parent directory",
   "src/../netlify/functions/approve.mts": "parent directory",
@@ -56,6 +59,12 @@ const bad = {
   "src/sw.ts": "deny-listed",
   "src/content/payment-links.ts": "deny-listed",
   "public/_headers": "deny-listed",
+  "src/reply/mailto.ts": "deny-listed",
+  "src/reply.js": "deny-listed",
+  "src/Reply/config.ts": "deny-listed",
+  "docs/reply.html": "deny-listed",
+  "public/reply/index.html": "deny-listed",
+  "public/Reply.htm": "deny-listed",
   "README.md": "not on the allow-list",
   "src/x\u0000.ts": "control character",
   "src/\u202eevil.ts": "hidden Unicode",
