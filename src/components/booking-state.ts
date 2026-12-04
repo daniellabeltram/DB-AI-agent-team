@@ -4,7 +4,7 @@ import { COPY } from "../content/copy";
 import { POLICY } from "../content/policy";
 import { bookingDateBounds, bookingSubject, issuesByField, makeBookingSchema } from "../lib/booking-schema";
 import { getOrCreateBookingRef } from "../lib/booking-ref";
-import { EVENT_MAX_HOURS, EVENT_MIN_HOURS, PACKAGE_IDS, isPackageId, quote, type PackageId, type Quote } from "../lib/pricing";
+import { PACKAGE_IDS, isPackageId, isPricedPackageId, isQuotePackageId, quote, type PackageId, type Quote } from "../lib/pricing";
 import { isLocationId } from "../lib/locations";
 import { isValidYmd } from "../lib/golden-hour";
 import { clockFromTimeInput, dateLabelLong, UI } from "./ui-text";
@@ -15,7 +15,6 @@ export const TOTAL_STEPS = 5;
 export interface WizardState {
   step: number;
   package: string;
-  event_hours: string;
   preferred_date: string;
   backup_date: string;
   time_of_day: string;
@@ -42,7 +41,6 @@ export function defaultState(): WizardState {
   return {
     step: 1,
     package: "",
-    event_hours: "2",
     preferred_date: "",
     backup_date: "",
     time_of_day: "",
@@ -127,28 +125,24 @@ export function applyQuery(state: WizardState, query: URLSearchParams, now: Date
   return next;
 }
 
-export function defaultTimeOfDay(pkg: string): string {
-  return pkg === "event" ? "flexible" : "evening";
+/** Every session starts on "evening" (golden hour). The package is kept in the signature for callers that reset it on a change. */
+export function defaultTimeOfDay(_pkg: string): string {
+  return "evening";
 }
 
 export function packageOf(state: WizardState): PackageId | null {
   return isPackageId(state.package) ? state.package : null;
 }
 
-export function eventHours(state: WizardState): number | null {
-  const n = Number(state.event_hours);
-  return Number.isInteger(n) && n >= EVENT_MIN_HOURS && n <= EVENT_MAX_HOURS ? n : null;
+/** True when the chosen package is a quote request (School Plays): no price, no deposit, no Stripe. */
+export function isQuoteRequest(state: WizardState): boolean {
+  return isQuotePackageId(state.package);
 }
 
-/** Total, deposit and balance in cents, or null when the package (or Event hours) isn't valid yet. */
+/** Total, deposit and balance in cents, or null when no priced package is chosen (none yet, or School Plays). */
 export function quoteFor(state: WizardState): Quote | null {
-  const pkg = packageOf(state);
-  if (!pkg) return null;
-  try {
-    return quote(pkg, pkg === "event" ? (eventHours(state) ?? undefined) : undefined);
-  } catch {
-    return null;
-  }
+  const pkg = state.package;
+  return isPricedPackageId(pkg) ? quote(pkg) : null;
 }
 
 /** The booking ref is made once and stays the same even if the date changes later (ruling 3). */
@@ -171,16 +165,18 @@ export function notesWithTime(state: WizardState): string {
 export function wireValues(state: WizardState): Record<string, string> {
   const pkg = packageOf(state);
   const q = quoteFor(state);
+  const quoteOnly = isQuotePackageId(state.package);
   const out: Record<string, string> = {
     "bot-field": "",
     subject: pkg && state.booking_ref ? bookingSubject(state.booking_ref, pkg, state.preferred_date) : "",
     booking_ref: state.booking_ref,
     package: state.package,
-    event_hours: pkg === "event" ? state.event_hours : "",
+    event_hours: "", // retired with the Event package: always blank (PC-2)
     total_cents: q ? String(q.totalCents) : "",
     deposit_cents: q ? String(q.depositCents) : "",
     balance_cents: q ? String(q.balanceCents) : "",
-    terms_accepted: state.terms_accepted,
+    // A quote request has no deposit terms, so a tick left over from an earlier choice is never sent.
+    terms_accepted: quoteOnly ? "" : state.terms_accepted,
     preferred_date: state.preferred_date,
     backup_date: state.backup_date,
     time_of_day: state.time_of_day,
@@ -203,7 +199,7 @@ export function wireValues(state: WizardState): Record<string, string> {
 
 /** Which fields each step owns (C-1 names). Step 5 owns the terms box. */
 export const STEP_FIELDS: Readonly<Record<number, readonly string[]>> = {
-  1: ["package", "event_hours"],
+  1: ["package"],
   2: ["preferred_date", "backup_date", "time_of_day", "specific_time"],
   3: ["location"],
   4: ["adults", "children", "pets", "name", "name_pronunciation", "email", "phone", "contact_method", "purpose", "notes", "consent"],
@@ -249,10 +245,6 @@ export function errorText(key: string, now: Date = new Date()): string {
     case "package.required":
     case "package.invalid":
       return UI.chooseSessionError;
-    case "event_hours.required":
-    case "event_hours.out_of_range":
-    case "event_hours.invalid":
-      return UI.eventMinimum;
     case "preferred_date.required":
       return UI.dateRequired;
     case "preferred_date.invalid":
@@ -274,8 +266,6 @@ export function errorText(key: string, now: Date = new Date()): string {
     case "adults.invalid":
     case "adults.out_of_range":
       return COPY.wizard.steps.details.errors.adults;
-    case "adults.family_max_people":
-      return COPY.wizard.steps.details.errors.groupTooLarge;
     case "children.required":
     case "children.invalid":
     case "children.out_of_range":

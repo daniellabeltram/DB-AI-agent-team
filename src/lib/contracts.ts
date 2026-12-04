@@ -4,7 +4,7 @@
  * This file holds the contract pieces that have no other home: the Netlify Forms field lists, the
  * booking enums, and the HTTP request and response shapes. Values that already have an owner module
  * are imported from it, not copied:
- *   prices, PACKAGE_IDS, EVENT_MIN/MAX_HOURS, DEPOSIT_PERCENT → ./pricing   (payments-stripe-expert)
+ *   prices, PACKAGE_IDS, DEPOSIT_PERCENT → ./pricing   (payments-stripe-expert)
  *   LOCATION_IDS, presets                                      → ./locations (api-integration-open-meteo)
  *   BOOKING_REF_PATTERN                                         → ./booking-ref
  *   Florida dates (todayInFlorida, isValidYmd, addDays), sun    → ./golden-hour
@@ -123,7 +123,7 @@ export const QUESTIONNAIRE_FIELDS = [
 ] as const;
 export type QuestionnaireField = (typeof QUESTIONNAIRE_FIELDS)[number];
 
-/** Query parameter → prefilled field: /questionnaire?ref=PB-20261221-K7Q3&package=family&date=2026-12-21&location=key-biscayne */
+/** Query parameter → prefilled field: /questionnaire?ref=PB-20261221-K7Q3&package=engagement&date=2026-12-21&location=key-biscayne */
 export const QUESTIONNAIRE_QUERY = {
   ref: "booking_ref",
   package: "package",

@@ -1,9 +1,9 @@
 import { COPY } from "../content/copy";
 import { DANIELLA, HERO, HOME_WORK_IDS, PORTFOLIO } from "../content/portfolio";
-import { PACKAGES, PACKAGE_IDS } from "../content/policy";
+import { PACKAGES, PACKAGE_CARD_IDS } from "../content/policy";
 import { append, h } from "../components/dom";
 import { workFigure } from "../components/photo";
-import { packageName, pageTitle, UI } from "../components/ui-text";
+import { pageTitle, UI } from "../components/ui-text";
 import type { PageContext } from "./context";
 
 const T = UI.home;
@@ -68,20 +68,22 @@ export function renderHome(ctx: PageContext): void {
   );
 
   const list = h("ul", { class: "session-list", "aria-label": T.sessionsHeading });
-  for (const id of PACKAGE_IDS) {
+  // Eight rows (Rush is a sub-link inside Headshots). The visible text is the link's name: no aria-label override.
+  for (const id of PACKAGE_CARD_IDS) {
     const p = PACKAGES[id];
-    const meta = [p.length, p.photos].filter(Boolean).join(" · ");
+    const price = id === "school-play" ? T.quotePrice : p.priceLine;
     list.appendChild(
       h(
         "li",
         {},
         h(
           "a",
-          { class: "session-link", href: `/book?package=${id}`, "data-link": "", "aria-label": packageName(id) },
+          { class: "session-link", href: `/book?package=${id}`, "data-link": "" },
           h("span", { class: "session-link__title" }, p.name),
-          h("span", { class: "session-link__price" }, p.priceLine),
-          h("span", { class: "session-link__meta" }, meta),
+          h("span", { class: "session-link__price" }, price),
+          h("span", { class: "session-link__meta" }, p.length),
         ),
+        id === "headshots" ? h("a", { class: "session-rush", href: "/book?package=headshots-rush", "data-link": "" }, T.rushLink) : null,
       ),
     );
   }

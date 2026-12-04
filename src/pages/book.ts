@@ -1,8 +1,9 @@
 // The booking wizard (Stage 1): five steps in one <form>, then POST / (Netlify Forms), then Stripe.
 // D-002 request stored in Netlify Forms. D-007 deposit through a Payment Link, only after a 2xx.
+// School Plays (PC-3) is a quote request: the same steps and the same POST, but no price, no terms, no Stripe.
 import { COPY, LOCATION_COPY } from "../content/copy";
 import { paymentLinkUrl } from "../content/payment-links";
-import { PACKAGES, POLICY, PACKAGE_IDS, eventHoursLine } from "../content/policy";
+import { PACKAGES, PACKAGE_CARD_IDS, POLICY, QUOTE_REQUEST, WEATHER_MOVE } from "../content/policy";
 import { isOnline, onConnectivityChange } from "../components/connectivity";
 import { announce, append, clear, h, liveRegion } from "../components/dom";
 import { createErrorSummary, type SummaryItem } from "../components/error-summary";
@@ -15,7 +16,7 @@ import {
   defaultTimeOfDay,
   ensureBookingRef,
   errorText,
-  eventHours,
+  isQuoteRequest,
   loadState,
   packageOf,
   quoteFor,
@@ -25,10 +26,10 @@ import {
   wireValues,
   type WizardState,
 } from "../components/booking-state";
-import { CONTACT_EMAIL, clockFromTimeInput, dateLabelLong, packageName, pageTitle, UI } from "../components/ui-text";
+import { CONTACT_EMAIL, cardPriceLine, clockFromTimeInput, dateLabelLong, packageName, pageTitle, UI } from "../components/ui-text";
 import { bookingDateBounds, makeBookingSchema, toFormBody } from "../lib/booking-schema";
 import { rememberSubmittedBookingRef } from "../lib/booking-ref";
-import { EVENT_MAX_HOURS, EVENT_MIN_HOURS, formatUsd } from "../lib/pricing";
+import { formatUsd, isPricedPackageId } from "../lib/pricing";
 import { LOCATION_IDS, type LocationId } from "../lib/locations";
 import { registerBackgroundSync, saveDraft } from "../offline/draft-queue";
 import type { PageContext, PageHandle } from "./context";
@@ -36,7 +37,6 @@ import type { PageContext, PageHandle } from "./context";
 /** Field name -> words for the error summary. */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   package: "Session",
-  event_hours: "Hours",
   preferred_date: "Preferred date",
   backup_date: "Backup date",
   time_of_day: "Time of day",
@@ -86,6 +86,8 @@ export function renderBook(ctx: PageContext): PageHandle {
   let sending = false;
   let failures = 0;
   let destroyed = false;
+  /** True once a quote request was sent and the confirmation replaced the form. */
+  let finished = false;
   let card: ReturnType<typeof createGoldenHourCard> | null = null;
   let stopConnectivity: (() => void) | null = null;
   let payBarObserver: ResizeObserver | null = null;
@@ -143,60 +145,79 @@ export function renderBook(ctx: PageContext): PageHandle {
 
   const stepSession = (): StepView => {
     const targets = new Map<string, Target>();
-    const legend = UI.chooseSession;
-    const group = h("fieldset", { class: "choice-group", id: "g-package" }, h("legend", { class: "choice-group__legend" }, legend));
-    const hoursHost = h("div", { class: "stack" });
-    const hoursStatus = liveRegion();
-    const renderHours = (): void => {
-      clear(hoursHost);
-      if (state.package !== "event") return;
-      const stepper = createStepper({
-        name: "event_hours",
-        label: UI.hoursLabel,
-        value: eventHours(state) ?? EVENT_MIN_HOURS,
-        min: EVENT_MIN_HOURS,
-        max: EVENT_MAX_HOURS,
-        fewerLabel: UI.fewerHours,
-        moreLabel: UI.moreHours,
-        hint: COPY.wizard.steps.session.eventHoursHelp,
-        onChange: (n) => {
-          set("event_hours", String(n));
-          const q = quoteFor(state);
-          if (q) announce(hoursStatus, UI.hoursAnnounce(n, formatUsd(q.depositCents)));
+    const group = h("fieldset", { class: "choice-group", id: "g-package" }, h("legend", { class: "choice-group__legend" }, UI.chooseSession));
+    const radios: HTMLInputElement[] = [];
+    // Headshots offers Standard or Rush inside its card (Rush has no card of its own). `headshots_delivery` is
+    // not a form field: it only sets `package` to headshots or headshots-rush, and wireValues sends `package` alone.
+    const deliveryStatus = liveRegion();
+    const introHost = h("div", {});
+    let headshotsLabel: HTMLElement | null = null;
+    let deliveryGroup: HTMLElement | null = null;
+    const onHeadshots = (): boolean => state.package === "headshots" || state.package === "headshots-rush";
+    const renderDelivery = (announceShown: boolean): void => {
+      deliveryGroup?.remove();
+      deliveryGroup = null;
+      if (!onHeadshots() || !headshotsLabel) return;
+      const current = state.package === "headshots-rush" ? "headshots-rush" : "headshots";
+      const hint = h("p", { class: "text-secondary text-footnote", id: "headshots-delivery-hint" }, UI.delivery.hint(current));
+      const delivery = createRadioGroup({
+        name: "headshots_delivery",
+        legend: UI.delivery.legend,
+        options: [
+          { value: "headshots", label: UI.delivery.standard },
+          { value: "headshots-rush", label: UI.delivery.rush },
+        ],
+        value: current,
+        itemClass: "segmented",
+        className: "choice-group",
+        onChange: (v) => {
+          const id = v === "headshots-rush" ? "headshots-rush" : "headshots";
+          set("package", id);
+          hint.textContent = UI.delivery.hint(id);
+          announce(deliveryStatus, UI.delivery.changed(id === "headshots-rush" ? "Rush" : "Standard", hint.textContent));
           revalidate();
         },
       });
-      targets.set("event_hours", { focusId: stepper.input.id, setError: stepper.setError });
-      hoursHost.appendChild(stepper.root);
+      const [standard, rush] = delivery.inputs;
+      if (standard) standard.id = "headshots-delivery-standard";
+      if (rush) rush.id = "headshots-delivery-rush";
+      delivery.root.setAttribute("aria-describedby", hint.id);
+      delivery.root.appendChild(hint);
+      headshotsLabel.after(delivery.root);
+      deliveryGroup = delivery.root;
+      if (announceShown) announce(deliveryStatus, UI.delivery.shown(current === "headshots-rush" ? "Rush" : "Standard"));
     };
-    const radios: HTMLInputElement[] = [];
-    for (const id of PACKAGE_IDS) {
+    const renderIntro = (): void => {
+      clear(introHost);
+      if (isQuoteRequest(state)) append(introHost, h("p", { class: "text-secondary" }, QUOTE_REQUEST.intro));
+    };
+    for (const id of PACKAGE_CARD_IDS) {
       const p = PACKAGES[id];
       const input = h("input", { type: "radio", id: `package-${id}`, name: "package", value: id, class: "choice-card__input", "aria-label": packageName(id) });
-      input.checked = state.package === id;
+      input.checked = state.package === id || (id === "headshots" && state.package === "headshots-rush");
       input.addEventListener("change", () => {
         if (!input.checked) return;
         // Step 2 picks the default time of day again unless the client chose one for the old package.
         if (state.time_of_day === defaultTimeOfDay(state.package)) set("time_of_day", "");
-        set("package", id);
-        renderHours();
+        // Choosing the Headshots card again keeps Rush if it was already chosen.
+        set("package", id === "headshots" && state.package === "headshots-rush" ? "headshots-rush" : id);
+        renderDelivery(id === "headshots");
+        renderIntro();
         revalidate();
       });
       radios.push(input);
-      const meta = [p.length, p.photos].filter(Boolean).join(" · ");
-      append(
-        group,
-        h(
-          "label",
-          { class: "choice-card" },
-          input,
-          h("span", { class: "choice-card__body" }, h("span", { class: "choice-card__title" }, p.name), h("span", { class: "choice-card__price" }, p.priceLine), h("span", { class: "choice-card__meta" }, meta), h("span", { class: "choice-card__meta" }, p.note)),
-        ),
+      const label = h(
+        "label",
+        { class: "choice-card" },
+        input,
+        h("span", { class: "choice-card__body" }, h("span", { class: "choice-card__title" }, p.name), h("span", { class: "choice-card__price" }, cardPriceLine(id)), h("span", { class: "choice-card__meta" }, p.length), h("span", { class: "choice-card__meta" }, p.note)),
       );
+      if (id === "headshots") headshotsLabel = label;
+      append(group, label);
     }
     let packageError: HTMLElement | null = null;
     targets.set("package", {
-      focusId: radios[0]?.id ?? "package-mini",
+      focusId: radios[0]?.id ?? "package-headshots",
       setError(message) {
         packageError?.remove();
         packageError = null;
@@ -207,8 +228,9 @@ export function renderBook(ctx: PageContext): PageHandle {
         } else group.removeAttribute("aria-describedby");
       },
     });
-    renderHours();
-    return { node: h("div", { class: "stack" }, h("p", { class: "text-secondary" }, COPY.wizard.steps.session.help), group, hoursHost, hoursStatus), targets };
+    renderDelivery(false);
+    renderIntro();
+    return { node: h("div", { class: "stack" }, h("p", { class: "text-secondary" }, COPY.wizard.steps.session.help), group, introHost, deliveryStatus), targets };
   };
 
   /* ---------------- step 2: when ---------------- */
@@ -291,7 +313,7 @@ export function renderBook(ctx: PageContext): PageHandle {
     });
     targets.set("time_of_day", { focusId: time.inputs[0]?.id || "time-first", setError: time.setError });
     renderTime(false);
-    const help = h("p", { class: "text-secondary text-footnote" }, state.package === "event" ? COPY.wizard.steps.when.eventTimeNote : UI.goldenHint);
+    const help = h("p", { class: "text-secondary text-footnote" }, UI.goldenHint);
     return {
       node: h("div", { class: "stack" }, preferred.root, backup.root, time.root, timeHost, timeStatus, help),
       targets,
@@ -388,7 +410,7 @@ export function renderBook(ctx: PageContext): PageHandle {
       onChange: (v) => (set("contact_method", v), revalidate()),
     });
     const purpose = createField({ name: "purpose", label: COPY.wizard.steps.details.purposeLabel, need: "optional", value: state.purpose, onInput: (v) => set("purpose", v) });
-    const notes = createField({ name: "notes", label: COPY.wizard.steps.details.notesLabel, need: "optional", rows: 4, value: state.notes, hint: COPY.wizard.steps.details.notesHelp, onInput: (v) => (set("notes", v), updateCounter(v), revalidate()) });
+    const notes = createField({ name: "notes", label: COPY.wizard.steps.details.notesLabel, need: "optional", rows: 4, value: state.notes, hint: isQuoteRequest(state) ? QUOTE_REQUEST.notesPrompt : COPY.wizard.steps.details.notesHelp, onInput: (v) => (set("notes", v), updateCounter(v), revalidate()) });
     const counterId = "notes-counter";
     const counter = h("p", { class: "text-footnote text-secondary", id: counterId }, UI.notesCount(state.notes.length, 2000));
     const counterLive = liveRegion();
@@ -412,20 +434,21 @@ export function renderBook(ctx: PageContext): PageHandle {
     reg("notes", notes.control.id, notes.setError);
     reg("consent", consent.input.id, consent.setError);
     const privacyLink = h("a", { href: "/privacy", "data-link": "", class: "link-block" }, UI.consentLink);
-    const familyNote = state.package === "family" ? h("p", { class: "text-secondary" }, UI.familyCap) : null;
+    // School Plays has children in the show: Dawn's reminder to keep their names out of the request.
+    const quoteNote = isQuoteRequest(state) ? h("p", { class: "text-secondary" }, QUOTE_REQUEST.privacyNote) : null;
     return {
-      node: h("div", { class: "stack" }, h("p", { class: "text-secondary" }, COPY.wizard.steps.details.help), familyNote, adults.root, children.root, pets.root, name.root, pron.root, email.root, phone.root, method.root, purpose.root, notes.root, counter, counterLive, consent.root, privacyLink),
+      node: h("div", { class: "stack" }, h("p", { class: "text-secondary" }, COPY.wizard.steps.details.help), quoteNote, adults.root, children.root, pets.root, name.root, pron.root, email.root, phone.root, method.root, purpose.root, notes.root, counter, counterLive, consent.root, privacyLink),
       targets,
     };
   };
 
-  /* ---------------- step 5: review and pay ---------------- */
+  /* ---------------- step 5: review and pay (or review and send, for a quote request) ---------------- */
 
   const stepReview = (): StepView => {
     const targets = new Map<string, Target>();
     const pkg = packageOf(state);
+    const quoteOnly = pkg !== null && isQuoteRequest(state);
     const q = quoteFor(state);
-    const hours = eventHours(state);
     const change = (step: number, what: string): HTMLElement => {
       const link = h("a", { class: "summary__change", href: "/book" }, "Change", h("span", { class: "visually-hidden" }, ` ${what}`));
       link.addEventListener("click", (e) => {
@@ -437,7 +460,7 @@ export function renderBook(ctx: PageContext): PageHandle {
     const row = (label: string, value: string, step: number, what: string): HTMLElement =>
       h("div", { class: "summary__row" }, h("dt", {}, label), h("dd", {}, h("span", { class: "summary__value" }, value), change(step, what)));
     const S = COPY.wizard.steps.review.summary;
-    const sessionValue = pkg ? (pkg === "event" && hours ? UI.review.eventRow(hours) : `${PACKAGES[pkg].name} · ${PACKAGES[pkg].length}`) : "";
+    const sessionValue = pkg ? `${PACKAGES[pkg].name} · ${PACKAGES[pkg].length}` : "";
     const timeValue = (COPY.wizard.steps.when.timeOptions as Record<string, string>)[state.time_of_day] ?? "";
     const specific = state.time_of_day === "specific" && state.specific_time ? ` · ${clockFromTimeInput(state.specific_time)}` : "";
     const locationValue = (LOCATION_COPY as Record<string, { name: string }>)[state.location]?.name ?? "";
@@ -454,38 +477,54 @@ export function renderBook(ctx: PageContext): PageHandle {
       row(S.contact, `${state.name.trim()}, ${state.email.trim()}`, 4, UI.review.changeWhat.contact),
     );
 
+    // Priced session: price summary, deposit terms and the Pay button. Quote request: "What happens next" only.
     const money = (label: string, cents: number | null, cls: string): HTMLElement =>
       h("div", { class: `price-line ${cls}` }, h("dt", {}, label), h("dd", { class: "amount" }, cents === null ? "" : formatUsd(cents)));
-    const priceSection = h(
-      "section",
-      { class: "card", "aria-labelledby": "price-heading" },
-      h("h2", { id: "price-heading" }, UI.review.priceHeading),
-      h(
-        "dl",
-        { class: "price-list" },
-        money(S.total, q?.totalCents ?? null, "price-line--total-first"),
-        money(S.deposit, q?.depositCents ?? null, "price-line--deposit"),
-        money(S.balance, q?.balanceCents ?? null, ""),
-        money(UI.review.payNow, q?.depositCents ?? null, "price-line--total"),
-      ),
-    );
-    const eventNote = pkg === "event" && hours ? h("p", { class: "banner banner--info", id: "event-note" }, eventHoursLine(hours)) : null;
-    const policy = h("p", { class: "policy-note", id: "policy-note" }, POLICY.short);
-    const terms = createCheckbox({ name: "terms_accepted", label: POLICY.checkboxLabel, need: "required", checked: state.terms_accepted === "yes", onChange: (c) => (set("terms_accepted", c ? "yes" : ""), revalidate()) });
-    targets.set("terms_accepted", { focusId: terms.input.id, setError: terms.setError });
+    let middle: Array<HTMLElement | null>;
+    const describedBy: string[] = [];
+    let terms: ReturnType<typeof createCheckbox> | null = null;
+    if (quoteOnly) {
+      middle = [
+        h("section", { class: "card", "aria-labelledby": "next-heading" }, h("h2", { id: "next-heading" }, UI.quote.nextHeading), h("p", {}, QUOTE_REQUEST.reviewNote)),
+      ];
+    } else {
+      const priceSection = h(
+        "section",
+        { class: "card", "aria-labelledby": "price-heading" },
+        h("h2", { id: "price-heading" }, UI.review.priceHeading),
+        h(
+          "dl",
+          { class: "price-list" },
+          money(S.total, q?.totalCents ?? null, "price-line--total-first"),
+          money(S.deposit, q?.depositCents ?? null, "price-line--deposit"),
+          money(S.balance, q?.balanceCents ?? null, ""),
+          money(UI.review.payNow, q?.depositCents ?? null, "price-line--total"),
+        ),
+      );
+      const policy = h("p", { class: "policy-note", id: "policy-note" }, POLICY.short);
+      describedBy.push("policy-note");
+      // "Either" sessions (indoor or outdoor): the free weather move depends on the questionnaire answer.
+      const weatherNote = pkg && PACKAGES[pkg].setting === "either" ? h("p", { class: "text-secondary text-footnote", id: "weather-note" }, WEATHER_MOVE.eitherSetting) : null;
+      if (weatherNote) describedBy.push("weather-note");
+      terms = createCheckbox({ name: "terms_accepted", label: POLICY.checkboxLabel, need: "required", checked: state.terms_accepted === "yes", onChange: (c) => (set("terms_accepted", c ? "yes" : ""), revalidate()) });
+      targets.set("terms_accepted", { focusId: terms.input.id, setError: terms.setError });
+      middle = [priceSection, policy, weatherNote, terms.root];
+    }
 
     const alertRegion = h("div", { role: "alert", class: "wizard__alert", tabindex: "-1" });
     const payStatus = h("div", { role: "status", "aria-live": "polite", class: "pay-bar__status" });
     const deposit = q ? formatUsd(q.depositCents) : "";
-    const payBtn = h("button", { type: "submit", class: "btn btn--primary btn--block", id: "pay-button", "aria-describedby": eventNote ? "event-note policy-note" : "policy-note" }, COPY.wizard.steps.review.payButton(deposit));
+    const idleLabel = quoteOnly ? QUOTE_REQUEST.submit : COPY.wizard.steps.review.payButton(deposit);
+    const payBtn = h("button", { type: "submit", class: "btn btn--primary btn--block", id: quoteOnly ? "send-quote" : "pay-button" }, idleLabel);
+    if (describedBy.length > 0) payBtn.setAttribute("aria-describedby", describedBy.join(" "));
     const saveBtn = h("button", { type: "button", class: "btn btn--secondary btn--block", id: "save-draft", hidden: true }, COPY.wizard.offline.saveForLater);
     const payBar = h(
       "div",
-      { class: "pay-bar", role: "group", "aria-label": UI.review.payGroup },
+      { class: "pay-bar", role: "group", "aria-label": quoteOnly ? UI.quote.sendGroup : UI.review.payGroup },
       payStatus,
       payBtn,
       saveBtn,
-      h("p", { class: "pay-bar__note" }, UI.review.checkoutNote),
+      quoteOnly ? null : h("p", { class: "pay-bar__note" }, UI.review.checkoutNote),
     );
     const back = h("button", { type: "button", class: "btn btn--secondary" }, UI.back);
     back.addEventListener("click", () => goToStep(4));
@@ -501,13 +540,14 @@ export function renderBook(ctx: PageContext): PageHandle {
     const showOnline = (online: boolean, announceChange: boolean): void => {
       payBtn.toggleAttribute("disabled", !online || sending);
       saveBtn.hidden = online && failures === 0;
-      payStatus.textContent = online ? (announceChange ? UI.review.backOnline : "") : UI.review.needsConnection;
+      payStatus.textContent = online ? (announceChange ? UI.review.backOnline : "") : quoteOnly ? UI.quote.needsConnection : UI.review.needsConnection;
       fit();
     };
 
     const sendFailedMessage = (): void => {
       clear(alertRegion);
-      const parts: Array<Node | string> = [UI.review.sendFailed];
+      // A quote request charges nothing, so its message never mentions a charge.
+      const parts: Array<Node | string> = [quoteOnly ? QUOTE_REQUEST.failed : UI.review.sendFailed];
       if (failures >= 3) parts.push(" ", h("a", { href: `mailto:${CONTACT_EMAIL}` }, UI.review.emailDaniella));
       append(alertRegion, h("p", {}, ...parts));
       alertRegion.focus();
@@ -517,7 +557,7 @@ export function renderBook(ctx: PageContext): PageHandle {
       sending = on;
       payBtn.toggleAttribute("disabled", on || !isOnline());
       payBtn.setAttribute("aria-busy", String(on));
-      payBtn.textContent = on ? UI.review.sending : COPY.wizard.steps.review.payButton(deposit);
+      payBtn.textContent = on ? (quoteOnly ? QUOTE_REQUEST.sending : UI.review.sending) : idleLabel;
       payStatus.textContent = on ? UI.review.sendingStatus : payStatus.textContent;
     };
 
@@ -560,9 +600,14 @@ export function renderBook(ctx: PageContext): PageHandle {
         sendFailedMessage();
         return;
       }
+      // A quote request stops here: nothing to pay, so no Payment Link, no redirect and no stored booking ref.
+      if (!isPricedPackageId(pkg)) {
+        showQuoteReceived(ref);
+        return;
+      }
       // Only now (a 2xx) may the client go to Stripe.
       try {
-        rememberSubmittedBookingRef(ref, undefined, pkg === "event" && hours ? { packageId: pkg, hours } : { packageId: pkg });
+        rememberSubmittedBookingRef(ref, undefined, { packageId: pkg });
         rememberBackupGiven(state.backup_date !== "");
         location.assign(paymentLinkUrl(pkg, { bookingRef: ref, email: state.email.trim() }));
       } catch {
@@ -613,9 +658,42 @@ export function renderBook(ctx: PageContext): PageHandle {
     lastReviewTotal = q ? q.totalCents : null;
 
     return {
-      node: h("div", { class: "stack" }, summary, eventNote, priceSection, policy, terms.root, alertRegion, h("div", { class: "step-actions" }, back), payBar),
+      node: h("div", { class: "stack" }, summary, ...middle, alertRegion, h("div", { class: "step-actions" }, back), payBar),
       targets,
     };
+  };
+
+  /** A quote request was saved (2xx): replace the form in place. No navigation, no Stripe, no install prompt. */
+  const showQuoteReceived = (ref: string): void => {
+    finished = true;
+    stopPayBarObserver();
+    hooks.fit = null;
+    hooks.online = null;
+    card?.destroy();
+    card = null;
+    ctx.shell.setTabBarHidden(false);
+    main.classList.remove("page--pay");
+    document.title = pageTitle(QUOTE_REQUEST.receivedTitle);
+    const title = h("h1", { tabindex: "-1", id: "page-title" }, QUOTE_REQUEST.receivedTitle);
+    const done = liveRegion();
+    clear(main);
+    append(
+      main,
+      h(
+        "div",
+        { class: "stack" },
+        title,
+        h("p", {}, QUOTE_REQUEST.receivedBody),
+        h("p", { class: "reference" }, QUOTE_REQUEST.receivedRef.replace("{ref}", ref)),
+        h("p", {}, UI.quote.reply),
+        h("a", { class: "btn btn--secondary", href: "/", "data-link": "" }, UI.quote.homeLink),
+      ),
+      done,
+    );
+    announce(done, QUOTE_REQUEST.receivedTitle);
+    title.focus();
+    // The answers are no longer needed on this device (no PII is kept after sending).
+    clearState();
   };
 
   const onResize = (): void => hooks.fit?.();
@@ -657,7 +735,7 @@ export function renderBook(ctx: PageContext): PageHandle {
   }
 
   function showStep(moveFocus: boolean): void {
-    if (destroyed) return;
+    if (destroyed || finished) return;
     showingErrors = false;
     hooks.fit = null;
     hooks.online = null;
@@ -672,7 +750,7 @@ export function renderBook(ctx: PageContext): PageHandle {
     view = built;
     ctx.shell.setTabBarHidden(n === 5);
     main.classList.toggle("page--pay", n === 5);
-    const title = STEP_TITLES[n - 1] ?? "";
+    const title = n === 5 && isQuoteRequest(state) ? UI.steps.reviewQuote : (STEP_TITLES[n - 1] ?? "");
     document.title = pageTitle(`${COPY.wizard.stepOf(n, TOTAL_STEPS)}: ${UI.steps.shortTitles[n - 1] ?? ""}`);
     const h1 = h("h1", { tabindex: "-1", id: "step-title" }, `${COPY.wizard.stepOf(n, TOTAL_STEPS)} · ${title}`);
     const progress = h("div", { class: `progress progress--${n}`, "aria-hidden": "true" }, h("span", { class: "progress__bar" }));
@@ -700,7 +778,7 @@ export function renderBook(ctx: PageContext): PageHandle {
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     if (state.step < 5) continueFrom();
-    else if (isOnline()) void document.getElementById("pay-button")?.dispatchEvent(new MouseEvent("click", { cancelable: true, bubbles: true }));
+    else if (isOnline()) void form.querySelector("#pay-button, #send-quote")?.dispatchEvent(new MouseEvent("click", { cancelable: true, bubbles: true }));
   });
 
   stopConnectivity = onConnectivityChange((online) => {
@@ -721,6 +799,8 @@ export function renderBook(ctx: PageContext): PageHandle {
       main.classList.remove("page--pay");
     },
     onPopState(popped) {
+      // After a quote request was sent the wizard is gone: let the router draw a fresh /book.
+      if (finished) return false;
       const s = (popped as { step?: unknown } | null)?.step;
       const target = typeof s === "number" && s >= 1 && s <= TOTAL_STEPS ? s : 1;
       state.step = target;

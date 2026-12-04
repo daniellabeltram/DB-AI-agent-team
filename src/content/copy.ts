@@ -26,10 +26,10 @@ export const COPY = {
     howItWorks: [
       "Choose your session and a day.",
       "See the golden-hour window and the forecast.",
-      "Send your request and pay a 30% deposit.",
+      "Send your request and pay a 20% deposit.",
       "Daniella confirms your date by email.",
     ],
-    depositNote: "A 30% deposit holds your date. You pay the balance on the shoot day.",
+    depositNote: "20% deposit, non-refundable, paid when you book. School Plays: Daniella sends a quote.",
   },
 
   wizard: {
@@ -40,11 +40,8 @@ export const COPY = {
     steps: {
       session: {
         title: "Choose your session",
-        help: "Pick the one that fits. Prices and photos are shown on each card.",
+        help: "Pick the one that fits. The price and length are shown on each card.",
         optionLabel: "Session type",
-        eventHoursLabel: "How many hours?",
-        eventHoursHelp: "Events are $200 per hour with a 2-hour minimum.",
-        eventHoursError: "Please choose 2 hours or more. Events have a 2-hour minimum.",
         packageError: "Please choose a session to continue.",
       },
       when: {
@@ -74,7 +71,6 @@ export const COPY = {
           specific: "Tell us the time in your notes. Daniella will tell you if the light works.",
         },
         timeError: "Please choose a time of day.",
-        eventTimeNote: "For events, the time is set by your event. The forecast is just for your information.",
         wetSeasonTip:
           "Summer afternoons often bring storms. Morning sessions are usually safer, and a backup date helps.",
         hurricaneTip: "Hurricane season runs June 1 to November 30. We will watch the forecast with you.",
@@ -103,7 +99,6 @@ export const COPY = {
           emailInvalid: "That email does not look right. Please check it, like name@example.com.",
           phoneInvalid: "That phone number does not look right. Please check it or leave it blank.",
           adults: "Please add at least one adult.",
-          groupTooLarge: "Family sessions fit up to 6 people. Please change the numbers or choose another session.",
           notesTooLong: "Your note is a little long. Please shorten it to 2,000 characters.",
         },
       },
@@ -121,7 +116,7 @@ export const COPY = {
           people: "People",
           contact: "Contact",
           total: "Session total",
-          deposit: "Deposit today (30%, non-refundable)",
+          deposit: "Deposit today (20%, non-refundable)",
           balance: "Balance on shoot day",
           noBackup: "None",
         },
@@ -166,15 +161,6 @@ export const COPY = {
     },
   },
 
-  // Session-type help shown beside the light advice.
-  sessionTips: {
-    mini: "A short visit inside the golden window. One location, no outfit change.",
-    portrait: "Evening golden hour is the classic. Headshots and branding work well in open shade at any time.",
-    couples: "Golden hour is lovely. By the ocean, sunrise is best, because the sun rises over the water.",
-    family: "We suggest the earlier part of the golden window, when it is cooler and kids still have energy.",
-    event: "The time is set by your event. We show the forecast for your information only.",
-  },
-
   planner: {
     title: "Planner",
     subtitle: "Find the best light in the next 16 days.",
@@ -214,7 +200,7 @@ export const COPY = {
       "This beach faces east. The sun sets behind you, so for sunrise over the ocean, choose Sunrise.",
     blueHour: "Blue hour follows, with deep blue skies.",
     heatTip: "Feels hot out there. We will plan shade breaks and water.",
-    familyHeatTip: "For families, the earlier part of the window is cooler.",
+    familyHeatTip: "For babies and kids, the earlier part of the window is cooler.",
     stormWarning: "Thunderstorms are forecast in this window.",
   },
 
@@ -258,7 +244,6 @@ export const COPY = {
       "About two weeks before your session, she sends a short questionnaire.",
       "Your balance is due on the day of your shoot.",
     ],
-    eventHoursReminder: (hours: number): string => `Remember: you chose ${hours} hours for your event.`,
     addBackup: "Add a backup date?",
     addBackupLink: "Add a backup date to my request",
     policyHeading: "Your deposit terms",
@@ -388,15 +373,9 @@ export function depositReceivedBody(balance: string): string {
   return COPY.depositReceived.body(balance);
 }
 
-/** Money summary in one line: "Deposit today (30%, non-refundable): $90.00 · Balance on shoot day: $210.00 · Total: $300.00". */
+/** Money summary in one line: "Deposit today (20%, non-refundable): $40.00 · Balance on shoot day: $160.00 · Total: $200.00". */
 export function moneyLine(deposit: string, balance: string, total: string): string {
-  return `Deposit today (30%, non-refundable): ${deposit} · Balance on shoot day: ${balance} · Total: ${total}`;
-}
-
-/** The Event line before checkout: "Choose 3 hours on the next screen." */
-export function eventNextScreenLine(hours: number): string {
-  const n = Math.max(2, Math.floor(hours));
-  return `Choose ${n} hours on the next screen.`;
+  return `Deposit today (20%, non-refundable): ${deposit} · Balance on shoot day: ${balance} · Total: ${total}`;
 }
 
 /**

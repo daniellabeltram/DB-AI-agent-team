@@ -3,6 +3,15 @@
 // TODO(dawn): move these into src/content/copy.ts so there is one place for wording.
 // Never write the words "Booked" or "Confirmed" here (D-007: Daniella confirms by email).
 import { PACKAGES, type PackageId } from "../content/policy";
+import { FIXED_TOTAL_CENTS, depositCents, formatUsd } from "../lib/pricing";
+
+/** "$200" (no ".00" on whole dollars), built from pricing cents so a price never exists in two places. */
+export function usdShort(cents: number): string {
+  return formatUsd(cents).replace(/\.00$/, "");
+}
+
+const STD = FIXED_TOTAL_CENTS.headshots;
+const RUSH = FIXED_TOTAL_CENTS["headshots-rush"];
 
 /** TODO(owner): the real address for "Contact Daniella". Shown in the footer on every page (SC 3.2.6). */
 export const CONTACT_EMAIL = "hello@example.com";
@@ -40,7 +49,11 @@ export const UI = {
     ],
     introLink: "See the portfolio",
     sessionsHeading: "Sessions",
-    startsWith: "Starts with a 30% deposit.",
+    startsWith: "Starts with a 20% deposit.",
+    /** School Plays row on the home list (a quote request, so no dollar amount). */
+    quotePrice: "Quote on request",
+    /** Smaller sub-link under Headshots: "Rush delivery · $250". */
+    rushLink: `Rush delivery · ${usdShort(RUSH)}`,
     worksEyebrow: "Portfolio",
     worksHeading: "Selected work",
     worksLink: "See the portfolio",
@@ -69,18 +82,35 @@ export const UI = {
     where: "Where would you like your session?",
     who: "Who is coming?",
     review: "Review and pay deposit",
+    /** Step 5 heading for a quote request (School Plays). */
+    reviewQuote: "Review & send",
     shortTitles: ["Session", "When", "Where", "Who", "Review"],
   },
   continue: "Continue",
   back: "Back",
   chooseSession: "Choose a session",
   chooseSessionError: "Please choose a session.",
-  hoursLabel: "Hours",
-  fewerHours: "Fewer hours",
-  moreHours: "More hours",
-  eventMinimum: "Events are a 2-hour minimum.",
-  eventHoursMax: "Events can be booked for up to 8 hours.",
-  hoursAnnounce: (hours: number, deposit: string): string => `${hours} hours, deposit ${deposit}`,
+  /** Headshots card price line: Standard and Rush on one card (Rush has no card of its own). */
+  headshotsCardPrice: `${usdShort(STD)} or ${usdShort(RUSH)} rush`,
+  delivery: {
+    legend: "Delivery",
+    standard: `Standard · ${usdShort(STD)}`,
+    rush: `Rush · ${usdShort(RUSH)}`,
+    /** Announced when the Headshots card is chosen. `selected` is "Standard" or "Rush". */
+    shown: (selected: string): string => `Two delivery options: Standard ${usdShort(STD)}, or Rush ${usdShort(RUSH)}. ${selected} is selected.`,
+    /** The visible hint, and the end of the change announcement. */
+    hint: (id: "headshots" | "headshots-rush"): string => `${usdShort(FIXED_TOTAL_CENTS[id])}, with a ${usdShort(depositCents(FIXED_TOTAL_CENTS[id]))} deposit today.`,
+    changed: (selected: string, hint: string): string => `${selected} selected. ${hint}`,
+  },
+  /** School Plays on step 1 and step 4 only: Dawn's QUOTE_REQUEST has the sentences, these are the labels. */
+  quote: {
+    nextHeading: "What happens next",
+    sendGroup: "Send your request",
+    needsConnection: "Sending needs a connection.",
+    sendingStatus: "Sending your request…",
+    homeLink: "Back to home",
+    reply: "I usually reply within 24 hours.",
+  },
   required: "(required)",
   optional: "(optional)",
   offlineBanner: "You're offline. You can keep filling this in. Paying needs a connection.",
@@ -108,7 +138,6 @@ export const UI = {
   closeSheet: "Close",
   fewer: (what: string): string => `Fewer ${what}`,
   more: (what: string): string => `More ${what}`,
-  familyCap: "Family sessions are up to 6 people.",
   petsLabel: "Bringing a pet?",
   nameLabel: "Your name",
   consentLabel: "I'm happy for Daniella to use these details to reply about my request.",
@@ -127,7 +156,6 @@ export const UI = {
   review: {
     priceHeading: "Price summary",
     payNow: "Pay now",
-    eventRow: (hours: number): string => `Event · ${hours} hours · $200 per hour`,
     termsRequired: "Please agree to the deposit terms.",
     changeWhat: {
       session: "session",
@@ -222,16 +250,15 @@ export const UI = {
   consoleFailed: "The console couldn't load. Please reload the page.",
 } as const;
 
-/** Accessible name for a session card, e.g. "Family, 1 hour, up to 6 people, 35 edited photos, $375". */
+/** The price a session card shows. Headshots shows both deliveries ("$200 or $250 rush"). */
+export function cardPriceLine(id: PackageId): string {
+  return id === "headshots" ? UI.headshotsCardPrice : PACKAGES[id].priceLine;
+}
+
+/** Accessible name for a session card, e.g. "Engagement Photoshoot, 2 hours, $700". It starts with the visible title. */
 export function packageName(id: PackageId): string {
   const p = PACKAGES[id];
-  const parts = [p.name, p.length];
-  if (p.photos) parts.push(p.photos);
-  if (id === "event") {
-    return "Event, $200 per hour, 2-hour minimum";
-  }
-  parts.push(p.priceLine);
-  return parts.join(", ");
+  return [p.name, p.length, cardPriceLine(id)].join(", ");
 }
 
 /** "2026-12-21" -> "Mon, Dec 21" (the weekday comes from Intl, never hand-written). */

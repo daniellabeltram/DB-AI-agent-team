@@ -22,12 +22,10 @@ export function renderDepositReceived(ctx: PageContext): void {
   } else {
     const status = liveRegion();
     let balanceLine: string | null = null;
-    let reminder: string | null = null;
     if (booking.packageId) {
       try {
-        const q = quote(booking.packageId, booking.hours ?? undefined);
+        const q = quote(booking.packageId);
         balanceLine = COPY.depositReceived.body(formatUsd(q.balanceCents));
-        if (booking.packageId === "event" && booking.hours) reminder = COPY.depositReceived.eventHoursReminder(booking.hours);
       } catch {
         balanceLine = null;
       }
@@ -49,7 +47,6 @@ export function renderDepositReceived(ctx: PageContext): void {
       content,
       h("p", {}, COPY.depositReceived.lead),
       balanceLine ? h("p", {}, balanceLine) : h("p", {}, UI.deposit.generic),
-      reminder ? h("p", {}, reminder) : null,
       h("div", { class: "card stack stack--tight" }, h("p", { class: "reference" }, UI.deposit.referenceLine(booking.ref)), copy, status),
       h("section", { "aria-labelledby": "next-title" }, h("h2", { id: "next-title" }, COPY.depositReceived.whatNext), h("ol", {}, ...COPY.depositReceived.nextSteps.map((t) => h("li", {}, t)))),
       h("section", { "aria-labelledby": "policy-title" }, h("h2", { id: "policy-title" }, COPY.depositReceived.policyHeading), h("p", { class: "policy-note" }, POLICY.short)),

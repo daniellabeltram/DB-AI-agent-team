@@ -2,7 +2,7 @@
 // saved request exists and the app is online. Focus is never stolen. Uses promptToSendSavedDrafts.
 import { COPY } from "../content/copy";
 import { paymentLinkUrl } from "../content/payment-links";
-import { formatUsd, isPackageId } from "../lib/pricing";
+import { formatUsd, isPricedPackageId } from "../lib/pricing";
 import { rememberSubmittedBookingRef } from "../lib/booking-ref";
 import { countDrafts, deleteDraft, listDrafts, promptToSendSavedDrafts, RETRY_PROMPT, type Draft } from "../offline/draft-queue";
 import { isOnline, onConnectivityChange } from "./connectivity";
@@ -38,18 +38,18 @@ export function mountResendBanner(container: HTMLElement): ResendHandle {
   const payNotice = (draft: Draft): void => {
     const f = draft.fields;
     const pkg = f["package"];
-    const hours = f["event_hours"] ? Number(f["event_hours"]) : undefined;
-    const deposit = Number(f["deposit_cents"]);
+    // A saved School Plays request has no deposit (deposit_cents is blank), so it never offers Pay.
+    const deposit = f["deposit_cents"] ? Number(f["deposit_cents"]) : NaN;
     const ref = f["booking_ref"];
     clear(region);
-    if (!isPackageId(pkg) || !ref || !Number.isFinite(deposit)) {
+    if (!isPricedPackageId(pkg) || !ref || !Number.isFinite(deposit)) {
       announce(status, UI.resend.sentNoPay);
       return;
     }
     const label = COPY.wizard.steps.review.payButton(formatUsd(deposit));
     const pay = button(label, "btn--primary", () => {
       try {
-        rememberSubmittedBookingRef(ref, undefined, hours ? { packageId: pkg, hours } : { packageId: pkg });
+        rememberSubmittedBookingRef(ref, undefined, { packageId: pkg });
         // The link holds the email. It is used once here and never logged or stored.
         location.assign(paymentLinkUrl(pkg, { bookingRef: ref, email: f["email"] ?? "" }));
       } catch {
