@@ -1,4 +1,4 @@
-// Stripe Payment Links for the 30% deposit (D-007). Owner: payments-stripe-expert (Penny).
+// Stripe Payment Links for the 20% deposit (D-007 amendment A1, 2026-12-03). Owner: payments-stripe-expert (Penny).
 //
 // HUMAN-EDITED ONLY. This file is deny-listed for Agent Console proposals (CLAUDE.md): changing a URL here
 // redirects client payments. It has type-only imports, so nothing outside the deny-list can change what it does.
@@ -8,17 +8,25 @@
 //
 // The values below are PLACEHOLDERS. TODO(owner): replace each with the URL Stripe shows for that link,
 // e.g. https://buy.stripe.com/test_... while testing, then the live https://buy.stripe.com/... at launch.
+// Each comment states the exact deposit that link must charge: a one-time USD price, quantity fixed at 1.
+// Every link is its own Stripe product, even where two deposits are the same amount (rush headshots and
+// real estate are both $50.00), so the payment itself shows which package was paid.
+// School Plays is a quote request: it has no link by type, and paymentLinkUrl() throws for it.
+// Placeholder paths use "_" not "-", because the LINK_PATH check below allows only letters, digits and "_".
 
-import type { PackageId } from "../lib/pricing";
+import type { PricedPackageId } from "../lib/pricing";
 
 export const STRIPE_PAYMENT_LINK_ORIGIN = "https://buy.stripe.com";
 
-export const PAYMENT_LINKS: Readonly<Record<PackageId, string>> = Object.freeze({
-  mini: "https://buy.stripe.com/test_TODO_owner_mini", // TODO(owner): Deposit · Mini session, $52.50, quantity 1
-  portrait: "https://buy.stripe.com/test_TODO_owner_portrait", // TODO(owner): Deposit · Portrait session, $90.00, quantity 1
-  couples: "https://buy.stripe.com/test_TODO_owner_couples", // TODO(owner): Deposit · Couples session, $97.50, quantity 1
-  family: "https://buy.stripe.com/test_TODO_owner_family", // TODO(owner): Deposit · Family session, $112.50, quantity 1
-  event: "https://buy.stripe.com/test_TODO_owner_event", // TODO(owner): Deposit · Event (per hour), $60.00, adjustable quantity, min 2, max 8
+export const PAYMENT_LINKS: Readonly<Record<PricedPackageId, string>> = Object.freeze({
+  headshots: "https://buy.stripe.com/test_TODO_owner_headshots", // TODO(owner): Deposit · Professional Headshots (20%, non-refundable), $40.00, quantity 1
+  "headshots-rush": "https://buy.stripe.com/test_TODO_owner_headshots_rush", // TODO(owner): Deposit · Professional Headshots, rush (20%, non-refundable), $50.00, quantity 1
+  engagement: "https://buy.stripe.com/test_TODO_owner_engagement", // TODO(owner): Deposit · Engagement Photoshoot (20%, non-refundable), $140.00, quantity 1
+  graduation: "https://buy.stripe.com/test_TODO_owner_graduation", // TODO(owner): Deposit · Graduation (20%, non-refundable), $110.00, quantity 1
+  "adult-birthday": "https://buy.stripe.com/test_TODO_owner_adult_birthday", // TODO(owner): Deposit · Adult Birthday Party (20%, non-refundable), $150.00, quantity 1
+  "baby-toddler": "https://buy.stripe.com/test_TODO_owner_baby_toddler", // TODO(owner): Deposit · Baby / Toddler Photography (20%, non-refundable), $70.00, quantity 1
+  "kids-birthday": "https://buy.stripe.com/test_TODO_owner_kids_birthday", // TODO(owner): Deposit · Kids Birthday Party (20%, non-refundable), $100.00, quantity 1
+  "real-estate": "https://buy.stripe.com/test_TODO_owner_real_estate", // TODO(owner): Deposit · Residential Real Estate (20%, non-refundable), $50.00, quantity 1
 });
 
 /** True while any link is still a TODO placeholder (for a launch check; not a security control). */
@@ -75,9 +83,10 @@ export function buildPaymentLinkUrl(base: string, { bookingRef, email }: Payment
 /**
  * The Stripe Payment Link for `packageId`, with client_reference_id and prefilled_email.
  * Call ONLY after the Netlify Forms POST returned 2xx, then location.assign() the result.
+ * Priced packages only: School Plays (a quote request) never goes to Stripe, and any id without a link throws.
  * NEVER log or store the returned URL: it contains the client's email (PII).
  */
-export function paymentLinkUrl(packageId: PackageId, params: PaymentLinkParams): string {
+export function paymentLinkUrl(packageId: PricedPackageId, params: PaymentLinkParams): string {
   if (!Object.prototype.hasOwnProperty.call(PAYMENT_LINKS, packageId)) {
     throw new RangeError("No Payment Link for this package");
   }

@@ -6,7 +6,10 @@
  *
  * Messages are stable keys, `<field>.<rule>`, not client wording. The UI maps them to text from
  * src/content/copy.ts. Rules: required, invalid, too_long, out_of_range, not_allowed,
- * same_as_preferred, family_max_people, mismatch.
+ * same_as_preferred, mismatch.
+ *
+ * Price list (D-007 amendment A1, 2026-12-03): every priced package has one fixed price and a 20% deposit.
+ * School Plays (`school-play`) is a quote request: no amounts, no deposit terms, no Stripe (PC-2, PC-3).
  *
  * Client validation is for UX only. Netlify stores whatever it receives, so readers treat submissions
  * as untrusted data. Pure: no DOM, no fetch, no env.
@@ -18,7 +21,6 @@ import {
   BOOKING_FORM_NAME,
   BOOKING_MAX_YEARS_AHEAD,
   CONTACT_METHODS,
-  FAMILY_MAX_PEOPLE,
   INDOOR_OUTDOOR,
   NOTES_MAX_LENGTH,
   QUESTIONNAIRE_FIELDS,
@@ -31,7 +33,7 @@ import {
 } from "./contracts";
 import { addDays, isValidYmd, todayInFlorida } from "./golden-hour";
 import { LOCATION_IDS } from "./locations";
-import { EVENT_MAX_HOURS, EVENT_MIN_HOURS, PACKAGE_IDS, isPackageId, isValidEventHours, quote, type PackageId } from "./pricing";
+import { PACKAGE_IDS, isPricedPackageId, isQuotePackageId, quote, type PackageId } from "./pricing";
 
 export { BOOKING_FIELDS, QUESTIONNAIRE_FIELDS };
 export type { BookingField, QuestionnaireField };
@@ -121,6 +123,15 @@ function intInRange(min: number, max: number, required = true): Rule {
 /** A checkbox that must be ticked, sent as "yes". */
 const ticked: Rule = (v) => (v === "yes" ? null : v === "" ? "required" : "invalid");
 
+/** A checkbox that is "yes" or "". Whether it must be ticked depends on another field (checked in superRefine). */
+const tickedOrBlank: Rule = (v) => (v === "yes" || v === "" ? null : "invalid");
+
+/** Whole cents, or "" for a quote request. Whether it is required depends on the package (superRefine). */
+const centsOrBlank: Rule = (v) => (v === "" || CENTS.test(v) ? null : "invalid");
+
+/** Retired field (Event hours, old price list). Kept in C-1 and the blueprint; must be absent or "". */
+const alwaysBlank: Rule = (v) => (v === "" ? null : "not_allowed");
+
 function bookingDate(now: () => Date, required: boolean): Rule {
   return (v) => {
     if (v === "") return required ? "required" : null;
@@ -178,12 +189,14 @@ export function makeBookingSchema(now: () => Date = () => new Date()) {
       subject: field("subject", text({ required: true, max: 200 })),
       booking_ref: field("booking_ref", pattern(BOOKING_REF_PATTERN)),
       package: enumOf("package", PACKAGE_IDS),
-      /** Event only: "2"…"8". Absent or "" for the other packages */
-      event_hours: field("event_hours", intInRange(EVENT_MIN_HOURS, EVENT_MAX_HOURS, false)).optional(),
-      total_cents: field("total_cents", pattern(CENTS)),
-      deposit_cents: field("deposit_cents", pattern(CENTS)),
-      balance_cents: field("balance_cents", pattern(CENTS)),
-      terms_accepted: field("terms_accepted", ticked),
+      /** Retired with the Event package (PC-2). Stays in C-1 and the blueprint; always absent or "" */
+      event_hours: field("event_hours", alwaysBlank).optional(),
+      /** Priced packages: required and equal to quote(). School Plays: absent or "" */
+      total_cents: field("total_cents", centsOrBlank).optional(),
+      deposit_cents: field("deposit_cents", centsOrBlank).optional(),
+      balance_cents: field("balance_cents", centsOrBlank).optional(),
+      /** Priced packages: required ("yes"). School Plays: absent or "" (no deposit, so no deposit terms) */
+      terms_accepted: field("terms_accepted", tickedOrBlank).optional(),
       preferred_date: field("preferred_date", bookingDate(now, true)),
       backup_date: field("backup_date", bookingDate(now, false)).optional(),
       time_of_day: enumOf("time_of_day", TIME_OF_DAY),
@@ -208,9 +221,6 @@ export function makeBookingSchema(now: () => Date = () => new Date()) {
           ctx.addIssue({ code: "custom", path: [path], message: `${path}.${rule}`, input: prop(b, path) });
 
         const pkg = prop(b, "package");
-        const hoursText = prop(b, "event_hours");
-        if (pkg === "event" && hoursText === "") add("event_hours", "required");
-        if (pkg !== "event" && pkg !== "" && hoursText !== "") add("event_hours", "not_allowed");
 
         const preferred = prop(b, "preferred_date");
         if (preferred !== "" && prop(b, "backup_date") === preferred) add("backup_date", "same_as_preferred");
@@ -218,19 +228,25 @@ export function makeBookingSchema(now: () => Date = () => new Date()) {
         const method = prop(b, "contact_method");
         if ((method === "phone" || method === "text") && prop(b, "phone") === "") add("phone", "required");
 
-        const adults = prop(b, "adults");
-        const children = prop(b, "children");
-        if (pkg === "family" && UINT.test(adults) && UINT.test(children)) {
-          if (Number(adults) + Number(children) > FAMILY_MAX_PEOPLE) add("adults", "family_max_people");
-        }
+        const amounts = [
+          ["total_cents", "totalCents"],
+          ["deposit_cents", "depositCents"],
+          ["balance_cents", "balanceCents"],
+        ] as const;
 
-        // The amounts must be the D-007 price list's, computed by pricing.ts (no second copy here).
-        const hours = UINT.test(hoursText) ? Number(hoursText) : undefined;
-        if (isPackageId(pkg) && (pkg !== "event" || isValidEventHours(hours))) {
-          const q = quote(pkg, hours);
-          if (prop(b, "total_cents") !== String(q.totalCents)) add("total_cents", "mismatch");
-          if (prop(b, "deposit_cents") !== String(q.depositCents)) add("deposit_cents", "mismatch");
-          if (prop(b, "balance_cents") !== String(q.balanceCents)) add("balance_cents", "mismatch");
+        if (isPricedPackageId(pkg)) {
+          // The amounts must be the D-007 price list's, computed by pricing.ts (no second copy here).
+          const q = quote(pkg);
+          for (const [name, key] of amounts) {
+            const v = prop(b, name);
+            if (v === "") add(name, "required");
+            else if (v !== String(q[key])) add(name, "mismatch");
+          }
+          if (prop(b, "terms_accepted") === "") add("terms_accepted", "required");
+        } else if (isQuotePackageId(pkg)) {
+          // A quote request has no price, no deposit and no Stripe step (PC-3): nothing may claim otherwise.
+          for (const [name] of amounts) if (prop(b, name) !== "") add(name, "not_allowed");
+          if (prop(b, "terms_accepted") !== "") add("terms_accepted", "not_allowed");
         }
       },
       { when: isPlainObject },
@@ -241,9 +257,13 @@ export const bookingSchema = makeBookingSchema();
 export type BookingInput = z.input<typeof bookingSchema>;
 export type Booking = z.output<typeof bookingSchema>;
 
-/** Subject of Daniella's email notification. No personal data: only the ref, package and date. */
+/**
+ * Subject of Daniella's email notification. No personal data: only the ref, package and date.
+ * A quote request (School Plays) says "Quote request", so it is never mistaken for a deposit booking.
+ */
 export function bookingSubject(bookingRef: string, pkg: PackageId, preferredDate: string): string {
-  return `Booking request ${bookingRef} (${pkg}, ${preferredDate})`;
+  const kind = isQuotePackageId(pkg) ? "Quote request" : "Booking request";
+  return `${kind} ${bookingRef} (${pkg}, ${preferredDate})`;
 }
 
 /* ------------------------------------------------------------------ */

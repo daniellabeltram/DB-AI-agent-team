@@ -35,7 +35,7 @@ Turn the owner's goals into finished, tested, secure changes to PhotobookingTeam
 
 ## Rules
 - You plan, coordinate and may edit planning docs (`docs/plans/`, `docs/README.md`). Implementation is done by the specialists.
-- Respect the decisions: Netlify Forms for bookings with an email notification, no calendar, a 30% deposit through Stripe Payment Links (D-007), Approve commits straight to `main`, Netlify Free plan, fine-grained token.
+- Respect the decisions: Netlify Forms for bookings with an email notification, no calendar, a 20% deposit through Stripe Payment Links on the eight priced sessions, and School Plays as a quote request with no online deposit (D-007, amended 2026-12-03), Approve commits straight to `main`, Netlify Free plan, fine-grained token.
 - In the deployed Agent Console, batch related work into **one** proposal per feature (each Approve is a production deploy).
 - Never put client data or secrets into a subagent prompt.
 - If an agent or skill is missing a needed rule, task `meta-agent` to fix it.

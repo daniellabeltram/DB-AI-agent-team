@@ -19,11 +19,11 @@ Reference: Apple Human Interface Guidelines (developer.apple.com/design/human-in
 
 ## Booking wizard (Stage 1, Netlify Forms)
 
-1. **Session:** large tappable cards (Mini $175, Portrait $300, Couples $325, Family $375, Event $200/h, 2 h min), each with its length, number of photos and price (D-007).
+1. **Session:** eight large tappable cards (Headshots $200, Engagement $700, Graduation $550, Adult Birthday $750, Baby / Toddler $350, Kids Birthday $500, Real Estate $250, School Plays "Price depends on package"), each with its length and price (D-007; list in `pricing-deposit-policy`). Headshots offers Standard $200 or Rush $250 inside the wizard. School Plays is a quote request: the CTA is "Request a quote", with no deposit summary, terms checkbox or Pay step.
 2. **When and where:** location list (with sunrise/sunset-facing hints), then the date (native picker), then the time of day (segmented control: Sunrise · Evening golden · Flexible · Specific time). The **Golden-hour card** updates live: window, "arrive by", score badge plus reasons, confidence, attribution.
 3. **Who:** adults and children steppers, pets toggle, optional "what are the photos for?"
 4. **Contact:** name (+ pronunciation), email, optional phone and preferred method, notes, consent.
-5. **Review & deposit:** everything editable in place, plus a **price summary**: total, "Deposit today (30%, non-refundable)", "Balance on shoot day", the reschedule policy in plain words, and a required checkbox "I agree to the deposit terms". Then **Pay {deposit} deposit with Stripe** (D-007).
+5. **Review & deposit:** everything editable in place, plus a **price summary**: total, "Deposit today (20%, non-refundable)", "Balance on shoot day", the reschedule policy in plain words, and a required checkbox "I agree to the deposit terms". Then **Pay {deposit} deposit with Stripe** (D-007).
 6. **Stripe-hosted checkout**, then back to **Deposit received**: "Daniella will confirm your date by email" (never "Booked" before she confirms), the balance due on the shoot day, the booking reference, an "Add the backup date?" link, then the install suggestion.
 
 Rules: a progress indicator ("Step 2 of 5"); back never loses data; prefill from earlier steps (WCAG 3.3.7); ask only what changes the plan (about 10 fields); mark optional fields in words.

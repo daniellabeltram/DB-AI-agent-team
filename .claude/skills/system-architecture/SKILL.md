@@ -14,7 +14,7 @@ Full detail: `docs/03-architecture-netlify.md`, `docs/04-agent-console-and-secur
 
 - D-001: PWA on Netlify, static front end + Netlify Functions, **no other servers**
 - D-002: bookings in **Netlify Forms**; D-003: email notification, no calendar
-- D-007: 30% deposit through **Stripe Payment Links** (Stripe-hosted; no Stripe key and no card data in our app)
+- D-007: 20% deposit (amended 2026-12-03 from 30%; School Plays is a quote request with no deposit) through **Stripe Payment Links** (Stripe-hosted; no Stripe key and no card data in our app)
 - D-004: Approve commits **straight to `main`**; D-005: **Netlify Free plan**; D-006: fine-grained token
 - **D-009 with amendment A1 (Planned, not built).** Accepted by the owner 2026-12-01. A1 (Wave D) closes the open points. ADR-009 is "Accepted (planned, not built), amended by Wave D".
   - **Accounts and roles:** **Supabase Auth on the Free plan**, with one `public.profiles` table and `role` under RLS.

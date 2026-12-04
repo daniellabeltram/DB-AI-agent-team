@@ -49,8 +49,9 @@ Lead 0–3 days **High** · 4–7 **Medium** ("check again closer to the date") 
 
 ## Session-type notes
 
-- Family: heat matters most. Suggest the earlier part of the window.
-- Event: the score is informational only (the time is fixed by the event).
+- Baby / Toddler (`baby-toddler`) and Kids Birthday (`kids-birthday`): heat matters most. The heat reason adds "so the earlier part of the window is easier on kids" (`KID_SESSIONS` in `src/lib/score.ts`, PC-6).
+- Adult Birthday, Kids Birthday and School Plays: the score is informational only (the time is fixed by the event). Real Estate is indoors, so weather barely matters.
+- `SessionType` is the package ids of the 2026-12 price list, declared locally in `score.ts` with no import (it runs inside `forecast.mts`). The weights don't change per session.
 - Beach presets use the stricter wind curve.
 
 ## Weather reschedules (D-007)

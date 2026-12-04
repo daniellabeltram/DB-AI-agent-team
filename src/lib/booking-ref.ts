@@ -9,7 +9,7 @@
 // - sessionStorage is optional: private modes, sandboxed frames and Node have none or throw on access.
 //   We then fall back to memory for the life of the page.
 
-import { isPackageId, isValidEventHours, type PackageId } from "./pricing";
+import { isPricedPackageId, type PricedPackageId } from "./pricing";
 
 /** Contract C-1 format. */
 export const BOOKING_REF_PATTERN = /^PB-\d{8}-[A-Z0-9]{4}$/;
@@ -24,7 +24,11 @@ const RANDOM_LENGTH = 4;
 export const PENDING_REF_KEY = "pendingBookingRef";
 /** Read by /booking/deposit-received (see knowledge/frontend-engineer). */
 export const LAST_REF_KEY = "lastBookingRef";
-/** "family", or "event:3" for Event hours. Lets deposit-received show the balance without any PII. */
+/**
+ * A priced package id such as "engagement" (PC-4: no ":" suffix). Lets deposit-received show the balance
+ * without any PII. School Plays is never stored: a quote request never goes to Stripe. Legacy values from
+ * the old price list ("family", "event:3") read back as packageId null.
+ */
 export const LAST_PACKAGE_KEY = "lastBookingPackage";
 
 /** The subset of the Web Storage API we use. Declared here so the Node tsconfig (no DOM lib) compiles. */
@@ -143,32 +147,25 @@ export function getOrCreateBookingRef(
 /** What the deposit-received page may show: the ref and the package (no PII). */
 export interface SubmittedBooking {
   readonly ref: string;
-  readonly packageId: PackageId | null;
-  /** Event hours, or null. */
-  readonly hours: number | null;
+  /** A priced package id, or null when nothing valid is stored (including legacy values). */
+  readonly packageId: PricedPackageId | null;
 }
 
 /**
  * Call after Netlify Forms answered 2xx and before redirecting to Stripe. The deposit-received page
  * reads these values. The pending ref is kept, so Back from Stripe and Pay again reuse the same ref.
- * Only the ref, package id and Event hours are stored: never a name, email or amount typed by the client.
+ * Only the ref and a priced package id are stored: never a name, email or amount typed by the client.
+ * Never call this for School Plays (a quote request does not go to Stripe); a non-priced id clears the key.
  */
 export function rememberSubmittedBookingRef(
   ref: string,
   store: RefStore = defaultRefStore(),
-  details?: { readonly packageId: PackageId; readonly hours?: number },
+  details?: { readonly packageId: PricedPackageId },
 ): void {
   if (!isBookingRef(ref)) throw new RangeError("Not a booking reference");
   safeSet(store, LAST_REF_KEY, ref);
-  if (details && isPackageId(details.packageId)) {
-    const pkg =
-      details.packageId === "event"
-        ? isValidEventHours(details.hours)
-          ? `event:${details.hours}`
-          : null
-        : details.packageId;
-    if (pkg) safeSet(store, LAST_PACKAGE_KEY, pkg);
-    else safeRemove(store, LAST_PACKAGE_KEY);
+  if (details && isPricedPackageId(details.packageId)) {
+    safeSet(store, LAST_PACKAGE_KEY, details.packageId);
   } else {
     safeRemove(store, LAST_PACKAGE_KEY);
   }
@@ -183,19 +180,13 @@ export function readLastBookingRef(store: RefStore = defaultRefStore()): string 
 /**
  * Everything this browser stored at submit time, or null when nothing valid is stored. This is NOT proof
  * of payment (there is no webhook in v1): it only says this tab submitted a request and left for Stripe.
- * Compute the balance with quote(packageId, hours ?? undefined) from src/lib/pricing.ts.
+ * Compute the balance with quote(packageId) from src/lib/pricing.ts when packageId is not null.
  */
 export function readLastBooking(store: RefStore = defaultRefStore()): SubmittedBooking | null {
   const ref = readLastBookingRef(store);
   if (!ref) return null;
-  const raw = safeGet(store, LAST_PACKAGE_KEY) ?? "";
-  const [id, h] = raw.split(":");
-  if (id === "event") {
-    const hours = h !== undefined && /^\d{1,2}$/.test(h) ? Number(h) : Number.NaN;
-    return isValidEventHours(hours) ? { ref, packageId: "event", hours } : { ref, packageId: null, hours: null };
-  }
-  if (h === undefined && isPackageId(id)) return { ref, packageId: id, hours: null };
-  return { ref, packageId: null, hours: null };
+  const raw = safeGet(store, LAST_PACKAGE_KEY);
+  return { ref, packageId: isPricedPackageId(raw) ? raw : null };
 }
 
 /** Start a new booking: forget the pending ref (call when the wizard is reset, or on deposit-received). */

@@ -1,7 +1,7 @@
 // Stage 2 questionnaire. Posts to the "questionnaire" Netlify form. The link Daniella sends carries
 // ?ref&package&date&location, which prefill the fields (SC 3.3.7). No personal data in the link.
 import { COPY, LOCATION_COPY } from "../content/copy";
-import { PACKAGES, PACKAGE_IDS } from "../content/policy";
+import { PACKAGES, PACKAGE_IDS, QUESTIONNAIRE_BRANCHES, WEATHER_MOVE, type BranchField } from "../content/policy";
 import { CONTACT_EMAIL, pageTitle, UI } from "../components/ui-text";
 import { clear, append, h, liveRegion, announce } from "../components/dom";
 import { createErrorSummary, type SummaryItem } from "../components/error-summary";
@@ -77,7 +77,15 @@ export function renderQuestionnaire(ctx: PageContext): void {
     return f;
   };
   const ref = text("booking_ref", UI.questionnaire.bookingRef, { need: "required", hint: UI.questionnaire.refHelp, autocomplete: "off" });
-  const pkg = text("package", "Session", { need: "required", options: [{ value: "", label: "Choose a session" }, ...PACKAGE_IDS.map((id) => ({ value: id, label: PACKAGES[id].name }))] });
+  // Every id is listed, rush included: Daniella's email link may carry either headshots id.
+  const pkg = text("package", "Session", {
+    need: "required",
+    options: [{ value: "", label: "Choose a session" }, ...PACKAGE_IDS.map((id) => ({ value: id, label: PACKAGES[id].name }))],
+    onInput: (v) => {
+      values["package"] = v;
+      applyBranch();
+    },
+  });
   const date = text("preferred_date", "Session date", { need: "required", type: "date" });
   const place = text("location", "Location", { need: "required", options: [{ value: "", label: UI.planner.selectPlaceholder }, ...LOCATION_IDS.map((id) => ({ value: id, label: LOCATION_COPY[id].name }))] });
   const people = text("people", UI.questionnaire.people, { rows: 3 });
@@ -97,6 +105,43 @@ export function renderQuestionnaire(ctx: PageContext): void {
     className: "choice-group",
     onChange: (v) => (values["indoor_outdoor"] = v),
   });
+  const whereHint = h("p", { class: "field__hint", id: "indoor-outdoor-hint" });
+
+  // Branches: each session sees only the questions that change its plan (data minimization).
+  const branchRoots: Readonly<Record<BranchField, { root: HTMLElement; defaultLabel: string }>> = {
+    people: { root: people.root, defaultLabel: UI.questionnaire.people },
+    must_have_shots: { root: must.root, defaultLabel: UI.questionnaire.mustHave },
+    avoid: { root: avoid.root, defaultLabel: UI.questionnaire.avoid },
+    wardrobe: { root: wardrobe.root, defaultLabel: UI.questionnaire.wardrobe },
+    comfort_needs: { root: comfort.root, defaultLabel: UI.questionnaire.comfort },
+    indoor_outdoor: { root: where.root, defaultLabel: UI.questionnaire.indoorOutdoor },
+    event_timeline: { root: timeline.root, defaultLabel: UI.questionnaire.eventTimeline },
+    deadline: { root: deadline.root, defaultLabel: UI.questionnaire.deadline },
+  };
+  const branchNames = Object.keys(branchRoots) as BranchField[];
+  /** Questions hidden for the chosen session; their answers are sent empty. */
+  let hiddenNames: BranchField[] = [];
+
+  function applyBranch(): void {
+    const id = isPackageId(values["package"]) ? values["package"] : null;
+    const branch = id ? QUESTIONNAIRE_BRANCHES[id] : null;
+    hiddenNames = [];
+    for (const name of branchNames) {
+      const { root, defaultLabel } = branchRoots[name];
+      const hide = branch !== null && !branch.show.includes(name);
+      root.hidden = hide;
+      root.style.display = hide ? "none" : "";
+      if (hide) hiddenNames.push(name);
+      const labelEl = root.querySelector(".field__label, .choice-group__legend");
+      const wanted = branch?.labels[name];
+      if (labelEl?.firstChild && name !== "indoor_outdoor") labelEl.firstChild.nodeValue = wanted ?? defaultLabel;
+    }
+    // "Either" sessions: the answer decides whether a free weather move can apply.
+    const showHint = id !== null && PACKAGES[id].setting === "either" && !hiddenNames.includes("indoor_outdoor");
+    whereHint.textContent = showHint ? WEATHER_MOVE.eitherSetting : "";
+    whereHint.hidden = !showHint;
+  }
+
   const consent = createCheckbox({ name: "consent", label: UI.questionnaire.consent, need: "required", checked: false, onChange: (c) => (values["consent"] = c ? "yes" : "") });
   fields.set("consent", { id: consent.input.id, setError: consent.setError });
 
@@ -119,6 +164,7 @@ export function renderQuestionnaire(ctx: PageContext): void {
     wardrobe.root,
     comfort.root,
     where.root,
+    whereHint,
     timeline.root,
     deadline.root,
     notes.root,
@@ -126,6 +172,7 @@ export function renderQuestionnaire(ctx: PageContext): void {
     alertRegion,
     submit,
   );
+  applyBranch();
   const h1 = h("h1", { tabindex: "-1", id: "page-title" }, UI.questionnaire.h1);
   append(ctx.shell.main, h("div", { class: "stack" }, h1, h("p", { class: "text-secondary" }, COPY.questionnaire.intro), form, status));
 
@@ -135,6 +182,7 @@ export function renderQuestionnaire(ctx: PageContext): void {
     if (sending) return;
     clear(alertRegion);
     const wire: Record<string, string> = { "bot-field": "", subject: values["booking_ref"] ? questionnaireSubject(values["booking_ref"]) : "", ...values };
+    for (const name of hiddenNames) wire[name] = "";
     const parsed = questionnaireSchema.safeParse(wire);
     clear(summaryHost);
     for (const f of fields.values()) f.setError(null);

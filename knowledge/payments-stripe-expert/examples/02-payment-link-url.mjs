@@ -7,10 +7,11 @@
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 
-// In the app these live in src/content/payment-links.ts (human-edited only). These are Stripe's own sample links.
+// In the app these live in src/content/payment-links.ts (human-edited only), one fixed-price link per PRICED
+// package id. "school-play" is a quote request and has no link. These are Stripe's own sample links.
 const PAYMENT_LINKS = {
-  portrait: "https://buy.stripe.com/test_eVa5nPg1j1wmfXq5kr",
-  event: "https://buy.stripe.com/test_cN25nr0iZ7bUa7meUY",
+  headshots: "https://buy.stripe.com/test_eVa5nPg1j1wmfXq5kr",
+  engagement: "https://buy.stripe.com/test_cN25nr0iZ7bUa7meUY",
 };
 const REF = /^[A-Za-z0-9_-]{1,200}$/;
 const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I to avoid misreading
@@ -41,7 +42,7 @@ async function submitThenPay(fetchImpl, form) {
 
 const ref = newBookingRef("2026-12-21");
 assert.match(ref, /^PB-20261221-[A-Z2-9]{4}$/);
-const form = { package: "portrait", booking_ref: ref, email: "alex+shoot@example.com", deposit_cents: "9000" };
+const form = { package: "engagement", booking_ref: ref, email: "alex+shoot@example.com", deposit_cents: "14000" }; // 20% of $700.00
 
 const ok = await submitThenPay(async () => ({ ok: true }), form);
 console.log("Submit OK →", ok.to);
@@ -54,6 +55,10 @@ const failed = await submitThenPay(async () => ({ ok: false, status: 500 }), for
 console.log("Submit failed →", failed);
 assert.equal(failed.redirected, false);
 
-assert.throws(() => paymentLinkUrl("portrait", { bookingRef: "Alex Smith 12/21", email: "a@b.co" }), /booking ref/);
+assert.throws(() => paymentLinkUrl("engagement", { bookingRef: "Alex Smith 12/21", email: "a@b.co" }), /booking ref/);
 assert.throws(() => paymentLinkUrl("wedding", { bookingRef: ref }), /no Payment Link/);
+// School Plays is a quote request: it submits the form but never gets a Payment Link.
+assert.throws(() => paymentLinkUrl("school-play", { bookingRef: ref }), /no Payment Link/);
+// The removed v1 package ids have no link either.
+for (const old of ["mini", "portrait", "couples", "family", "event"]) assert.throws(() => paymentLinkUrl(old, { bookingRef: ref }), /no Payment Link/);
 console.log("Payment Link URLs verified. Never log ok.to: it contains the client's email.");

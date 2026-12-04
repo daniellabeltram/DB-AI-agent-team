@@ -1,55 +1,64 @@
-// Worked example 1: exact deposit and balance for every package (D-007), in whole cents.
+// Worked example 1: exact deposit and balance for every package (D-007, amended 2026-12-03), in whole cents.
+// The list is the owner's own site (plan PC-1): eight fixed-price sessions plus School Plays, which is a
+// quote request with no price, no deposit and no Payment Link. The deposit is 20% of the total.
 // Run: node knowledge/payments-stripe-expert/examples/01-deposit-math.mjs
 import assert from "node:assert/strict";
 
 export const PACKAGES = {
-  mini:     { label: "Mini",     totalCents: 17500, minutes: 30, photos: 10 },
-  portrait: { label: "Portrait", totalCents: 30000, minutes: 60, photos: 25 },
-  couples:  { label: "Couples",  totalCents: 32500, minutes: 60, photos: 30 },
-  family:   { label: "Family",   totalCents: 37500, minutes: 60, photos: 35, maxPeople: 6 },
-  event:    { label: "Event",    perHourCents: 20000, minHours: 2, maxHours: 8 }, // max = the Payment Link's adjustable-quantity max (src/lib/pricing.ts EVENT_MAX_HOURS)
+  "headshots":      { label: "Professional Headshots",       totalCents: 20000, hours: 1 },
+  "headshots-rush": { label: "Professional Headshots, rush", totalCents: 25000, hours: 1 },
+  "engagement":     { label: "Engagement Photoshoot",        totalCents: 70000, hours: 2 },
+  "graduation":     { label: "Graduation",                   totalCents: 55000, hours: 2 },
+  "adult-birthday": { label: "Adult Birthday Parties",       totalCents: 75000, hours: 4 },
+  "baby-toddler":   { label: "Baby / Toddler Photography",   totalCents: 35000, hours: 2 },
+  "kids-birthday":  { label: "Kids Birthday Parties",        totalCents: 50000, hours: 3 },
+  "real-estate":    { label: "Residential Real Estate",      totalCents: 25000, hours: 2 },
+  "school-play":    { label: "School Plays",                 totalCents: null,  hours: 2 }, // quote request: no price
 };
-export const DEPOSIT_PERCENT = 30;
+export const DEPOSIT_PERCENT = 20;
 export const depositCents = (total) => Math.round((total * DEPOSIT_PERCENT) / 100);
 
-export function quote(id, { hours } = {}) {
+export function quote(id) {
   const p = PACKAGES[id];
   if (!p) throw new Error(`unknown package ${id}`);
-  let total;
-  if (id === "event") {
-    if (!Number.isInteger(hours) || hours < p.minHours) throw new Error("Events are booked by the hour, 2-hour minimum");
-    if (hours > p.maxHours) throw new Error("Events are booked by the hour, 8-hour maximum");
-    total = p.perHourCents * hours;
-  } else total = p.totalCents;
-  const deposit = depositCents(total);
-  return { id, total, deposit, balance: total - deposit };
+  if (p.totalCents === null) throw new Error(`${id} is a quote request: no price and no deposit`);
+  const deposit = depositCents(p.totalCents);
+  return { id, total: p.totalCents, deposit, balance: p.totalCents - deposit };
 }
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const money = (c) => usd.format(c / 100);
 
-// The D-007 table, reproduced as a test.
+// The D-007 table, reproduced as a test: id → [total, deposit, balance].
 const expected = {
-  mini: [17500, 5250, 12250], portrait: [30000, 9000, 21000], couples: [32500, 9750, 22750], family: [37500, 11250, 26250],
+  "headshots":      [20000, 4000, 16000],
+  "headshots-rush": [25000, 5000, 20000],
+  "engagement":     [70000, 14000, 56000],
+  "graduation":     [55000, 11000, 44000],
+  "adult-birthday": [75000, 15000, 60000],
+  "baby-toddler":   [35000, 7000, 28000],
+  "kids-birthday":  [50000, 10000, 40000],
+  "real-estate":    [25000, 5000, 20000],
 };
 for (const [id, [t, d, b]] of Object.entries(expected)) {
   const q = quote(id);
   assert.deepEqual([q.total, q.deposit, q.balance], [t, d, b], id);
-  console.log(`${PACKAGES[id].label.padEnd(9)} total ${money(q.total).padStart(8)} · deposit today ${money(q.deposit).padStart(7)} · balance on shoot day ${money(q.balance)}`);
+  assert.equal(q.total, q.deposit + q.balance, `${id}: deposit + balance must equal the total`);
+  assert.equal((q.total * DEPOSIT_PERCENT) % 100, 0, `${id}: the 20% deposit is exact, so nothing rounds`);
+  console.log(`${PACKAGES[id].label.padEnd(30)} total ${money(q.total).padStart(8)} · deposit today ${money(q.deposit).padStart(8)} · balance on shoot day ${money(q.balance)}`);
 }
-for (const h of [2, 3, 5]) {
-  const q = quote("event", { hours: h });
-  assert.equal(q.deposit, 6000 * h);
-  assert.equal(q.total, q.deposit + q.balance);
-  console.log(`Event ${h} h   total ${money(q.total).padStart(8)} · deposit today ${money(q.deposit).padStart(7)} · balance on shoot day ${money(q.balance)}`);
-}
-assert.throws(() => quote("event", { hours: 1 }), /2-hour minimum/);
-assert.throws(() => quote("event", { hours: 2.5 }), /2-hour minimum/);
-assert.throws(() => quote("event", { hours: 9 }), /8-hour maximum/);
-assert.equal(quote("event", { hours: 8 }).total, 160000);
-// Floating point trap the integer-cents rule avoids. (Not 325 * 0.3: that is exactly 97.5, so it proves nothing.)
+
+// The table covers every priced package, and School Plays is the only one without a price.
+const priced = Object.keys(PACKAGES).filter((id) => PACKAGES[id].totalCents !== null);
+assert.deepEqual(priced.sort(), Object.keys(expected).sort());
+assert.equal(Object.keys(PACKAGES).length - priced.length, 1);
+assert.throws(() => quote("school-play"), /quote request/);
+console.log(`${PACKAGES["school-play"].label.padEnd(30)} quote request: no price, no deposit, no Payment Link`);
+
+// The removed v1 packages must not come back by accident (mini, portrait, couples, family, event + hours).
+for (const old of ["mini", "portrait", "couples", "family", "event"]) assert.throws(() => quote(old), /unknown package/);
+
+// Floating point trap the integer-cents rule avoids: dollars as floats don't add up.
 assert.notEqual(0.1 + 0.2, 0.3);
-console.log("\nWhy cents: 0.1 + 0.2 =", 0.1 + 0.2, "in dollars, but 10 + 20 =", 10 + 20, "in cents; depositCents(32500) =", depositCents(32500));
-// The Stripe Payment Link for events uses a $60.00 unit price and adjustable quantity with min 2.
-assert.equal(depositCents(PACKAGES.event.perHourCents), 6000);
-console.log("All D-007 amounts verified.");
+console.log("\nWhy cents: 0.1 + 0.2 =", 0.1 + 0.2, "in dollars, but 10 + 20 =", 10 + 20, "in cents; depositCents(70000) =", depositCents(70000));
+console.log("All D-007 amounts verified (20% deposit).");

@@ -15,6 +15,18 @@ function floridaToUtc(local) {
   return new Date(guess.getTime() - offsetH * 3600e3);
 }
 
+// Setting per package (plan PC-5, a proposal that Dawn confirms). The free weather move applies only to an
+// OUTDOOR shoot. For "either" packages the questionnaire's indoor_outdoor answer is the evidence.
+const SETTING = {
+  "headshots": "either", "headshots-rush": "either", "engagement": "outdoor", "graduation": "outdoor",
+  "adult-birthday": "either", "baby-toddler": "either", "kids-birthday": "either", "real-estate": "indoor", "school-play": "indoor",
+};
+export function isOutdoor(pkg, questionnaireAnswer) {
+  const s = SETTING[pkg];
+  if (!s) throw new Error(`unknown package ${pkg}`);
+  return s === "outdoor" || (s === "either" && questionnaireAnswer === "outdoor");
+}
+
 export function canMove({ sessionStartLocal, requestedAt, movesUsed, weatherCancelled, outdoor }) {
   if (weatherCancelled && outdoor) return { ok: true, uses: 0, why: "Bad weather cancelled an outdoor shoot: free move" };
   const hours = (floridaToUtc(sessionStartLocal) - requestedAt) / 3600e3;
@@ -29,8 +41,10 @@ const cases = [
   ["exactly 48 h ahead", { requestedAt: new Date("2026-12-19T21:45:00Z"), movesUsed: 0 }, true],
   ["47 h ahead", { requestedAt: new Date("2026-12-19T22:45:00Z"), movesUsed: 0 }, false],
   ["second move", { requestedAt: new Date("2026-12-10T12:00:00Z"), movesUsed: 1 }, false],
-  ["storm day-of, outdoor", { requestedAt: new Date("2026-12-21T18:00:00Z"), movesUsed: 1, weatherCancelled: true, outdoor: true }, true],
-  ["storm, indoor event", { requestedAt: new Date("2026-12-21T18:00:00Z"), movesUsed: 0, weatherCancelled: true, outdoor: false }, false],
+  ["storm day-of, engagement", { requestedAt: new Date("2026-12-21T18:00:00Z"), movesUsed: 1, weatherCancelled: true, outdoor: isOutdoor("engagement") }, true],
+  ["storm, kids party outdoors", { requestedAt: new Date("2026-12-21T18:00:00Z"), movesUsed: 1, weatherCancelled: true, outdoor: isOutdoor("kids-birthday", "outdoor") }, true],
+  ["storm, kids party indoors", { requestedAt: new Date("2026-12-21T18:00:00Z"), movesUsed: 0, weatherCancelled: true, outdoor: isOutdoor("kids-birthday", "indoor") }, false],
+  ["storm, real estate (indoor)", { requestedAt: new Date("2026-12-21T18:00:00Z"), movesUsed: 0, weatherCancelled: true, outdoor: isOutdoor("real-estate") }, false],
 ];
 for (const [name, c, expect] of cases) {
   const r = canMove({ sessionStartLocal: start, ...c });
