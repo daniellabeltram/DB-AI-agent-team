@@ -13,7 +13,7 @@ const NOW = new Date("2026-12-01T15:00:00Z");
 function filled() {
   const s = defaultState();
   Object.assign(s, {
-    package: "family", preferred_date: "2026-12-21", time_of_day: "evening", location: "key-biscayne",
+    package: "engagement", preferred_date: "2026-12-21", time_of_day: "evening", location: "key-biscayne",
     name: "Test Client", email: "test@example.com", consent: "yes", terms_accepted: "yes",
   });
   return s;
@@ -30,8 +30,9 @@ describe("text helpers", () => {
     expect(agoText(2 * 3_600_000)).toBe("2 hours");
   });
   it("names a session card as Wren specifies", () => {
-    expect(packageName("family")).toBe("Family, 1 hour, up to 6 people, 35 edited photos, $375");
-    expect(packageName("event")).toBe("Event, $200 per hour, 2-hour minimum");
+    expect(packageName("engagement")).toBe("Engagement Photoshoot, 2 hours, $700");
+    expect(packageName("headshots")).toBe("Professional Headshots, 1 hour, $200 or $250 rush");
+    expect(packageName("school-play")).toBe("School Plays, 2 hours, Price depends on your package");
   });
   it("never uses the words Booked or Confirmed in UI text", async () => {
     const mod = await import("../../src/components/ui-text");
@@ -41,10 +42,16 @@ describe("text helpers", () => {
 
 describe("booking state", () => {
   it("prefills from the query and drops out-of-range dates silently", () => {
-    const ok = applyQuery(defaultState(), new URLSearchParams("package=family&location=key-biscayne&date=2026-12-21"), NOW);
-    expect(ok).toMatchObject({ package: "family", location: "key-biscayne", preferred_date: "2026-12-21" });
+    const ok = applyQuery(defaultState(), new URLSearchParams("package=engagement&location=key-biscayne&date=2026-12-21"), NOW);
+    expect(ok).toMatchObject({ package: "engagement", location: "key-biscayne", preferred_date: "2026-12-21" });
     const bad = applyQuery(defaultState(), new URLSearchParams("package=nope&location=x&date=2020-01-01"), NOW);
     expect(bad).toMatchObject({ package: "", location: "", preferred_date: "" });
+    // removed packages from old emailed links fall back to "Choose a session"
+    for (const old of ["mini", "portrait", "couples", "family", "event"]) {
+      expect(applyQuery(defaultState(), new URLSearchParams(`package=${old}`), NOW).package).toBe("");
+    }
+    expect(applyQuery(defaultState(), new URLSearchParams("package=headshots-rush"), NOW).package).toBe("headshots-rush");
+    expect(applyQuery(defaultState(), new URLSearchParams("package=school-play"), NOW).package).toBe("school-play");
   });
   it("uses Florida tomorrow as the earliest date (11:30 PM Pacific is already tomorrow in Florida)", () => {
     const late = new Date("2026-12-01T07:30:00Z"); // 11:30 PM Nov 30 Pacific, 2:30 AM Dec 1 Florida
@@ -62,7 +69,9 @@ describe("booking state", () => {
       const body = new URLSearchParams(toFormBody("booking", parsed.data));
       expect(body.get("form-name")).toBe("booking");
       expect(body.get("bot-field")).toBe("");
-      expect(body.get("deposit_cents")).toBe("11250");
+      expect(body.get("total_cents")).toBe("70000");
+      expect(body.get("deposit_cents")).toBe("14000");
+      expect(body.get("balance_cents")).toBe("56000");
       expect(body.get("event_hours")).toBeNull();
     }
   });
@@ -72,16 +81,39 @@ describe("booking state", () => {
     s.preferred_date = "2026-12-22";
     expect(ensureBookingRef(s, NOW)).toBe(ref);
   });
-  it("Event money uses the hours: 3 hours is $600 total, $180 deposit", () => {
-    const s = { ...filled(), package: "event", event_hours: "3" };
-    expect(quoteFor(s)).toMatchObject({ totalCents: 60000, depositCents: 18000, balanceCents: 42000 });
-    expect(validateSteps({ ...s, event_hours: "1" }, [1])["event_hours"]).toBe("event_hours.out_of_range");
+  it.each([
+    ["headshots", 20000, 4000, 16000],
+    ["headshots-rush", 25000, 5000, 20000],
+    ["engagement", 70000, 14000, 56000],
+    ["graduation", 55000, 11000, 44000],
+    ["adult-birthday", 75000, 15000, 60000],
+    ["baby-toddler", 35000, 7000, 28000],
+    ["kids-birthday", 50000, 10000, 40000],
+    ["real-estate", 25000, 5000, 20000],
+  ])("%s: the wizard's quote and wire amounts are %i / %i / %i cents", (id, t, d, b) => {
+    const s = { ...filled(), package: id };
+    expect(quoteFor(s)).toMatchObject({ totalCents: t, depositCents: d, balanceCents: b });
+    ensureBookingRef(s, NOW);
+    const w = wireValues(s);
+    expect([w["total_cents"], w["deposit_cents"], w["balance_cents"]]).toEqual([String(t), String(d), String(b)]);
+    expect(w["event_hours"]).toBe("");
+    expect(validateSteps(s, [1, 2, 3, 4, 5], { now: NOW })).toEqual({});
   });
-  it("blocks Family over 6 people and requires a phone for phone contact", () => {
-    const s = { ...filled(), adults: "5", children: "2", contact_method: "phone" };
-    const errors = validateSteps(s, [4], { now: NOW });
-    expect(errors["adults"]).toBe("adults.family_max_people");
+  it("School Plays: no quote, empty wire amounts and terms (even if a tick was left over), and it validates without the terms box", () => {
+    const s = { ...filled(), package: "school-play", terms_accepted: "yes" };
+    expect(quoteFor(s)).toBeNull();
+    ensureBookingRef(s, NOW);
+    const w = wireValues(s);
+    for (const f of ["total_cents", "deposit_cents", "balance_cents", "terms_accepted", "event_hours"]) expect(w[f], f).toBe("");
+    expect(w["subject"]).toMatch(/^Quote request PB-/);
+    expect(validateSteps({ ...s, terms_accepted: "" }, [1, 2, 3, 4, 5], { now: NOW })).toEqual({});
+  });
+  it("a priced package still needs the terms box; there is no per-package people cap; phone is required for phone contact", () => {
+    const s = { ...filled(), adults: "5", children: "2", contact_method: "phone", terms_accepted: "" };
+    const errors = validateSteps(s, [4, 5], { now: NOW });
+    expect(errors["adults"]).toBeUndefined();
     expect(errors["phone"]).toBe("phone.required");
+    expect(errors["terms_accepted"]).toBe("terms_accepted.required");
   });
   it("puts a specific start time at the start of notes", () => {
     const s = { ...filled(), time_of_day: "specific", specific_time: "17:30", notes: "Hello" };

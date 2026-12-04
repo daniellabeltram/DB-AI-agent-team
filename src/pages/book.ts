@@ -28,7 +28,7 @@ import {
 } from "../components/booking-state";
 import { CONTACT_EMAIL, cardPriceLine, clockFromTimeInput, dateLabelLong, packageName, pageTitle, UI } from "../components/ui-text";
 import { bookingDateBounds, makeBookingSchema, toFormBody } from "../lib/booking-schema";
-import { rememberSubmittedBookingRef } from "../lib/booking-ref";
+import { clearPendingBookingRef, rememberSubmittedBookingRef } from "../lib/booking-ref";
 import { formatUsd, isPricedPackageId } from "../lib/pricing";
 import { LOCATION_IDS, type LocationId } from "../lib/locations";
 import { registerBackgroundSync, saveDraft } from "../offline/draft-queue";
@@ -692,8 +692,10 @@ export function renderBook(ctx: PageContext): PageHandle {
     );
     announce(done, QUOTE_REQUEST.receivedTitle);
     title.focus();
-    // The answers are no longer needed on this device (no PII is kept after sending).
+    // The answers are no longer needed on this device (no PII is kept after sending). A fresh ref for any
+    // later booking, so one Stripe client_reference_id never matches two form entries (security note N-1).
     clearState();
+    clearPendingBookingRef();
   };
 
   const onResize = (): void => hooks.fit?.();

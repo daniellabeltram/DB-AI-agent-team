@@ -29,18 +29,21 @@ export const PINNED_QUESTIONNAIRE_FIELDS = [
   "deadline", "notes", "consent",
 ];
 
-/** D-007 price table in whole cents (C-2). Strings are what Dawn's PACKAGES shows to clients. */
+/** D-007 (amendment A1, 2026-12-03) price table in whole cents (C-2). Strings are what Dawn's PACKAGES shows to clients. `name` is the row label in docs/decisions.md. */
 export const D007 = {
-  depositPercent: 30,
-  eventPerHourCents: 20000,
-  eventMinHours: 2,
+  depositPercent: 20,
   fixed: {
-    mini: { total: 17500, deposit: 5250, balance: 12250, price: "$175", depositLine: "$52.50", balanceLine: "$122.50" },
-    portrait: { total: 30000, deposit: 9000, balance: 21000, price: "$300", depositLine: "$90.00", balanceLine: "$210.00" },
-    couples: { total: 32500, deposit: 9750, balance: 22750, price: "$325", depositLine: "$97.50", balanceLine: "$227.50" },
-    family: { total: 37500, deposit: 11250, balance: 26250, price: "$375", depositLine: "$112.50", balanceLine: "$262.50" },
+    headshots: { name: "Professional Headshots", total: 20000, deposit: 4000, balance: 16000, price: "$200", depositLine: "$40.00", balanceLine: "$160.00" },
+    "headshots-rush": { name: "Professional Headshots, rush", total: 25000, deposit: 5000, balance: 20000, price: "$250", depositLine: "$50.00", balanceLine: "$200.00" },
+    engagement: { name: "Engagement Photoshoot", total: 70000, deposit: 14000, balance: 56000, price: "$700", depositLine: "$140.00", balanceLine: "$560.00" },
+    graduation: { name: "Graduation", total: 55000, deposit: 11000, balance: 44000, price: "$550", depositLine: "$110.00", balanceLine: "$440.00" },
+    "adult-birthday": { name: "Adult Birthday Parties", total: 75000, deposit: 15000, balance: 60000, price: "$750", depositLine: "$150.00", balanceLine: "$600.00" },
+    "baby-toddler": { name: "Baby / Toddler Photography", total: 35000, deposit: 7000, balance: 28000, price: "$350", depositLine: "$70.00", balanceLine: "$280.00" },
+    "kids-birthday": { name: "Kids Birthday Parties", total: 50000, deposit: 10000, balance: 40000, price: "$500", depositLine: "$100.00", balanceLine: "$400.00" },
+    "real-estate": { name: "Residential Real Estate", total: 25000, deposit: 5000, balance: 20000, price: "$250", depositLine: "$50.00", balanceLine: "$200.00" },
   },
-  event: { price: "$200 per hour", depositLine: "$60.00 per hour", balanceLine: "$140.00 per hour", depositPerHour: 6000, balancePerHour: 14000 },
+  /** School Plays: a quote request. No amounts, no Payment Link. */
+  quote: { id: "school-play", name: "School Plays" },
 };
 
 /** Ruling 2a: banned in every src/lib/** and src/content/** file (they run on the server too). */

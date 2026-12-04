@@ -1,59 +1,70 @@
 import { describe, expect, it } from "vitest";
 import {
   DEPOSIT_PERCENT,
-  EVENT_MAX_HOURS,
-  EVENT_MIN_HOURS,
-  EVENT_PER_HOUR_CENTS,
   PACKAGE_IDS,
+  PRICED_PACKAGE_IDS,
+  QUOTE_PACKAGE_IDS,
   balanceCents,
   depositCents,
   formatUsd,
   isPackageId,
-  isValidEventHours,
+  isPricedPackageId,
+  isQuotePackageId,
   quote,
   totalCents,
-  type PackageId,
+  type PricedPackageId,
 } from "../../src/lib/pricing";
 
-// docs/decisions.md D-007 and plan contract C-2, written out by hand: [total, deposit, balance] in cents.
-const D007: Record<Exclude<PackageId, "event">, [number, number, number]> = {
-  mini: [17500, 5250, 12250],
-  portrait: [30000, 9000, 21000],
-  couples: [32500, 9750, 22750],
-  family: [37500, 11250, 26250],
+// docs/decisions.md D-007 amendment A1 (2026-12-03), written out by hand: [total, deposit, balance] in cents.
+const D007: Record<PricedPackageId, [number, number, number]> = {
+  headshots: [20000, 4000, 16000],
+  "headshots-rush": [25000, 5000, 20000],
+  engagement: [70000, 14000, 56000],
+  graduation: [55000, 11000, 44000],
+  "adult-birthday": [75000, 15000, 60000],
+  "baby-toddler": [35000, 7000, 28000],
+  "kids-birthday": [50000, 10000, 40000],
+  "real-estate": [25000, 5000, 20000],
 };
 
-describe("D-007 price table (cents)", () => {
+describe("D-007 A1 price table (cents)", () => {
   it.each(Object.entries(D007))("%s matches total/deposit/balance exactly", (id, [t, d, b]) => {
-    const q = quote(id as PackageId);
+    const q = quote(id as PricedPackageId);
     expect([q.totalCents, q.depositCents, q.balanceCents]).toEqual([t, d, b]);
-    expect(q.hours).toBeNull();
     expect(q.packageId).toBe(id);
+    expect(q).not.toHaveProperty("hours");
   });
 
-  it.each([2, 3, 4, 5, 6, 7, 8])("event %i h: $200/h total, $60/h deposit, $140/h balance", (h) => {
-    const q = quote("event", h);
-    expect(q).toEqual({ packageId: "event", hours: h, totalCents: 20000 * h, depositCents: 6000 * h, balanceCents: 14000 * h });
+  it("the deposit is exactly 20% of every total (nothing rounds)", () => {
+    for (const id of PRICED_PACKAGE_IDS) {
+      const q = quote(id);
+      expect(q.depositCents * 5).toBe(q.totalCents);
+      expect(q.depositCents + q.balanceCents).toBe(q.totalCents);
+    }
   });
 
-  it("event 2 h minimum is $400 / $120 / $280", () => {
-    expect(quote("event", 2)).toMatchObject({ totalCents: 40000, depositCents: 12000, balanceCents: 28000 });
+  it("constants and id lists match D-007 A1", () => {
+    expect(DEPOSIT_PERCENT).toBe(20);
+    expect([...PRICED_PACKAGE_IDS]).toEqual(Object.keys(D007));
+    expect([...QUOTE_PACKAGE_IDS]).toEqual(["school-play"]);
+    expect([...PACKAGE_IDS]).toEqual([...Object.keys(D007), "school-play"]);
   });
 
-  it("constants match D-007", () => {
-    expect(DEPOSIT_PERCENT).toBe(30);
-    expect(EVENT_PER_HOUR_CENTS).toBe(20000);
-    expect(EVENT_MIN_HOURS).toBe(2);
-    expect(EVENT_MAX_HOURS).toBe(8); // must equal the Event Payment Link's maximum quantity
-    expect(depositCents(EVENT_PER_HOUR_CENTS)).toBe(6000); // the Event link's unit price
-    expect([...PACKAGE_IDS]).toEqual(["mini", "portrait", "couples", "family", "event"]);
+  it("every Payment Link deposit price in the Stripe checklist is the deposit of its package", () => {
+    // docs/stripe-setup-checklist.md section 3: $40, $50, $140, $110, $150, $70, $100, $50
+    expect(PRICED_PACKAGE_IDS.map((id) => quote(id).depositCents)).toEqual([4000, 5000, 14000, 11000, 15000, 7000, 10000, 5000]);
   });
+});
 
-  it("every Payment Link unit price is the deposit of its package", () => {
-    // mini $52.50, portrait $90.00, couples $97.50, family $112.50, event $60.00 per hour
-    expect(PACKAGE_IDS.map((id) => (id === "event" ? depositCents(EVENT_PER_HOUR_CENTS) : quote(id).depositCents))).toEqual([
-      5250, 9000, 9750, 11250, 6000,
-    ]);
+describe("School Plays is a quote request", () => {
+  it("has no price: quote() and totalCents() throw", () => {
+    expect(() => quote("school-play" as PricedPackageId)).toThrow(RangeError);
+    expect(() => totalCents("school-play" as PricedPackageId)).toThrow(RangeError);
+  });
+  it("is a quote id and not a priced id", () => {
+    expect(isQuotePackageId("school-play")).toBe(true);
+    expect(isPricedPackageId("school-play")).toBe(false);
+    expect(isPackageId("school-play")).toBe(true);
   });
 });
 
@@ -64,9 +75,12 @@ describe("deposit and balance helpers", () => {
       expect(Number.isInteger(d)).toBe(true);
       expect(d + balanceCents(total)).toBe(total);
     }
-    expect(depositCents(1)).toBe(0); // 0.3 -> 0
-    expect(depositCents(2)).toBe(1); // 0.6 -> 1
-    expect(depositCents(5)).toBe(2); // 1.5 -> 2 (half rounds up)
+    expect(depositCents(1)).toBe(0); // 0.2 -> 0
+    expect(depositCents(3)).toBe(1); // 0.6 -> 1
+    expect(depositCents(2)).toBe(0); // 0.4 -> 0
+    expect(depositCents(5)).toBe(1); // 1.0 -> 1
+    expect(depositCents(7)).toBe(1); // 1.4 -> 1
+    expect(depositCents(8)).toBe(2); // 1.6 -> 2
   });
 
   it("avoid the floating-point dollar trap", () => {
@@ -74,8 +88,8 @@ describe("deposit and balance helpers", () => {
     expect(0.1 + 0.2).not.toBe(0.3); // 0.30000000000000004
     expect(1.1 * 3).not.toBe(3.3); // 3.3000000000000003
     expect(10 + 20).toBe(30);
-    expect(depositCents(32500)).toBe(9750);
-    expect(depositCents(11000)).toBe(3300); // the $110 case from 1.1 * 3 above, exact in cents
+    expect(depositCents(70000)).toBe(14000);
+    expect(depositCents(11000)).toBe(2200); // the $110 case from 1.1 * 3 above, exact in cents
   });
 
   it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])("reject non-cent total %s", (bad) => {
@@ -84,33 +98,21 @@ describe("deposit and balance helpers", () => {
   });
 });
 
-describe("event hours and package ids", () => {
-  it.each([1, 0, -2, 2.5, 9, Number.NaN, undefined])("rejects event hours %s", (h) => {
-    expect(isValidEventHours(h)).toBe(false);
-    expect(() => quote("event", h)).toThrow(/2 to 8 hours/);
-  });
-
-  it("rejects non-number hours", () => {
-    expect(isValidEventHours("3")).toBe(false);
-  });
-
-  it("ignores hours for fixed-price sessions", () => {
-    expect(quote("family", 5).totalCents).toBe(37500);
-    expect(totalCents("mini")).toBe(17500);
-  });
-
-  it("rejects unknown packages", () => {
-    expect(isPackageId("wedding")).toBe(false);
-    expect(isPackageId(3)).toBe(false);
-    expect(isPackageId("toString")).toBe(false);
-    expect(() => quote("wedding" as PackageId)).toThrow(/Unknown package/);
+describe("package ids", () => {
+  it("rejects unknown and removed packages", () => {
+    for (const bad of ["wedding", "mini", "portrait", "couples", "family", "event", 3, "toString", undefined]) {
+      expect(isPackageId(bad)).toBe(false);
+      expect(isPricedPackageId(bad)).toBe(false);
+    }
+    expect(() => quote("wedding" as PricedPackageId)).toThrow(RangeError);
+    expect(() => quote("event" as PricedPackageId)).toThrow(RangeError);
   });
 });
 
 describe("formatUsd", () => {
   it("formats whole cents as US dollars", () => {
-    expect(formatUsd(5250)).toBe("$52.50");
-    expect(formatUsd(11250)).toBe("$112.50");
+    expect(formatUsd(4000)).toBe("$40.00");
+    expect(formatUsd(14050)).toBe("$140.50");
     expect(formatUsd(160000)).toBe("$1,600.00");
     expect(formatUsd(0)).toBe("$0.00");
   });

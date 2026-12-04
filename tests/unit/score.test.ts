@@ -109,13 +109,16 @@ describe("score", () => {
       expect(score([hour({ apparentTemperature: 120 })], BEACH).value).toBe(90);
       expect(score([hour({ apparentTemperature: 94 })], BEACH).value).toBe(95);
     });
-    it("explains heat, and for family sessions suggests the earlier part of the window", () => {
+    it("explains heat, and for baby-toddler and kids-birthday sessions suggests the earlier part of the window", () => {
       const hot = [hour({ apparentTemperature: 100 })];
       expect(score(hot, BEACH).reasons).toEqual(["Feels like 100°F"]);
-      expect(score(hot, BEACH, "portrait").reasons).toEqual(["Feels like 100°F"]);
-      expect(score(hot, BEACH, "event").reasons).toEqual(["Feels like 100°F"]);
-      expect(score(hot, BEACH, "family").reasons).toEqual(["Feels like 100°F, so the earlier part of the window is easier on kids"]);
-      expect(score(hot, BEACH, "family").value).toBe(90);
+      for (const id of ["headshots", "headshots-rush", "engagement", "graduation", "adult-birthday", "real-estate", "school-play"] as const) {
+        expect(score(hot, BEACH, id).reasons).toEqual(["Feels like 100°F"]);
+      }
+      for (const id of ["baby-toddler", "kids-birthday"] as const) {
+        expect(score(hot, BEACH, id).reasons).toEqual(["Feels like 100°F, so the earlier part of the window is easier on kids"]);
+        expect(score(hot, BEACH, id).value).toBe(90);
+      }
     });
   });
 

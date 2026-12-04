@@ -31,12 +31,12 @@ const C1 = [
 ];
 
 const VALID = {
-  subject: "Booking request PB-20261221-K7Q3 (family, 2026-12-21)",
+  subject: "Booking request PB-20261221-K7Q3 (engagement, 2026-12-21)",
   booking_ref: "PB-20261221-K7Q3",
-  package: "family",
-  total_cents: "37500",
-  deposit_cents: "11250",
-  balance_cents: "26250",
+  package: "engagement",
+  total_cents: "70000",
+  deposit_cents: "14000",
+  balance_cents: "56000",
   terms_accepted: "yes",
   preferred_date: "2026-12-21",
   backup_date: "2026-12-22",
@@ -53,15 +53,31 @@ const VALID = {
   forecast_score_shown: "85",
 } as const;
 
-const EVENT = {
+// D-007 A1, typed by hand: [total, deposit, balance] in cents.
+const PRICED: Record<string, [string, string, string]> = {
+  headshots: ["20000", "4000", "16000"],
+  "headshots-rush": ["25000", "5000", "20000"],
+  engagement: ["70000", "14000", "56000"],
+  graduation: ["55000", "11000", "44000"],
+  "adult-birthday": ["75000", "15000", "60000"],
+  "baby-toddler": ["35000", "7000", "28000"],
+  "kids-birthday": ["50000", "10000", "40000"],
+  "real-estate": ["25000", "5000", "20000"],
+};
+const forPackage = (id: string) => {
+  const [t, d, b] = PRICED[id]!;
+  return { ...VALID, subject: `Booking request PB-20261221-K7Q3 (${id}, 2026-12-21)`, package: id, total_cents: t, deposit_cents: d, balance_cents: b };
+};
+
+// School Plays: a quote request. No amounts, no terms.
+const QUOTE = {
   ...VALID,
-  subject: "Booking request PB-20261221-K7Q3 (event, 2026-12-21)",
-  package: "event",
-  event_hours: "3",
-  total_cents: "60000",
-  deposit_cents: "18000",
-  balance_cents: "42000",
-  time_of_day: "flexible",
+  subject: "Quote request PB-20261221-K7Q3 (school-play, 2026-12-21)",
+  package: "school-play",
+  total_cents: "",
+  deposit_cents: "",
+  balance_cents: "",
+  terms_accepted: "",
 } as const;
 
 function errs(s: z.ZodType, input: unknown): Record<string, string> {
@@ -96,14 +112,24 @@ describe("C-1 field list", () => {
 });
 
 describe("booking schema: valid input", () => {
-  it("accepts a complete family booking and fills an empty honeypot", () => {
+  it("accepts a complete engagement booking and fills an empty honeypot", () => {
     const r = schema.safeParse(VALID);
     expect(r.success).toBe(true);
     if (r.success) expect(r.data["bot-field"]).toBe("");
   });
 
-  it("accepts an event booking with hours", () => {
-    expect(bookingErrs({}, EVENT)).toEqual({});
+  it.each(Object.keys(PRICED))("accepts a complete %s booking with its own amounts", (id) => {
+    expect(bookingErrs({}, forPackage(id))).toEqual({});
+  });
+
+  it("accepts a School Plays quote request with empty amounts and terms", () => {
+    expect(bookingErrs({}, QUOTE)).toEqual({});
+  });
+
+  it("accepts a School Plays quote request with the amount and terms fields left out", () => {
+    let q: Record<string, unknown> = QUOTE;
+    for (const k of ["total_cents", "deposit_cents", "balance_cents", "terms_accepted"]) q = without(k, q);
+    expect(errs(schema, q)).toEqual({});
   });
 
   it("accepts the minimum: no backup date, phone, purpose, notes or pronunciation", () => {
@@ -222,19 +248,38 @@ describe("booking schema: field rules", () => {
 });
 
 describe("booking schema: cross-field rules", () => {
-  it("event_hours is required for Event, 2 to 8 whole hours", () => {
-    expect(errs(schema, without("event_hours", EVENT))).toEqual({ event_hours: "event_hours.required" });
-    expect(bookingErrs({ event_hours: "" }, EVENT)).toEqual({ event_hours: "event_hours.required" });
-    expect(bookingErrs({ event_hours: "1" }, EVENT)).toEqual({ event_hours: "event_hours.out_of_range" });
-    expect(bookingErrs({ event_hours: "9" }, EVENT)).toEqual({ event_hours: "event_hours.out_of_range" });
-    expect(bookingErrs({ event_hours: "2.5" }, EVENT)).toEqual({ event_hours: "event_hours.invalid" });
-    expect(
-      bookingErrs({ event_hours: "8", total_cents: "160000", deposit_cents: "48000", balance_cents: "112000" }, EVENT),
-    ).toEqual({});
+  it("event_hours is retired: any value is rejected for every package, empty is fine", () => {
+    for (const id of [...Object.keys(PRICED), "school-play"]) {
+      const base = id === "school-play" ? QUOTE : forPackage(id);
+      expect(bookingErrs({ event_hours: "2" }, base)).toEqual({ event_hours: "event_hours.not_allowed" });
+      expect(bookingErrs({ event_hours: "3" }, base)).toEqual({ event_hours: "event_hours.not_allowed" });
+      expect(bookingErrs({ event_hours: "" }, base)).toEqual({});
+    }
   });
 
-  it("event_hours isn't allowed for other packages", () => {
-    expect(bookingErrs({ event_hours: "2" })).toEqual({ event_hours: "event_hours.not_allowed" });
+  it("School Plays: any amount is rejected", () => {
+    for (const f of ["total_cents", "deposit_cents", "balance_cents"]) {
+      expect(bookingErrs({ [f]: "20000" }, QUOTE)).toEqual({ [f]: `${f}.not_allowed` });
+      expect(bookingErrs({ [f]: "0" }, QUOTE)[f]).toBeDefined(); // a zero amount is rejected too (invalid, not a valid cents value)
+    }
+    expect(bookingErrs({ total_cents: "20000", deposit_cents: "4000", balance_cents: "16000" }, QUOTE)).toEqual({
+      total_cents: "total_cents.not_allowed",
+      deposit_cents: "deposit_cents.not_allowed",
+      balance_cents: "balance_cents.not_allowed",
+    });
+  });
+
+  it("School Plays: the deposit terms are not allowed (there is no deposit)", () => {
+    expect(bookingErrs({ terms_accepted: "yes" }, QUOTE)).toEqual({ terms_accepted: "terms_accepted.not_allowed" });
+  });
+
+  it("priced packages: amounts and the terms are required, and empty amounts are not a quote request", () => {
+    expect(bookingErrs({ total_cents: "", deposit_cents: "", balance_cents: "", terms_accepted: "" }, forPackage("headshots"))).toEqual({
+      total_cents: "total_cents.required",
+      deposit_cents: "deposit_cents.required",
+      balance_cents: "balance_cents.required",
+      terms_accepted: "terms_accepted.required",
+    });
   });
 
   it("backup_date uses the same range and must differ from preferred_date", () => {
@@ -249,32 +294,49 @@ describe("booking schema: cross-field rules", () => {
     expect(bookingErrs({ contact_method: "text", phone: "305-555-0123" })).toEqual({});
   });
 
-  it("family sessions are up to 6 people; other packages aren't capped", () => {
-    expect(bookingErrs({ adults: "3", children: "3" })).toEqual({});
-    expect(bookingErrs({ adults: "4", children: "3" })).toEqual({ adults: "adults.family_max_people" });
-    const portrait = { ...VALID, package: "portrait", total_cents: "30000", deposit_cents: "9000", balance_cents: "21000" };
-    expect(bookingErrs({ adults: "4", children: "3" }, portrait)).toEqual({});
+  it("group sizes have no per-package cap any more (the old Family 6-person rule is gone)", () => {
+    for (const id of Object.keys(PRICED)) expect(bookingErrs({ adults: "4", children: "3" }, forPackage(id))).toEqual({});
+    expect(bookingErrs({ adults: "4", children: "3" }, QUOTE)).toEqual({});
   });
 
-  it("amounts must match the D-007 price list (pricing.ts quote)", () => {
-    expect(bookingErrs({ deposit_cents: "11251" })).toEqual({ deposit_cents: "deposit_cents.mismatch" });
-    expect(bookingErrs({ balance_cents: "26251" })).toEqual({ balance_cents: "balance_cents.mismatch" });
-    // Portrait amounts sent with the Family package
-    expect(bookingErrs({ total_cents: "30000", deposit_cents: "9000", balance_cents: "21000" })).toEqual({
+  it("amounts must match the D-007 A1 price list (pricing.ts quote)", () => {
+    expect(bookingErrs({ deposit_cents: "14001" })).toEqual({ deposit_cents: "deposit_cents.mismatch" });
+    expect(bookingErrs({ balance_cents: "56001" })).toEqual({ balance_cents: "balance_cents.mismatch" });
+    // Graduation amounts sent with the Engagement package
+    expect(bookingErrs({ total_cents: "55000", deposit_cents: "11000", balance_cents: "44000" })).toEqual({
       total_cents: "total_cents.mismatch",
       deposit_cents: "deposit_cents.mismatch",
       balance_cents: "balance_cents.mismatch",
     });
-    // Event amounts follow the hours: 2 hours sent with 3-hour amounts
-    expect(bookingErrs({ event_hours: "2" }, EVENT)).toEqual({
+  });
+
+  it("the old 30% amounts are rejected", () => {
+    // Engagement at 30% would be $210.00
+    expect(bookingErrs({ deposit_cents: "21000", balance_cents: "49000" })).toEqual({
+      deposit_cents: "deposit_cents.mismatch",
+      balance_cents: "balance_cents.mismatch",
+    });
+  });
+
+  it("Standard and Rush headshots are different packages: each must carry its own amounts", () => {
+    expect(bookingErrs({ package: "headshots-rush" }, forPackage("headshots"))).toEqual({
       total_cents: "total_cents.mismatch",
       deposit_cents: "deposit_cents.mismatch",
       balance_cents: "balance_cents.mismatch",
     });
+    expect(bookingErrs({ package: "headshots" }, forPackage("headshots-rush"))).toEqual({
+      total_cents: "total_cents.mismatch",
+      deposit_cents: "deposit_cents.mismatch",
+      balance_cents: "balance_cents.mismatch",
+    });
+  });
+
+  it.each(["mini", "portrait", "couples", "family", "event"])("the removed package %s is invalid", (pkg) => {
+    expect(bookingErrs({ package: pkg })).toEqual({ package: "package.invalid" });
   });
 
   it("malformed amounts are reported once, as invalid", () => {
-    expect(bookingErrs({ total_cents: "375.00" })).toEqual({ total_cents: "total_cents.invalid" });
+    expect(bookingErrs({ total_cents: "700.00" })).toEqual({ total_cents: "total_cents.invalid" });
   });
 
   it("reports field and cross-field errors together", () => {
@@ -307,16 +369,22 @@ describe("wire helpers", () => {
     expect(new URLSearchParams(body).get("email")).toBe("test@example.com");
   });
 
-  it("toFormBody sends event_hours for Event", () => {
-    const r = schema.safeParse(EVENT);
+  it("toFormBody for School Plays sends no amounts, terms or event_hours with a value", () => {
+    const r = schema.safeParse(QUOTE);
     expect(r.success).toBe(true);
-    if (r.success) expect(new URLSearchParams(toFormBody("booking", r.data)).get("event_hours")).toBe("3");
+    if (!r.success) return;
+    const body = new URLSearchParams(toFormBody("booking", r.data));
+    expect(body.get("package")).toBe("school-play");
+    for (const f of ["total_cents", "deposit_cents", "balance_cents", "terms_accepted", "event_hours"]) {
+      expect(body.get(f) ?? "", f).toBe("");
+    }
   });
 
   it("bookingSubject carries only the ref, package and date", () => {
-    const s = bookingSubject("PB-20261221-K7Q3", "family", "2026-12-21");
-    expect(s).toBe("Booking request PB-20261221-K7Q3 (family, 2026-12-21)");
+    const s = bookingSubject("PB-20261221-K7Q3", "engagement", "2026-12-21");
+    expect(s).toBe("Booking request PB-20261221-K7Q3 (engagement, 2026-12-21)");
     expect(bookingErrs({ subject: s })).toEqual({});
+    expect(bookingSubject("PB-20261221-K7Q3", "school-play", "2026-12-21")).toBe("Quote request PB-20261221-K7Q3 (school-play, 2026-12-21)");
     expect(questionnaireSubject("PB-20261221-K7Q3")).toBe("Questionnaire PB-20261221-K7Q3");
   });
 
@@ -341,7 +409,7 @@ describe("questionnaire (Stage 2)", () => {
   const QVALID = {
     subject: "Questionnaire PB-20261221-K7Q3",
     booking_ref: "PB-20261221-K7Q3",
-    package: "family",
+    package: "baby-toddler",
     preferred_date: "2026-12-21",
     location: "key-biscayne",
     consent: "yes",
@@ -362,6 +430,17 @@ describe("questionnaire (Stage 2)", () => {
 
   it("accepts just the prefilled fields and consent", () => {
     expect(qErrs({})).toEqual({});
+  });
+
+  it.each(["headshots", "headshots-rush", "engagement", "graduation", "adult-birthday", "baby-toddler", "kids-birthday", "real-estate", "school-play"])(
+    "accepts the %s package",
+    (pkg) => {
+      expect(qErrs({ package: pkg })).toEqual({});
+    },
+  );
+
+  it.each(["mini", "portrait", "couples", "family", "event"])("rejects the removed package %s", (pkg) => {
+    expect(qErrs({ package: pkg })).toEqual({ package: "package.invalid" });
   });
 
   it("accepts a full answer", () => {

@@ -43,16 +43,42 @@ describe("home", () => {
     expect(main.querySelectorAll(".btn--primary")).toHaveLength(1);
   });
 
-  it("keeps the price list exactly as the price table", () => {
+  it("keeps the price list exactly as the price table: 8 rows, 9 links, in order", () => {
     const ctx = ctxFor("/");
     renderHome(ctx);
+    const items = ctx.shell.main.querySelectorAll("ul.session-list > li");
+    expect(items).toHaveLength(8);
     const links = ctx.shell.main.querySelectorAll("ul.session-list a");
-    expect(links).toHaveLength(5);
-    PACKAGE_IDS.forEach((id, i) => {
-      expect(links[i]!.getAttribute("href")).toBe(`/book?package=${id}`);
-      expect(links[i]!.textContent).toContain(PACKAGES[id].priceLine);
-    });
-    expect(ctx.shell.main.textContent).toContain("30% deposit");
+    expect(links).toHaveLength(9);
+    expect([...links].map((a) => a.getAttribute("href"))).toEqual([
+      "/book?package=headshots",
+      "/book?package=headshots-rush",
+      "/book?package=engagement",
+      "/book?package=graduation",
+      "/book?package=adult-birthday",
+      "/book?package=baby-toddler",
+      "/book?package=kids-birthday",
+      "/book?package=real-estate",
+      "/book?package=school-play",
+    ]);
+    // each priced row shows the price from the price table; the rush sub-link sits inside the Headshots row
+    const prices = (li: Element) => li.querySelector(".session-link__price")?.textContent;
+    expect([...items].map(prices)).toEqual(["$200", "$700", "$550", "$750", "$350", "$500", "$250", "Quote on request"]);
+    expect(items[0]!.querySelector("a.session-rush")?.getAttribute("href")).toBe("/book?package=headshots-rush");
+    expect(items[0]!.querySelector("a.session-rush")?.textContent).toContain("$250");
+    expect(items[0]!.querySelectorAll("a")).toHaveLength(2);
+    for (const li of [...items].slice(1)) expect(li.querySelectorAll("a")).toHaveLength(1);
+    expect(items[7]!.textContent).not.toMatch(/\$\d/);
+    expect(items[7]!.textContent).toContain("Quote on request");
+  });
+
+  it("the deposit note says 20% and nothing on the home page says 30%", () => {
+    const ctx = ctxFor("/");
+    renderHome(ctx);
+    const text = ctx.shell.main.textContent ?? "";
+    expect(text).toContain("20% deposit");
+    expect(text).not.toMatch(/30\s?%/);
+    expect(text).toContain("School Plays: Daniella sends a quote");
   });
 
   it("every image has non-empty alt and no inline style or raw html", () => {

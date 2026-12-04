@@ -13,7 +13,7 @@ if (!existsSync(file)) { console.log("FAIL  src/content/payment-links.ts missing
 
 const links = extractObjectConst(readFileSync(file, "utf8"), "PAYMENT_LINKS");
 const problems = [];
-for (const id of ["mini", "portrait", "couples", "family", "event"]) {
+for (const id of ["headshots", "headshots-rush", "engagement", "graduation", "adult-birthday", "baby-toddler", "kids-birthday", "real-estate"]) {
   const u = links?.[id];
   if (typeof u !== "string") { problems.push(`${id}: link missing`); continue; }
   if (u.includes("TODO")) problems.push(`${id}: still a TODO placeholder`);
@@ -25,4 +25,4 @@ if (problems.length) {
   for (const p of problems) console.log(`  ${p}`);
   process.exit(1);
 }
-console.log("RELEASE CHECK PASS: five live Payment Links present");
+console.log("RELEASE CHECK PASS: eight live Payment Links present");

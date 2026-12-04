@@ -9,10 +9,11 @@ export const PINNED_QUESTIONNAIRE_FIELDS: string[];
 export const BANNED_SERVER_SHARED_TOKENS: string[];
 export const D007: {
   depositPercent: number;
-  eventPerHourCents: number;
-  eventMinHours: number;
-  fixed: Record<"mini" | "portrait" | "couples" | "family", { total: number; deposit: number; balance: number; price: string; depositLine: string; balanceLine: string }>;
-  event: { price: string; depositLine: string; balanceLine: string; depositPerHour: number; balancePerHour: number };
+  fixed: Record<
+    "headshots" | "headshots-rush" | "engagement" | "graduation" | "adult-birthday" | "baby-toddler" | "kids-birthday" | "real-estate",
+    { name: string; total: number; deposit: number; balance: number; price: string; depositLine: string; balanceLine: string }
+  >;
+  quote: { id: string; name: string };
 };
 export function relativeImportSpecs(text: string, fileName: string): string[];
 export function importChainTo(readFile: (p: string) => string | null | undefined, starts: string[], target: string): string[] | null;

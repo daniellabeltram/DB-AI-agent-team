@@ -159,27 +159,35 @@ describe("defaultRefStore", () => {
 describe("remember / read the submitted booking (deposit-received)", () => {
   it("stores only the ref and the package, no PII", () => {
     const s = mapStore();
-    rememberSubmittedBookingRef("PB-20261221-K7Q3", s, { packageId: "family" });
-    expect(Object.fromEntries(s.m)).toEqual({ [LAST_REF_KEY]: "PB-20261221-K7Q3", [LAST_PACKAGE_KEY]: "family" });
-    expect(readLastBooking(s)).toEqual({ ref: "PB-20261221-K7Q3", packageId: "family", hours: null });
+    rememberSubmittedBookingRef("PB-20261221-K7Q3", s, { packageId: "engagement" });
+    expect(Object.fromEntries(s.m)).toEqual({ [LAST_REF_KEY]: "PB-20261221-K7Q3", [LAST_PACKAGE_KEY]: "engagement" });
+    expect(readLastBooking(s)).toEqual({ ref: "PB-20261221-K7Q3", packageId: "engagement" });
   });
 
-  it("stores event hours", () => {
+  it("stores rush headshots as their own package id, with no suffix (PC-4)", () => {
     const s = mapStore();
-    rememberSubmittedBookingRef("PB-20261221-K7Q3", s, { packageId: "event", hours: 3 });
-    expect(s.m.get(LAST_PACKAGE_KEY)).toBe("event:3");
-    expect(readLastBooking(s)).toEqual({ ref: "PB-20261221-K7Q3", packageId: "event", hours: 3 });
+    rememberSubmittedBookingRef("PB-20261221-K7Q3", s, { packageId: "headshots-rush" });
+    expect(s.m.get(LAST_PACKAGE_KEY)).toBe("headshots-rush");
+    expect(readLastBooking(s)).toEqual({ ref: "PB-20261221-K7Q3", packageId: "headshots-rush" });
+  });
+
+  it("never stores School Plays (a quote request never goes to Stripe): the key is cleared", () => {
+    const s = mapStore();
+    s.m.set(LAST_PACKAGE_KEY, "engagement");
+    rememberSubmittedBookingRef("PB-20261221-K7Q3", s, { packageId: "school-play" as never });
+    expect(s.m.has(LAST_PACKAGE_KEY)).toBe(false);
+    expect(readLastBooking(s)).toEqual({ ref: "PB-20261221-K7Q3", packageId: null });
   });
 
   it("drops invalid details but keeps the ref", () => {
     const s = mapStore();
-    s.m.set(LAST_PACKAGE_KEY, "family");
-    rememberSubmittedBookingRef("PB-20261221-K7Q3", s, { packageId: "event", hours: 1 });
+    s.m.set(LAST_PACKAGE_KEY, "engagement");
+    rememberSubmittedBookingRef("PB-20261221-K7Q3", s, { packageId: "event" as never });
     expect(s.m.has(LAST_PACKAGE_KEY)).toBe(false);
-    s.m.set(LAST_PACKAGE_KEY, "family");
+    s.m.set(LAST_PACKAGE_KEY, "engagement");
     rememberSubmittedBookingRef("PB-20261221-K7Q3", s);
     expect(s.m.has(LAST_PACKAGE_KEY)).toBe(false);
-    expect(readLastBooking(s)).toEqual({ ref: "PB-20261221-K7Q3", packageId: null, hours: null });
+    expect(readLastBooking(s)).toEqual({ ref: "PB-20261221-K7Q3", packageId: null });
   });
 
   it("refuses to store something that isn't a booking ref", () => {
@@ -196,19 +204,19 @@ describe("remember / read the submitted booking (deposit-received)", () => {
     expect(readLastBookingRef(s)).toBeNull();
   });
 
-  it.each(["event:1", "event:9", "event:x", "event:", "event", "family:2", "wedding", "toString", ""])(
-    "ignores tampered package value %j",
+  it.each(["event:1", "event:3", "event", "family", "family:2", "mini", "portrait", "couples", "school-play", "engagement:2", "wedding", "toString", ""])(
+    "ignores tampered or legacy package value %j (reads as packageId null)",
     (v) => {
       const s = mapStore();
       s.m.set(LAST_REF_KEY, "PB-20261221-K7Q3");
       s.m.set(LAST_PACKAGE_KEY, v);
-      expect(readLastBooking(s)).toEqual({ ref: "PB-20261221-K7Q3", packageId: null, hours: null });
+      expect(readLastBooking(s)).toEqual({ ref: "PB-20261221-K7Q3", packageId: null });
     },
   );
 
   it("uses real sessionStorage by default", () => {
-    rememberSubmittedBookingRef("PB-20261221-K7Q3", undefined, { packageId: "mini" });
+    rememberSubmittedBookingRef("PB-20261221-K7Q3", undefined, { packageId: "real-estate" });
     expect(readLastBookingRef()).toBe("PB-20261221-K7Q3");
-    expect(readLastBooking()).toEqual({ ref: "PB-20261221-K7Q3", packageId: "mini", hours: null });
+    expect(readLastBooking()).toEqual({ ref: "PB-20261221-K7Q3", packageId: "real-estate" });
   });
 });

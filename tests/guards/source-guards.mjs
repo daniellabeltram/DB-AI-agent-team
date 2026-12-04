@@ -297,13 +297,13 @@ rule("price-table", "pricing.ts constants and Dawn's PACKAGES strings == D-007; 
   const pr = read("src/lib/pricing.ts");
   const fixed = L.extractObjectConst(pr, "FIXED_TOTAL_CENTS");
   for (const [id, p] of Object.entries(D.fixed)) if (fixed?.[id] !== p.total) bad("src/lib/pricing.ts", `FIXED_TOTAL_CENTS.${id} is ${fixed?.[id]}, D-007 says ${p.total}`);
-  for (const [n, want] of [["DEPOSIT_PERCENT", D.depositPercent], ["EVENT_PER_HOUR_CENTS", D.eventPerHourCents], ["EVENT_MIN_HOURS", D.eventMinHours]]) {
+  for (const [n, want] of [["DEPOSIT_PERCENT", D.depositPercent]]) {
     const got = L.extractNumberConst(pr, n);
     if (got !== want) bad("src/lib/pricing.ts", `${n} is ${got}, D-007 says ${want}`);
   }
   if (has("src/content/policy.ts")) {
     const pk = L.extractObjectConst(read("src/content/policy.ts"), "PACKAGES");
-    const want = { ...Object.fromEntries(Object.entries(D.fixed).map(([k, p]) => [k, p])), event: { price: D.event.price, depositLine: D.event.depositLine, balanceLine: D.event.balanceLine } };
+    const want = D.fixed;
     for (const [id, p] of Object.entries(want)) {
       const got = pk?.[id];
       if (!got) { bad("src/content/policy.ts", `PACKAGES.${id} missing`); continue; }
@@ -312,21 +312,23 @@ rule("price-table", "pricing.ts constants and Dawn's PACKAGES strings == D-007; 
       if (got.balanceLine !== p.balanceLine) bad("src/content/policy.ts", `PACKAGES.${id}.balanceLine "${got.balanceLine}" != "${p.balanceLine}"`);
     }
     const pol = read("src/content/policy.ts");
-    for (const phrase of ["30%", "non-refundable", "48 hours", "bad weather", "balance is due on the day of your shoot"]) {
+    for (const phrase of ["20%", "non-refundable", "48 hours", "bad weather", "balance is due on the day of your shoot"]) {
       if (!pol.includes(phrase)) bad("src/content/policy.ts", `deposit policy wording lost "${phrase}" (D-007)`);
     }
   }
   if (has("src/content/payment-links.ts")) {
     const pl = read("src/content/payment-links.ts");
     for (const [id, p] of Object.entries(D.fixed)) {
-      const line = pl.split("\n").find((l) => new RegExp(`^\\s*${id}:`).test(l));
-      if (line && !line.includes(p.depositLine)) bad("src/content/payment-links.ts", `${id} link comment does not state the ${p.depositLine} deposit`);
+      const line = pl.split("\n").find((l) => new RegExp(`^\\s*"?${id}"?:`).test(l));
+      if (!line) bad("src/content/payment-links.ts", `${id} has no PAYMENT_LINKS entry`);
+      else if (!line.includes(p.depositLine)) bad("src/content/payment-links.ts", `${id} link comment does not state the ${p.depositLine} deposit`);
     }
   }
   if (has("docs/decisions.md")) {
     const d = read("docs/decisions.md");
-    for (const [name, p] of [["Mini", D.fixed.mini], ["Portrait", D.fixed.portrait], ["Couples", D.fixed.couples], ["Family", D.fixed.family]]) {
-      if (!new RegExp(`\\|\\s*${name}\\s*\\|\\s*\\${p.price}\\b.*\\*\\*\\${p.depositLine}\\*\\*\\s*\\|\\s*\\${p.balanceLine}\\s*\\|`).test(d)) bad("docs/decisions.md", `D-007 row for ${name} no longer matches the guard's table; the decision wins, so update tests/guards/lib.mjs together with a new decision record`);
+    for (const p of Object.values(D.fixed)) {
+      const name = p.name.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&");
+      if (!new RegExp(`\\|\\s*${name}\\s*\\|\\s*\\${p.price}\\b.*\\*\\*\\${p.depositLine}\\*\\*\\s*\\|\\s*\\${p.balanceLine}\\s*\\|`).test(d)) bad("docs/decisions.md", `D-007 A1 row for ${p.name} no longer matches the guard's table; the decision wins, so update tests/guards/lib.mjs together with a new decision record`);
     }
   }
   return { violations, checked: 1 };

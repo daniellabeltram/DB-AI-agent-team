@@ -2,7 +2,7 @@
 // saved request exists and the app is online. Focus is never stolen. Uses promptToSendSavedDrafts.
 import { COPY } from "../content/copy";
 import { paymentLinkUrl } from "../content/payment-links";
-import { formatUsd, isPricedPackageId } from "../lib/pricing";
+import { formatUsd, isPricedPackageId, quote } from "../lib/pricing";
 import { rememberSubmittedBookingRef } from "../lib/booking-ref";
 import { countDrafts, deleteDraft, listDrafts, promptToSendSavedDrafts, RETRY_PROMPT, type Draft } from "../offline/draft-queue";
 import { isOnline, onConnectivityChange } from "./connectivity";
@@ -42,7 +42,8 @@ export function mountResendBanner(container: HTMLElement): ResendHandle {
     const deposit = f["deposit_cents"] ? Number(f["deposit_cents"]) : NaN;
     const ref = f["booking_ref"];
     clear(region);
-    if (!isPricedPackageId(pkg) || !ref || !Number.isFinite(deposit)) {
+    // Offer Pay only when the saved deposit equals today's price list, and show that amount (security note N-2).
+    if (!isPricedPackageId(pkg) || !ref || !Number.isFinite(deposit) || deposit !== quote(pkg).depositCents) {
       announce(status, UI.resend.sentNoPay);
       return;
     }

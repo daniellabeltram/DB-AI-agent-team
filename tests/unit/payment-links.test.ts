@@ -6,17 +6,19 @@ import {
   hasPlaceholderPaymentLinks,
   paymentLinkUrl,
 } from "../../src/content/payment-links";
-import { PACKAGE_IDS, type PackageId } from "../../src/lib/pricing";
+import { PRICED_PACKAGE_IDS, type PricedPackageId } from "../../src/lib/pricing";
 
 const REF = "PB-20261221-K7Q3";
 const STRIPE_SAMPLE = "https://buy.stripe.com/test_eVa5nPg1j1wmfXq5kr"; // Stripe's own documentation sample
 
 describe("PAYMENT_LINKS table", () => {
-  it("has exactly one link per package", () => {
-    expect(Object.keys(PAYMENT_LINKS).sort()).toEqual([...PACKAGE_IDS].sort());
+  it("has exactly one link per priced package, and none for School Plays", () => {
+    expect(Object.keys(PAYMENT_LINKS).sort()).toEqual([...PRICED_PACKAGE_IDS].sort());
+    expect(Object.keys(PAYMENT_LINKS)).toHaveLength(8);
+    expect(Object.keys(PAYMENT_LINKS)).not.toContain("school-play");
   });
 
-  it.each(PACKAGE_IDS.map((id) => [id]))("%s is a Stripe test-mode link on buy.stripe.com", (id) => {
+  it.each(PRICED_PACKAGE_IDS.map((id) => [id]))("%s is a Stripe test-mode link on buy.stripe.com", (id) => {
     const url = new URL(PAYMENT_LINKS[id]);
     expect(url.origin).toBe(STRIPE_PAYMENT_LINK_ORIGIN);
     expect(url.pathname).toMatch(/^\/test_[A-Za-z0-9_]+$/);
@@ -24,7 +26,7 @@ describe("PAYMENT_LINKS table", () => {
   });
 
   it("links are distinct (no package pays into another package's link)", () => {
-    expect(new Set(Object.values(PAYMENT_LINKS)).size).toBe(PACKAGE_IDS.length);
+    expect(new Set(Object.values(PAYMENT_LINKS)).size).toBe(PRICED_PACKAGE_IDS.length);
   });
 
   it("is frozen", () => {
@@ -38,7 +40,7 @@ describe("PAYMENT_LINKS table", () => {
 });
 
 describe("paymentLinkUrl", () => {
-  it.each(PACKAGE_IDS.map((id) => [id]))("%s: adds client_reference_id and prefilled_email", (id) => {
+  it.each(PRICED_PACKAGE_IDS.map((id) => [id]))("%s: adds client_reference_id and prefilled_email", (id) => {
     const out = new URL(paymentLinkUrl(id, { bookingRef: REF, email: "test@example.com" }));
     expect(`${out.origin}${out.pathname}`).toBe(PAYMENT_LINKS[id]);
     expect([...out.searchParams.keys()]).toEqual(["client_reference_id", "prefilled_email"]);
@@ -47,20 +49,20 @@ describe("paymentLinkUrl", () => {
   });
 
   it("percent-encodes the email", () => {
-    const out = paymentLinkUrl("portrait", { bookingRef: REF, email: "test+shoot@example.com" });
+    const out = paymentLinkUrl("engagement", { bookingRef: REF, email: "test+shoot@example.com" });
     expect(out).toContain("prefilled_email=test%2Bshoot%40example.com");
     expect(new URL(out).searchParams.get("prefilled_email")).toBe("test+shoot@example.com");
   });
 
   it("trims the email", () => {
-    const out = paymentLinkUrl("mini", { bookingRef: REF, email: "  test@example.com " });
+    const out = paymentLinkUrl("headshots", { bookingRef: REF, email: "  test@example.com " });
     expect(new URL(out).searchParams.get("prefilled_email")).toBe("test@example.com");
   });
 
   it.each([undefined, "", "not-an-email", "a b@example.com", `${"x".repeat(250)}@example.com`])(
     "omits prefilled_email when it is %j (Stripe would ignore it anyway)",
     (email) => {
-      const out = new URL(paymentLinkUrl("family", { bookingRef: REF, ...(email === undefined ? {} : { email }) }));
+      const out = new URL(paymentLinkUrl("kids-birthday", { bookingRef: REF, ...(email === undefined ? {} : { email }) }));
       expect(out.searchParams.has("prefilled_email")).toBe(false);
       expect(out.searchParams.get("client_reference_id")).toBe(REF);
     },
@@ -76,16 +78,27 @@ describe("paymentLinkUrl", () => {
     "ref/../x",
     "x".repeat(201),
   ])("rejects client_reference_id %j (letters, digits, - and _ only, max 200)", (bad) => {
-    expect(() => paymentLinkUrl("portrait", { bookingRef: bad, email: "test@example.com" })).toThrow(/Booking reference/);
+    expect(() => paymentLinkUrl("engagement", { bookingRef: bad, email: "test@example.com" })).toThrow(/Booking reference/);
   });
 
   it("accepts a 200-character reference (Stripe's limit)", () => {
     const ref = "A".repeat(200);
-    expect(new URL(paymentLinkUrl("portrait", { bookingRef: ref })).searchParams.get("client_reference_id")).toBe(ref);
+    expect(new URL(paymentLinkUrl("engagement", { bookingRef: ref })).searchParams.get("client_reference_id")).toBe(ref);
   });
 
-  it.each(["wedding", "__proto__", "toString", "constructor"])("rejects unknown package %j", (pkg) => {
-    expect(() => paymentLinkUrl(pkg as PackageId, { bookingRef: REF })).toThrow(/No Payment Link/);
+  it("Standard and Rush headshots never share a link", () => {
+    const std = paymentLinkUrl("headshots", { bookingRef: REF });
+    const rush = paymentLinkUrl("headshots-rush", { bookingRef: REF });
+    expect(new URL(std).pathname).not.toBe(new URL(rush).pathname);
+    expect(PAYMENT_LINKS.headshots).not.toBe(PAYMENT_LINKS["headshots-rush"]);
+  });
+
+  it("School Plays has no Payment Link: paymentLinkUrl throws", () => {
+    expect(() => paymentLinkUrl("school-play" as PricedPackageId, { bookingRef: REF })).toThrow(/No Payment Link/);
+  });
+
+  it.each(["wedding", "mini", "portrait", "couples", "family", "event", "__proto__", "toString", "constructor"])("rejects unknown package %j", (pkg) => {
+    expect(() => paymentLinkUrl(pkg as PricedPackageId, { bookingRef: REF })).toThrow(/No Payment Link/);
   });
 });
 
