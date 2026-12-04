@@ -2,7 +2,9 @@
 
 **Reviewer:** `security-expert` (Bastian) · **Date:** 2026-12-04 · **Branch:** `claude/keen-mayer-0yzqh8`, `git diff aa7a4f8..9614dad` (2495672 and ecdafab are WIP snapshots of the same work) · **Against:** R1-1…R1-17 in `docs/plans/accept-decline-security.md`, C-8 in `docs/plans/accept-decline-plan.md` §3.2, D-010.
 
-**Verdict for 9614dad as it stands: REQUEST CHANGES.** The page itself is well built: strict parse, `textContent` only, `mailto:` from constants, deny-listed, isolated entry, exact-match CSP, SW bypass. Three things are missing before it can merge to `main`: the R1-12 build guards, a fix for a wrong date in the draft, and the R1-16 proof. Once C-1…C-3 below are closed, it becomes **APPROVE WITH NOTES** and needs no new review round beyond my re-check of the guard rules.
+**Final verdict (re-check of HEAD 8273627, see the last section): APPROVE WITH NOTES.** One gate remains before merging to `main`: the owner's C-3 report.
+
+**First-round verdict for 9614dad: REQUEST CHANGES.** The page itself is well built: strict parse, `textContent` only, `mailto:` from constants, deny-listed, isolated entry, exact-match CSP, SW bypass. Three things are missing before it can merge to `main`: the R1-12 build guards, a fix for a wrong date in the draft, and the R1-16 proof. Once C-1…C-3 below are closed, it becomes **APPROVE WITH NOTES** and needs no new review round beyond my re-check of the guard rules.
 
 **What I checked:** I built 9614dad in a clean worktree (`npm run build`: typecheck, 28 source guards, vite, 12 dist guards, all passing). I read `dist/reply.html` and its chunks. I ran the reply, schema, SW, paths and guards suites (1,372 tests, all passing). I measured the worst-case `mailto:` length (1,868 characters, under 2,000; a 100-character CJK name fails the 600-character fragment limit first, which is a fail-closed outcome). I added the reply deny cases to `knowledge/security-expert/examples/01-path-policy.mjs`.
 
@@ -98,3 +100,42 @@ RR-1…RR-4 from the security plan stand. In particular:
 - **New, RR-5:** a booking that the spam filter flags sends no notification and so no reply links. Check the Spam tab weekly.
 
 Sources for Q7 (community, not official): [Test submission-created function](https://answers.netlify.com/t/test-submission-created-function/4353), [Locking down netlify function](https://answers.netlify.com/t/locking-down-netlify-function/9679).
+
+## Re-check of HEAD 8273627 (2026-12-04)
+
+**Fix commits:** c258403 (C-2, N-3, N-4), faeb890 (WIP), 8273627 (C-1, N-2, end-to-end tests).
+
+**What I checked:**
+- **Clean build:** I built 8273627 in a clean worktree. All 30/30 source guards and 13/13 dist guards pass, including `reply-closure`, `reply-link-importers`, `csp` and `dist-reply`.
+- **Tests:** 1,319/1,319 reply, config, guards and paths tests pass.
+- **Two mutation tests on the built `assets/config-*.js`:**
+  - I appended a literal that exists only outside `src/reply/` (`"depositCents"`). `dist-reply` **failed** on the foreign literal.
+  - I changed one byte inside Vite's polyfill. `dist-reply` **failed** on the pinned sha256.
+
+**Status of each finding:**
+
+| # | Status |
+|---|---|
+| C-1 | **Closed.** Source side: `reply-closure` is AST-based and covers the full R1-12 list, with computed access on host objects refused. It also checks `reply.html` and `reply.css`. `src/reply/` is added to `import-direction`. `reply-link-importers` is a two-way allow-list. Dist side: `dist-reply` allows only `reply-*` and `config-*` chunks, caps them at 24 KB, rejects banned markers, cuts out the polyfill only when it matches the pinned sha256, and fails on any foreign literal. |
+| C-2 | **Closed.** `src/reply/mailto.ts` always passes `dateLabel: null`. |
+| C-3 | **Open: the one gate before merging to `main`.** The live test booking `PB-20261219-F546` was sent (200). Waiting for the owner to report three things. |
+| N-1 | Open, optional (name with domain-like text). |
+| N-2 | **Closed.** Both blocks must carry all five headers with exact values. |
+| N-3 | **Closed.** The meta CSP is in `reply.html` and checked in source and in `dist/`. |
+| N-4 | **Closed.** `tests/unit/reply-config.test.ts`. |
+| N-5 | Open, info: the refund reminder isn't shown on the page (UX, Wren and Dawn). |
+
+**What the owner must report for C-3:**
+1. The booking reached her inbox, not Netlify's Spam tab.
+2. The `notes` text shows as plain text. No live HTML link was made from the sample `<a href>`.
+3. Whether the sample reply URL is tappable in her mail app.
+
+What happens next:
+- **If 1 or 2 fails, stop.** Do not merge; tell me.
+- **If 3 fails**, Part 1 still merges safely. The links just add nothing, and fallback 1B (Reply in her mail app with the saved shortcuts) is the way she replies.
+
+**Ruling: `generateBundle` moduleIds check and `modulePreload.polyfill: false`. Neither is required now; I accept the heuristic.**
+- **Why the source rule is the real proof:** Rollup places a module in a chunk `reply.html` loads only if the reply entry reaches it. `reply-closure` pins that graph to `src/reply/**`, which is deny-listed, as are `vite.config.ts` and `tests/guards/**`. So a console proposal can't change the chunking or the guard.
+- **What the dist rule adds:** it is defense in depth, and both mutations above were caught.
+- **Hardening for later:** add a `generateBundle` check that every `moduleId` of a chunk reachable from the reply entry is under `src/reply/`, `node_modules` or a `\0` virtual module. Do it in the next human-reviewed commit that touches `vite.config.ts` anyway (the v1.1 `console.html` entry, or a Vite bump). It is exact where the dist rule is a heuristic.
+- **After a Vite upgrade:** re-read the new polyfill before updating `VITE_POLYFILL_SHA256`. Don't just copy the new hash.
