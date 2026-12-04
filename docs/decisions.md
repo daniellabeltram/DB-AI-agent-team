@@ -12,6 +12,7 @@ Owner decisions that override earlier proposals in these docs. If another file d
 | D-006 | 2026-11-30 | GitHub access from Functions uses a **fine-grained personal access token** limited to this repository | Accepted |
 | D-007 | 2026-11-30 | **30% non-refundable deposit at booking through Stripe Payment Links** (no card data ever touches our app); balance due on the shoot day; fixed price list; one deposit move with 48 h notice, free move when bad weather cancels an outdoor shoot | Accepted (supersedes the "no payment system" part of D-003); **amended by A1 (2026-12-03): 20% deposit and the eight-session price list, School Plays by quote** |
 | D-009 | 2026-12-01 | **Accounts and roles with Supabase Auth.** Email and password and Continue with Google on isolated public auth pages; a `profiles` table with `role` (`user` default, `super_admin`) under RLS; only `super_admin` may use the Agent Console, which (per amendment A1) signs in with **Google only**, then the **console password** to unlock and on every Approve; no TOTP or other MFA. The app holds only the Supabase project URL and the **publishable** key, in `src/content/supabase-config.ts` (no env vars). Amends D-001 and D-002 (below). D-008 is skipped on purpose: it is reserved for the owner's sign-off on ADR-008 | Accepted (owner request 2026-12-01); open: Supabase plan tier, client sign-up at launch, step-up method. Not built; amended by A1 (Wave D, 2026-12-01) |
+| D-010 | 2026-12-04 | **Accept / Decline for booking requests.** Part 1: each booking email carries Accept and Decline links to an isolated page on our site that writes the reply as a draft in Daniella's own mail app. Part 2: a private Bookings page in the Agent Console tracks each request's status from a booking index with **no client personal data** and **no Netlify access token**. Replies are drafts she sends herself; no email service. Amends D-002 and D-003; closes D-007 open question 1 | Accepted (owner request 2026-12-04, "can u do both?"; refund-in-full and no client details on the page confirmed by the owner the same day) |
 
 ---
 
@@ -200,3 +201,39 @@ Unchanged apart from the percentage: the deposit is **20%**, **non-refundable** 
 - **Email confirmation stays on.** Until a custom SMTP service is connected, only the owner's own address can receive the emails; clients are not invited before that.
 - **Everything else in D-009 and A1 holds:** the publishable key only (never a secret or `service_role` key), `profiles` under RLS with the role guard, memory-only sessions, bookings in Netlify Forms, no MFA.
 - **Build brief:** `docs/plans/v2-phase1-client-accounts.md`.
+
+---
+
+## D-010 · Accept / Decline for booking requests
+
+**Status:** Requested by the owner on 2026-12-04 ("can u do both?"). Accepted by the owner on 2026-12-04 (full refund on decline; no client details on the Bookings page, so no Netlify access token). Plan: `docs/plans/accept-decline-plan.md`. Security requirements: `docs/plans/accept-decline-security.md`. Record: `docs/adr/010-accept-decline.md`.
+
+- **Part 1: reply links in the booking email.**
+  - The booking form sends two more fields, `reply_accept` and `reply_decline`. Each holds one link to `https://photobooking-beltram.netlify.app/reply#…`.
+  - The part after `#` holds the booking reference, the client's email address and name. It stays on the phone and never reaches our server.
+  - The reply page is separate from the rest of the app and can't be changed by an Agent Console proposal. It saves nothing, sends nothing and **never asks for a password or a payment**.
+  - Daniella chooses whether a deposit arrived (or it's a School Plays quote). The page then writes an email draft in her own mail app with wording kept in the app. **She checks the address and presses Send herself.**
+  - Anyone can send a form, so the page treats everything in the link as untrusted. If a link looks wrong or the page refuses it, she uses **Reply** in her mail app.
+- **Part 2: a private Bookings page with no client details.**
+  - When Netlify accepts a booking, a function records **only** the Netlify submission id, the booking reference, the session type, the requested date, the time it arrived, and a status: **pending, accepted or declined**. It goes in Netlify Blobs. **No name, email, phone, notes or any other client detail.**
+  - Inside the Agent Console, behind the console password, the Bookings page lists these records. Her buttons set the status (each change is recorded with its time), and open the reply draft.
+  - Client details stay in the booking email and the Netlify dashboard. The page has no Netlify access token and can't read or delete submissions.
+  - It runs only on a console page that loads no Agent Console-proposable code.
+- **Replies are drafts, never automatic.** No email service (such as Resend) and no email API key. Adding one needs a new decision.
+- **When Daniella declines a date (closes D-007 open question 1).**
+  - If the client paid the deposit, she refunds it **in full** in the Stripe Dashboard, unless the client takes another date she offers.
+  - A move to a date Daniella offers **doesn't use the client's one move**.
+  - Stripe doesn't return its fee on a refunded payment, and the refund takes about 5–10 business days to reach the client. The app still holds no Stripe key (D-007).
+- **What doesn't change:** bookings live only in Netlify Forms (D-002, as amended); one email notification per booking and no calendar (D-003, as amended); no other servers (D-001); Netlify Free plan (D-005).
+- **With v2 (D-009):** the Bookings page and its functions move to the auth site with the rest of the console at the cutover. Existing status records are copied once or start fresh, as the v2 build plan decides.
+
+### D-002 amendment A1 (2026-12-04, with D-010)
+
+- The booking form gains two fields, `reply_accept` and `reply_decline` (D-010). The blueprint lists them like every field.
+- The "function subscribed to the form-submission event" named above now exists. It copies **only** the submission id, booking reference, session type, requested date and arrival time into a **booking index** in Netlify Blobs (`bookings/index/<submission id>`), with a status. **No client personal data.** Booking details otherwise stay only in Netlify Forms.
+- A private, owner-only **Bookings page** in the Agent Console shows that index. It's a status list, not the old inbox: it can't read or delete submissions. Still **no database**.
+
+### D-003 amendment A1 (2026-12-04, with D-010)
+
+- Daniella still confirms by email or phone. The app now **writes the reply for her** as a draft in her own mail app (D-010), and she sends it herself. Still **no email provider and no API key**.
+- The status on the Bookings page is a note for Daniella, not a calendar or an availability system. Still **no calendar**.

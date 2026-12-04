@@ -14,7 +14,7 @@ const STD = FIXED_TOTAL_CENTS.headshots;
 const RUSH = FIXED_TOTAL_CENTS["headshots-rush"];
 
 /** TODO(owner): the real address for "Contact Daniella". Shown in the footer on every page (SC 3.2.6). */
-export const CONTACT_EMAIL = "hello@example.com";
+export const CONTACT_EMAIL = "daniellabeltramphotography@gmail.com";
 
 export const SITE = "Daniella Beltram Photography";
 

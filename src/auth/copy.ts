@@ -8,7 +8,7 @@
 // (Unverified: Google's branding page could not be read; re-check before launch).
 
 // TODO(owner): replace with the real contact and privacy email. Matches CONTACT_EMAIL in src/components/ui-text.ts.
-export const PRIVACY_EMAIL = "hello@example.com";
+export const PRIVACY_EMAIL = "daniellabeltramphotography@gmail.com";
 
 // TODO(owner): confirm how many days Daniella promises for deleting an account. 30 is a proposed default.
 export const DELETION_DAYS = 30;
