@@ -37,7 +37,7 @@ export const UI = {
   home: {
     h1: "Daniella Beltram",
     eyebrow: "South Florida photographer",
-    subtitle: "Portraits, couples, families and events in golden light.",
+    subtitle: "Headshots, engagements, graduations, babies and parties in golden light.",
     primary: "Book a session",
     secondary: "Check the light",
     heroAlt: "A couple on the beach at golden hour, seen from a distance as the sun sets",
