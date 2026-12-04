@@ -6,7 +6,7 @@ const EXPECTED: Record<string, [number, number]> = {
   "port-st-lucie": [27.293, -80.35],
   "wellington": [26.659, -80.241],
   "boynton-beach": [26.528, -80.06],
-  "coral-gables": [25.722, -80.268],
+  "coral-springs": [26.271, -80.271],
   "fort-lauderdale-beach": [26.122, -80.104],
   "delray-beach": [26.462, -80.073],
   "west-palm-beach": [26.715, -80.053],

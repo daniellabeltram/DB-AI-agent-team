@@ -384,7 +384,7 @@ export function moneyLine(deposit: string, balance: string, total: string): stri
  * VERIFY BEFORE LAUNCH (not client text): coordinates are approximate, the facing and the
  * best-time notes come from the sun geometry and example 03, and NO photo-permit rule has been
  * checked for any spot. Daniella must confirm each name, the exact meeting spot and each
- * permit or fee with the city, county or park before launch. Coral Gables, Delray Beach, Port St. Lucie
+ * permit or fee with the city, county or park before launch. Coral Springs, Delray Beach, Port St. Lucie
  * and Wellington hints are generic because no source was checked for specific gardens, parks or beach access.
  */
 export const LOCATION_COPY = {
@@ -406,10 +406,10 @@ export const LOCATION_COPY = {
     hint: "Faces east: sunrise rises over the ocean",
     bestTime: "Sunrise over the ocean. In the evening the sun sets behind the land.",
   },
-  "coral-gables": {
-    name: "Coral Gables",
-    shortName: "Coral Gables",
-    hint: "Shady streets and gardens, lovely in soft evening light",
+  "coral-springs": {
+    name: "Coral Springs",
+    shortName: "Coral Springs",
+    hint: "Parks and tree-lined paths, lovely in soft evening light",
     bestTime: "Evening golden hour, or morning in the shade.",
   },
   "fort-lauderdale-beach": {

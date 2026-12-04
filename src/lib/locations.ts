@@ -9,7 +9,7 @@ export const LOCATION_IDS = [
   "boynton-beach",
   "delray-beach",
   "fort-lauderdale-beach",
-  "coral-gables",
+  "coral-springs",
 ] as const;
 
 export type LocationId = (typeof LOCATION_IDS)[number];
@@ -30,7 +30,7 @@ export const LOCATIONS: Readonly<Record<LocationId, Location>> = {
   "port-st-lucie": { id: "port-st-lucie", name: "Port St. Lucie", lat: 27.293, lon: -80.35, beach: false, verifyBeforeLaunch: true },
   "wellington": { id: "wellington", name: "Wellington", lat: 26.659, lon: -80.241, beach: false, verifyBeforeLaunch: true },
   "boynton-beach": { id: "boynton-beach", name: "Boynton Beach (Oceanfront Park)", lat: 26.528, lon: -80.06, beach: true, verifyBeforeLaunch: true },
-  "coral-gables": { id: "coral-gables", name: "Coral Gables", lat: 25.722, lon: -80.268, beach: false, verifyBeforeLaunch: true },
+  "coral-springs": { id: "coral-springs", name: "Coral Springs", lat: 26.271, lon: -80.271, beach: false, verifyBeforeLaunch: true },
   "fort-lauderdale-beach": { id: "fort-lauderdale-beach", name: "Fort Lauderdale Beach", lat: 26.122, lon: -80.104, beach: true, verifyBeforeLaunch: true },
   "delray-beach": { id: "delray-beach", name: "Delray Beach", lat: 26.462, lon: -80.073, beach: true, verifyBeforeLaunch: true },
   "west-palm-beach": { id: "west-palm-beach", name: "West Palm Beach", lat: 26.715, lon: -80.053, beach: false, verifyBeforeLaunch: true },

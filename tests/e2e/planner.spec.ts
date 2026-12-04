@@ -102,7 +102,7 @@ test("Why this score? opens a sheet with Close; Esc closes it and focus returns 
 test("forecast error: times are still shown, 'Try again' recovers, Book this day stays available", async ({ page }) => {
   let mode: ForecastMode = "error";
   const forecast = await mockForecast(page, () => mode);
-  await page.goto(`/planner?location=coral-gables&date=${DAY}`);
+  await page.goto(`/planner?location=coral-springs&date=${DAY}`);
   await expect(card(page)).toContainText("We couldn't load the forecast. Golden-hour times are still shown.");
   await expect(card(page)).toContainText(/Golden hour \d{1,2}:\d{2} [AP]M/);
   await expect(card(page)).toContainText(/Arrive by/);
@@ -118,7 +118,7 @@ test("forecast error: times are still shown, 'Try again' recovers, Book this day
 
 test("an unreadable forecast response is treated like an error (no crash, no score)", async ({ page }) => {
   await mockForecast(page, () => "bad-json");
-  await page.goto(`/planner?location=coral-gables&date=${DAY}`);
+  await page.goto(`/planner?location=coral-springs&date=${DAY}`);
   await expect(card(page)).toContainText("We couldn't load the forecast.");
   await expect(card(page)).not.toContainText(/\d{1,3}\/100/);
 });
