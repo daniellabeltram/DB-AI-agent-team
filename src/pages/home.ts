@@ -3,7 +3,7 @@ import { DANIELLA, HERO, HOME_WORK_IDS, PORTFOLIO } from "../content/portfolio";
 import { PACKAGES, PACKAGE_CARD_IDS } from "../content/policy";
 import { append, h } from "../components/dom";
 import { workFigure } from "../components/photo";
-import { pageTitle, UI } from "../components/ui-text";
+import { INSTAGRAM_HANDLE, INSTAGRAM_URL, pageTitle, UI } from "../components/ui-text";
 import type { PageContext } from "./context";
 
 const T = UI.home;
@@ -64,6 +64,7 @@ export function renderHome(ctx: PageContext): void {
       h("h2", { class: "display", id: "intro-title" }, T.introHeading),
       ...T.introText.map((t) => h("p", {}, t)),
       h("a", { class: "btn btn--secondary", href: "/portfolio", "data-link": "" }, T.introLink),
+      h("p", { class: "text-secondary" }, h("a", { href: INSTAGRAM_URL, rel: "noopener noreferrer" }, `Follow ${INSTAGRAM_HANDLE} on Instagram`)),
     ),
   );
 

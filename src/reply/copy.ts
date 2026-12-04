@@ -67,28 +67,28 @@ export const TEMPLATES: Readonly<Record<TemplateKey, Template>> = {
       ]),
   },
   "decline.paid": {
-    subject: (ref) => `About your session request (${ref})`,
+    subject: (ref) => `Your requested date is unavailable (${ref})`,
     body: (c) =>
       compose(c, [
-        `Thank you for your request, and I'm sorry to say I can't take ${when(c)}.`,
+        `Thank you for your request. Unfortunately, ${when(c)} is unavailable, so I can't take your session that day.`,
         "I'll refund your deposit in full through Stripe, and you don't need to do anything. Refunds take about 5 to 10 business days to show up, depending on your bank.",
         "If you'd rather keep your deposit for another date, I'd love that. If your backup date still works, or you'd like me to suggest other dates, reply to this email and I'll move your deposit there instead of refunding it. A move to a date I offer doesn't use your one move.",
       ]),
   },
   "decline.unpaid": {
-    subject: (ref) => `About your session request (${ref})`,
+    subject: (ref) => `Your requested date is unavailable (${ref})`,
     body: (c) =>
       compose(c, [
-        `Thank you for your request, and I'm sorry to say I can't take ${when(c)}.`,
+        `Thank you for your request. Unfortunately, ${when(c)} is unavailable, so I can't take your session that day.`,
         "Nothing has been charged, so there is nothing to refund.",
         "If your backup date still works, or you'd like me to suggest other dates, reply to this email and I'll do my best to find a time that suits you.",
       ]),
   },
   "decline.quote": {
-    subject: (ref) => `About your School Plays quote request (${ref})`,
+    subject: (ref) => `Your requested date is unavailable: School Plays (${ref})`,
     body: (c) =>
       compose(c, [
-        `Thank you for your request, and I'm sorry to say I can't take ${when(c)}.`,
+        `Thank you for your request. Unfortunately, ${when(c)} is unavailable, so I can't take your session that day.`,
         "You haven't paid anything, so there is nothing to refund.",
         "If another date is possible for your show, tell me and I'll see if I can fit it in.",
       ]),

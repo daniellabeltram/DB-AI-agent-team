@@ -558,7 +558,9 @@ export function renderBook(ctx: PageContext): PageHandle {
       payBtn.toggleAttribute("disabled", on || !isOnline());
       payBtn.setAttribute("aria-busy", String(on));
       payBtn.textContent = on ? (quoteOnly ? QUOTE_REQUEST.sending : UI.review.sending) : idleLabel;
-      payStatus.textContent = on ? UI.review.sendingStatus : payStatus.textContent;
+      // Clear "Sending your request…" when sending stops, so it never lingers beside a failure message.
+      if (on) payStatus.textContent = UI.review.sendingStatus;
+      else if (payStatus.textContent === UI.review.sendingStatus) payStatus.textContent = "";
     };
 
     const validateAll = (): boolean => {

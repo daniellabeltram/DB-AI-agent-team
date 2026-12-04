@@ -72,6 +72,9 @@ rule("dist-outbound-hosts", "built JS/HTML/CSS/manifest reference no unknown hos
       // form builds reply links. Only that exact origin, as a quoted or path-prefixed literal, and only in app chunks.
       // The source guard pins its file; dist/sw.js and the HTML stay fully restricted.
       text = text.replace(/https:\/\/photobooking-beltram\.netlify\.app(?=\/|["'`])/g, "");
+      // Owner request 2026-12-04: the footer and home link to her Instagram profile (navigation only, never fetched).
+      // Only that exact profile URL, and only in app chunks; the source guard pins it to src/components/ui-text.ts.
+      text = text.split("https://www.instagram.com/dbeltramphotography/").join("");
       // The bundled zod library carries JSON Schema $schema identifiers. They name a schema dialect and are never fetched.
       if (!mainClosure.has(f.replace(/^dist\//, ""))) text = text.split(`https://${L.SUPABASE_HOST}`).join("");
       // The auth chunk bundles EMAIL_CONFIRM_URL and PASSWORD_RESET_URL: those two URLs and the bare origin, outside the main closure only.

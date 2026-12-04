@@ -15,6 +15,9 @@ const RUSH = FIXED_TOTAL_CENTS["headshots-rush"];
 
 /** The address for "Contact Daniella", shown in the footer on every page (SC 3.2.6). Owner confirmed 2026-12-04. */
 export const CONTACT_EMAIL = "daniellabeltramphotography@gmail.com";
+/** Daniella's photography Instagram (owner request 2026-12-04). A plain link: the app never fetches from Instagram. */
+export const INSTAGRAM_URL = "https://www.instagram.com/dbeltramphotography/";
+export const INSTAGRAM_HANDLE = "@dbeltramphotography";
 
 export const SITE = "Daniella Beltram Photography";
 
@@ -26,6 +29,8 @@ export function pageTitle(page: string): string {
 export const UI = {
   skipToMain: "Skip to main content",
   contactDaniella: "Contact Daniella",
+  instagram: "Instagram",
+  instagramLabel: "Daniella on Instagram, @dbeltramphotography (opens Instagram)",
   privacy: "Privacy",
   navLabel: "Main",
   footerLabel: "Site",

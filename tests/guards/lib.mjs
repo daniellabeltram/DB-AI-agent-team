@@ -73,6 +73,8 @@ export const RESTRICTED_HOSTS = {
   // Phase 1 (D-009 A2): the main site's own origin, used only for the Supabase email redirect URLs.
   // D-010 (accept-decline-plan §3.1): MAIN_ORIGIN for reply links lives in src/reply/config.ts. Security-expert to confirm.
   "photobooking-beltram.netlify.app": [SUPABASE_CONFIG_FILE, "src/reply/config.ts"],
+  // Owner request 2026-12-04: a plain footer link to her Instagram. Navigation only; the CSP still allows no fetch to it.
+  "www.instagram.com": ["src/components/ui-text.ts"],
 };
 
 /** Secret shapes. A bare prefix in a comment is fine, a token body is not. */

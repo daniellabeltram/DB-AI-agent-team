@@ -5,7 +5,7 @@ import { COPY } from "../content/copy";
 import { append, clear, h } from "./dom";
 import { getSignedInName, onSignedInNameChange } from "./greeting";
 import { createThemeToggle } from "./theme";
-import { CONTACT_EMAIL, SITE, UI } from "./ui-text";
+import { CONTACT_EMAIL, INSTAGRAM_URL, SITE, UI } from "./ui-text";
 
 export interface Shell {
   main: HTMLElement;
@@ -73,6 +73,7 @@ export function mountShell(app: HTMLElement, opts: { accountLinks?: boolean } = 
       { "aria-label": UI.footerLabel, class: "site-footer__nav" },
       h("a", { class: "site-footer__link", href: "/privacy", "data-link": "" }, UI.privacy),
       h("a", { class: "site-footer__link", href: `mailto:${CONTACT_EMAIL}` }, UI.contactDaniella),
+      h("a", { class: "site-footer__link", href: INSTAGRAM_URL, rel: "noopener noreferrer", "aria-label": UI.instagramLabel }, UI.instagram),
     ),
     h("p", { class: "text-footnote text-secondary" }, SITE),
   );
