@@ -58,4 +58,4 @@ export const PORTFOLIO: readonly PortfolioPhoto[] = [
 export const HOME_WORK_IDS: readonly string[] = ["couple-sunset", "graduation-letter", "headshot-suit", "baby-bear", "event-cookies", "real-estate-living"];
 
 export const HERO = { w: 1600, h: 1200, alt: "A couple on the beach at golden hour, seen from a distance as the sun sets" } as const;
-export const DANIELLA = { w: 600, h: 900, alt: "Daniella, smiling, sitting by Christmas trees" } as const;
+export const DANIELLA = { w: 720, h: 900, alt: "Daniella, smiling, sitting in front of Christmas trees" } as const;

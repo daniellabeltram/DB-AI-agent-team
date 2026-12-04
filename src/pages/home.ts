@@ -48,7 +48,7 @@ export function renderHome(ctx: PageContext): void {
       "div",
       { class: "intro__photos" },
       h("img", {
-        class: "intro__img",
+        class: "intro__photo",
         src: "/work/daniella-900.webp",
         alt: DANIELLA.alt,
         width: DANIELLA.w,

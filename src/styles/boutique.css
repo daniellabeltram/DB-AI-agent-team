@@ -129,7 +129,7 @@
 .intro__text p { color: var(--text-primary); }
 .intro__text .btn { margin-top: var(--space-3); }
 @media (min-width: 48rem) {
-  .intro { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+  .intro { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }
 
 /* ---------- Selected works (masonry with CSS columns) and the portfolio ---------- */
