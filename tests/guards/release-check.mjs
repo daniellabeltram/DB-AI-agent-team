@@ -13,7 +13,7 @@ if (!existsSync(file)) { console.log("FAIL  src/content/payment-links.ts missing
 
 const links = extractObjectConst(readFileSync(file, "utf8"), "PAYMENT_LINKS");
 const problems = [];
-for (const id of ["headshots", "headshots-rush", "engagement", "graduation", "adult-birthday", "baby-toddler", "kids-birthday", "real-estate"]) {
+for (const id of ["headshots", "headshots-rush", "engagement", "family", "graduation", "adult-birthday", "baby-toddler", "kids-birthday", "real-estate"]) {
   const u = links?.[id];
   if (typeof u !== "string") { problems.push(`${id}: link missing`); continue; }
   if (u.includes("TODO")) problems.push(`${id}: still a TODO placeholder`);

@@ -51,6 +51,7 @@ test.describe("with stored booking data", () => {
       ["engagement", "$560.00"],
       ["graduation", "$440.00"],
       ["adult-birthday", "$600.00"],
+      ["family", "$360.00"],
       ["baby-toddler", "$280.00"],
       ["kids-birthday", "$400.00"],
       ["real-estate", "$200.00"],
@@ -63,7 +64,7 @@ test.describe("with stored booking data", () => {
   });
 
   test("a legacy or quote package value reads as unknown: generic text, no amount, no 30% wording", async ({ page }) => {
-    for (const pkg of ["family", "event:3", "mini", "school-play"]) {
+    for (const pkg of ["event:3", "mini", "school-play"]) {
       await seed(page, { lastBookingRef: REF, lastBookingPackage: pkg });
       await page.goto("/booking/deposit-received");
       await expect(page.locator("main"), pkg).not.toContainText("Your balance of");

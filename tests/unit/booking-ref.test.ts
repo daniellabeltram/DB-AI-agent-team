@@ -204,7 +204,7 @@ describe("remember / read the submitted booking (deposit-received)", () => {
     expect(readLastBookingRef(s)).toBeNull();
   });
 
-  it.each(["event:1", "event:3", "event", "family", "family:2", "mini", "portrait", "couples", "school-play", "engagement:2", "wedding", "toString", ""])(
+  it.each(["event:1", "event:3", "event", "family:2", "mini", "portrait", "couples", "school-play", "engagement:2", "wedding", "toString", ""])(
     "ignores tampered or legacy package value %j (reads as packageId null)",
     (v) => {
       const s = mapStore();

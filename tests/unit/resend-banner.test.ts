@@ -78,7 +78,7 @@ describe("resend banner Pay offer", () => {
     expect(payButton(host)).toBeUndefined();
   });
 
-  it.each(["family", "event", "mini", "wedding"])("a draft for the removed package %s never offers Pay", async (pkg) => {
+  it.each(["event", "mini", "wedding"])("a draft for the removed package %s never offers Pay", async (pkg) => {
     const host = await sendSaved({ ...base, package: pkg, deposit_cents: "11250" });
     expect(payButton(host)).toBeUndefined();
   });

@@ -64,6 +64,7 @@ const PRICED: Record<string, [string, string, string]> = {
   engagement: ["70000", "14000", "56000"],
   graduation: ["55000", "11000", "44000"],
   "adult-birthday": ["75000", "15000", "60000"],
+  family: ["45000", "9000", "36000"],
   "baby-toddler": ["35000", "7000", "28000"],
   "kids-birthday": ["50000", "10000", "40000"],
   "real-estate": ["25000", "5000", "20000"],
@@ -349,7 +350,7 @@ describe("booking schema: cross-field rules", () => {
     });
   });
 
-  it.each(["mini", "portrait", "couples", "family", "event"])("the removed package %s is invalid", (pkg) => {
+  it.each(["mini", "portrait", "couples", "event"])("the removed package %s is invalid", (pkg) => {
     expect(bookingErrs({ package: pkg })).toEqual({ package: "package.invalid" });
   });
 
@@ -450,14 +451,14 @@ describe("questionnaire (Stage 2)", () => {
     expect(qErrs({})).toEqual({});
   });
 
-  it.each(["headshots", "headshots-rush", "engagement", "graduation", "adult-birthday", "baby-toddler", "kids-birthday", "real-estate", "school-play"])(
+  it.each(["headshots", "headshots-rush", "engagement", "family", "graduation", "adult-birthday", "baby-toddler", "kids-birthday", "real-estate", "school-play"])(
     "accepts the %s package",
     (pkg) => {
       expect(qErrs({ package: pkg })).toEqual({});
     },
   );
 
-  it.each(["mini", "portrait", "couples", "family", "event"])("rejects the removed package %s", (pkg) => {
+  it.each(["mini", "portrait", "couples", "event"])("rejects the removed package %s", (pkg) => {
     expect(qErrs({ package: pkg })).toEqual({ package: "package.invalid" });
   });
 

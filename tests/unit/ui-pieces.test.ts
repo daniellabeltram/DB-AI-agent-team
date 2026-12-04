@@ -47,7 +47,7 @@ describe("booking state", () => {
     const bad = applyQuery(defaultState(), new URLSearchParams("package=nope&location=x&date=2020-01-01"), NOW);
     expect(bad).toMatchObject({ package: "", location: "", preferred_date: "" });
     // removed packages from old emailed links fall back to "Choose a session"
-    for (const old of ["mini", "portrait", "couples", "family", "event"]) {
+    for (const old of ["mini", "portrait", "couples", "event"]) {
       expect(applyQuery(defaultState(), new URLSearchParams(`package=${old}`), NOW).package).toBe("");
     }
     expect(applyQuery(defaultState(), new URLSearchParams("package=headshots-rush"), NOW).package).toBe("headshots-rush");
@@ -87,6 +87,7 @@ describe("booking state", () => {
     ["engagement", 70000, 14000, 56000],
     ["graduation", 55000, 11000, 44000],
     ["adult-birthday", 75000, 15000, 60000],
+    ["family", 45000, 9000, 36000],
     ["baby-toddler", 35000, 7000, 28000],
     ["kids-birthday", 50000, 10000, 40000],
     ["real-estate", 25000, 5000, 20000],

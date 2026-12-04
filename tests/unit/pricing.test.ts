@@ -20,6 +20,7 @@ const D007: Record<PricedPackageId, [number, number, number]> = {
   headshots: [20000, 4000, 16000],
   "headshots-rush": [25000, 5000, 20000],
   engagement: [70000, 14000, 56000],
+  family: [45000, 9000, 36000],
   graduation: [55000, 11000, 44000],
   "adult-birthday": [75000, 15000, 60000],
   "baby-toddler": [35000, 7000, 28000],
@@ -51,8 +52,8 @@ describe("D-007 A1 price table (cents)", () => {
   });
 
   it("every Payment Link deposit price in the Stripe checklist is the deposit of its package", () => {
-    // docs/stripe-setup-checklist.md section 3: $40, $50, $140, $110, $150, $70, $100, $50
-    expect(PRICED_PACKAGE_IDS.map((id) => quote(id).depositCents)).toEqual([4000, 5000, 14000, 11000, 15000, 7000, 10000, 5000]);
+    // docs/stripe-setup-checklist.md section 3: $40, $50, $140, $90, $110, $150, $70, $100, $50
+    expect(PRICED_PACKAGE_IDS.map((id) => quote(id).depositCents)).toEqual([4000, 5000, 14000, 9000, 11000, 15000, 7000, 10000, 5000]);
   });
 });
 
@@ -100,7 +101,7 @@ describe("deposit and balance helpers", () => {
 
 describe("package ids", () => {
   it("rejects unknown and removed packages", () => {
-    for (const bad of ["wedding", "mini", "portrait", "couples", "family", "event", 3, "toString", undefined]) {
+    for (const bad of ["wedding", "mini", "portrait", "couples", "event", 3, "toString", undefined]) {
       expect(isPackageId(bad)).toBe(false);
       expect(isPricedPackageId(bad)).toBe(false);
     }

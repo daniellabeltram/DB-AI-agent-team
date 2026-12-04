@@ -30,10 +30,10 @@ const payPath = (pkg: string): string => `/test_TODO_owner_${pkg.replace(/-/g, "
 /* ------------------------------ Headshots Delivery ------------------------------ */
 
 test.describe("Headshots Delivery group", () => {
-  test("step 1: eight cards, no rush card, price line '$200 or $250 rush'", async ({ page }) => {
+  test("step 1: nine cards, no rush card, price line '$200 or $250 rush'", async ({ page }) => {
     await mockForecast(page);
     await page.goto("/book");
-    await expect(page.locator("label.choice-card")).toHaveCount(8);
+    await expect(page.locator("label.choice-card")).toHaveCount(9);
     await expect(page.locator('input[name="package"][value="headshots-rush"]')).toHaveCount(0); // Rush is not a card
     await expect(page.locator("label.choice-card").first().locator(".choice-card__price")).toHaveText("$200 or $250 rush");
     await expect(page.getByRole("group", { name: "Delivery" })).toHaveCount(0);

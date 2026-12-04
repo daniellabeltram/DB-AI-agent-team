@@ -117,11 +117,12 @@ test.describe("home (H1-H9)", () => {
     await expect(page.locator("main .btn--primary")).toHaveCount(1);
 
     const list = page.getByRole("list", { name: "Sessions" });
-    await expect(list.getByRole("listitem")).toHaveCount(8);
-    // Eight rows, nine links, in order (D-007 A1). Names are the visible text; prices come from the hand-typed table.
+    await expect(list.getByRole("listitem")).toHaveCount(9);
+    // Nine rows, ten links, in order (D-007 A1). Names are the visible text; prices come from the hand-typed table.
     const rows: Array<[string, string, string]> = [
       ["Professional Headshots", "headshots", "$200"],
       ["Engagement Photoshoot", "engagement", "$700"],
+      ["Family Photos", "family", "$450"],
       ["Graduation", "graduation", "$550"],
       ["Adult Birthday Parties", "adult-birthday", "$750"],
       ["Baby / Toddler Photography", "baby-toddler", "$350"],
@@ -136,13 +137,13 @@ test.describe("home (H1-H9)", () => {
       await expect(link).toContainText(title);
       await expect(link).toContainText(price);
     }
-    await expect(list.getByRole("link")).toHaveCount(9);
+    await expect(list.getByRole("link")).toHaveCount(10);
     const hrefs = await list.getByRole("link").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
     expect(hrefs).toEqual(["/book?package=headshots", "/book?package=headshots-rush", ...rows.slice(1).map(([, id]) => `/book?package=${id}`)]);
     const rush = items.nth(0).getByRole("link", { name: /Rush/ });
     await expect(rush).toHaveAttribute("href", "/book?package=headshots-rush");
     await expect(rush).toContainText("$250");
-    await expect(items.nth(7)).not.toContainText("$");
+    await expect(items.nth(8)).not.toContainText("$");
     expect(PACKAGES.headshots.priceLine).toBe("$200"); // the page text is tied to the price table
     expect(PACKAGES["school-play"].quoteOnly).toBe(true);
     await expect(page.locator("main")).toContainText("20% deposit");

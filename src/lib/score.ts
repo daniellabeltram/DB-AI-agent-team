@@ -31,6 +31,7 @@ export type SessionType =
   | "headshots"
   | "headshots-rush"
   | "engagement"
+  | "family"
   | "graduation"
   | "adult-birthday"
   | "baby-toddler"

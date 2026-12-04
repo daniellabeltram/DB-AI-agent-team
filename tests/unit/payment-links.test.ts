@@ -14,7 +14,7 @@ const STRIPE_SAMPLE = "https://buy.stripe.com/test_eVa5nPg1j1wmfXq5kr"; // Strip
 describe("PAYMENT_LINKS table", () => {
   it("has exactly one link per priced package, and none for School Plays", () => {
     expect(Object.keys(PAYMENT_LINKS).sort()).toEqual([...PRICED_PACKAGE_IDS].sort());
-    expect(Object.keys(PAYMENT_LINKS)).toHaveLength(8);
+    expect(Object.keys(PAYMENT_LINKS)).toHaveLength(9);
     expect(Object.keys(PAYMENT_LINKS)).not.toContain("school-play");
   });
 
@@ -97,7 +97,7 @@ describe("paymentLinkUrl", () => {
     expect(() => paymentLinkUrl("school-play" as PricedPackageId, { bookingRef: REF })).toThrow(/No Payment Link/);
   });
 
-  it.each(["wedding", "mini", "portrait", "couples", "family", "event", "__proto__", "toString", "constructor"])("rejects unknown package %j", (pkg) => {
+  it.each(["wedding", "mini", "portrait", "couples", "event", "__proto__", "toString", "constructor"])("rejects unknown package %j", (pkg) => {
     expect(() => paymentLinkUrl(pkg as PricedPackageId, { bookingRef: REF })).toThrow(/No Payment Link/);
   });
 });

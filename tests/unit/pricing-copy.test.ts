@@ -61,7 +61,7 @@ describe("PACKAGES dollar strings match the pricing cents", () => {
     expect([...COPY_IDS]).toEqual([...PACKAGE_IDS]);
   });
   it("eight cards, no rush card, School Plays last", () => {
-    expect(PACKAGE_CARD_IDS).toHaveLength(8);
+    expect(PACKAGE_CARD_IDS).toHaveLength(9);
     expect([...PACKAGE_CARD_IDS]).not.toContain("headshots-rush");
     expect(PACKAGE_CARD_IDS[PACKAGE_CARD_IDS.length - 1]).toBe("school-play");
   });
@@ -73,7 +73,7 @@ describe("PACKAGES dollar strings match the pricing cents", () => {
     for (const p of Object.values(PACKAGES)) expect(JSON.stringify(p)).not.toMatch(/\bedited photos?\b|\b\d+ photos\b/i);
   });
   it("removed sessions are gone", () => {
-    for (const gone of ["mini", "portrait", "couples", "family", "event"]) expect(Object.keys(PACKAGES)).not.toContain(gone);
+    for (const gone of ["mini", "portrait", "couples", "event"]) expect(Object.keys(PACKAGES)).not.toContain(gone);
   });
 });
 
@@ -140,7 +140,7 @@ describe("QUESTIONNAIRE_BRANCHES", () => {
   const optional = new Set(PINNED_QUESTIONNAIRE_FIELDS);
   it("has all nine ids and nothing else", () => {
     expect(Object.keys(QUESTIONNAIRE_BRANCHES).sort()).toEqual([...PACKAGE_IDS].sort());
-    expect(Object.keys(QUESTIONNAIRE_BRANCHES)).toHaveLength(9);
+    expect(Object.keys(QUESTIONNAIRE_BRANCHES)).toHaveLength(10);
   });
   it.each(PACKAGE_IDS.map((id) => [id]))("%s shows only real questionnaire fields, with no duplicates, and labels only for shown fields", (id) => {
     const b = QUESTIONNAIRE_BRANCHES[id];

@@ -15,7 +15,7 @@ The app holds **no Stripe key** and never sees a card number. Everything below h
 
 - [ ] Under **Payment Links**, **deactivate** the five old links: Mini ($52.50), Portrait ($90.00), Couples ($97.50), Family ($112.50) and Event ($60.00 per hour). Do it in test mode and in live mode. A deactivated link can't take payments, so nobody can pay an old 30% deposit from an old email or bookmark.
 
-## 3. Create eight Payment Links (do it in **test mode** first)
+## 3. Create nine Payment Links (do it in **test mode** first)
 
 Create each one under **Payment Links → New**, with a **new product** and a **one-time price in USD**. **Quantity stays at 1**: don't turn on "Let customers adjust quantity" on any link.
 
@@ -24,6 +24,7 @@ Create each one under **Payment Links → New**, with a **new product** and a **
 | `headshots` | Deposit · Professional Headshots (20%, non-refundable) | **$40.00** | $200 | $160.00 |
 | `headshots-rush` | Deposit · Professional Headshots, rush (20%, non-refundable) | **$50.00** | $250 | $200.00 |
 | `engagement` | Deposit · Engagement Photoshoot (20%, non-refundable) | **$140.00** | $700 | $560.00 |
+| `family` | Deposit · Family Photos (20%, non-refundable) | **$90.00** | $450 | $360.00 |
 | `graduation` | Deposit · Graduation (20%, non-refundable) | **$110.00** | $550 | $440.00 |
 | `adult-birthday` | Deposit · Adult Birthday Party (20%, non-refundable) | **$150.00** | $750 | $600.00 |
 | `baby-toddler` | Deposit · Baby / Toddler Photography (20%, non-refundable) | **$70.00** | $350 | $280.00 |

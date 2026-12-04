@@ -22,6 +22,7 @@ export const PAYMENT_LINKS: Readonly<Record<PricedPackageId, string>> = Object.f
   headshots: "https://buy.stripe.com/test_TODO_owner_headshots", // TODO(owner): Deposit · Professional Headshots (20%, non-refundable), $40.00, quantity 1
   "headshots-rush": "https://buy.stripe.com/test_TODO_owner_headshots_rush", // TODO(owner): Deposit · Professional Headshots, rush (20%, non-refundable), $50.00, quantity 1
   engagement: "https://buy.stripe.com/test_TODO_owner_engagement", // TODO(owner): Deposit · Engagement Photoshoot (20%, non-refundable), $140.00, quantity 1
+  family: "https://buy.stripe.com/test_TODO_owner_family", // TODO(owner): Deposit · Family Photos (20%, non-refundable), $90.00, quantity 1
   graduation: "https://buy.stripe.com/test_TODO_owner_graduation", // TODO(owner): Deposit · Graduation (20%, non-refundable), $110.00, quantity 1
   "adult-birthday": "https://buy.stripe.com/test_TODO_owner_adult_birthday", // TODO(owner): Deposit · Adult Birthday Party (20%, non-refundable), $150.00, quantity 1
   "baby-toddler": "https://buy.stripe.com/test_TODO_owner_baby_toddler", // TODO(owner): Deposit · Baby / Toddler Photography (20%, non-refundable), $70.00, quantity 1

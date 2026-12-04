@@ -10,7 +10,7 @@ Owner decisions that override earlier proposals in these docs. If another file d
 | D-004 | 2026-11-30 | Agent Console **Approve commits straight to `main`**. No PR / Deploy Preview step | Accepted (closes 04 §5.4 option) |
 | D-005 | 2026-11-30 | Stay on the **Netlify Free plan** for now | Accepted |
 | D-006 | 2026-11-30 | GitHub access from Functions uses a **fine-grained personal access token** limited to this repository | Accepted |
-| D-007 | 2026-11-30 | **30% non-refundable deposit at booking through Stripe Payment Links** (no card data ever touches our app); balance due on the shoot day; fixed price list; one deposit move with 48 h notice, free move when bad weather cancels an outdoor shoot | Accepted (supersedes the "no payment system" part of D-003); **amended by A1 (2026-12-03): 20% deposit and the eight-session price list, School Plays by quote** |
+| D-007 | 2026-11-30 | **30% non-refundable deposit at booking through Stripe Payment Links** (no card data ever touches our app); balance due on the shoot day; fixed price list; one deposit move with 48 h notice, free move when bad weather cancels an outdoor shoot | Accepted (supersedes the "no payment system" part of D-003); **amended by A1 (2026-12-03): 20% deposit and the eight-session price list, School Plays by quote; A2 (2026-12-04): Family Photos $450, editing and RAW-file note** |
 | D-009 | 2026-12-01 | **Accounts and roles with Supabase Auth.** Email and password and Continue with Google on isolated public auth pages; a `profiles` table with `role` (`user` default, `super_admin`) under RLS; only `super_admin` may use the Agent Console, which (per amendment A1) signs in with **Google only**, then the **console password** to unlock and on every Approve; no TOTP or other MFA. The app holds only the Supabase project URL and the **publishable** key, in `src/content/supabase-config.ts` (no env vars). Amends D-001 and D-002 (below). D-008 is skipped on purpose: it is reserved for the owner's sign-off on ADR-008 | Accepted (owner request 2026-12-01); open: Supabase plan tier, client sign-up at launch, step-up method. Not built; amended by A1 (Wave D, 2026-12-01) |
 | D-010 | 2026-12-04 | **Accept / Decline for booking requests.** Part 1: each booking email carries Accept and Decline links to an isolated page on our site that writes the reply as a draft in Daniella's own mail app. Part 2: a private Bookings page in the Agent Console tracks each request's status from a booking index with **no client personal data** and **no Netlify access token**. Replies are drafts she sends herself; no email service. Amends D-002 and D-003; closes D-007 open question 1 | Accepted (owner request 2026-12-04, "can u do both?"; refund-in-full and no client details on the page confirmed by the owner the same day) |
 
@@ -125,6 +125,7 @@ No webhook in v1 (that would need a Stripe secret key and a function). A `checko
 | Professional Headshots | $200 | 1 hr | `headshots` | **$40.00** | $160.00 |
 | Professional Headshots, rush | $250 | 1 hr | `headshots-rush` | **$50.00** | $200.00 |
 | Engagement Photoshoot | $700 | 2 hr | `engagement` | **$140.00** | $560.00 |
+| Family Photos | $450 | 2 hr | `family` | **$90.00** | $360.00 |
 | Graduation | $550 | 2 hr | `graduation` | **$110.00** | $440.00 |
 | Adult Birthday Parties | $750 | 4 hr | `adult-birthday` | **$150.00** | $600.00 |
 | Baby / Toddler Photography | $350 | 2 hr | `baby-toddler` | **$70.00** | $280.00 |
@@ -148,6 +149,11 @@ The deposit is **20%** of the session total, computed in **whole cents** (`round
 #### Policy (A1)
 
 Unchanged apart from the percentage: the deposit is **20%**, **non-refundable** and credited toward the session total; **one move** with at least 48 hours' notice; a **free weather move** when bad weather cancels an outdoor shoot; forfeited with less notice (not weather), on a second move or on a no-show; the **balance is due on the shoot day**. Every client-facing "30%" becomes "20%".
+
+#### Amendment A2 (2026-12-04, owner request): Family Photos and what clients receive
+
+- **Family Photos is back** as a priced session: **$450, 2 hours**, package id `family`, deposit **$90.00**, balance **$360.00** (row added to the A1 table above). It's a **new Stripe product and a new Payment Link** ("Deposit · Family Photos (20%, non-refundable)"); any old 30% Family link stays deactivated. That makes **nine Payment Links**.
+- **What clients receive** (shown under the price list): every delivered photo is edited; detailed touch-ups (retouching) are done on a select number of favorites; unedited RAW files can be bought for an additional fee, priced by Daniella on request (no online payment for RAW files).
 
 #### Open questions added by A1 (proposals, not yet decided)
 

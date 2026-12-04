@@ -10,7 +10,7 @@ export const BANNED_SERVER_SHARED_TOKENS: string[];
 export const D007: {
   depositPercent: number;
   fixed: Record<
-    "headshots" | "headshots-rush" | "engagement" | "graduation" | "adult-birthday" | "baby-toddler" | "kids-birthday" | "real-estate",
+    "headshots" | "headshots-rush" | "engagement" | "family" | "graduation" | "adult-birthday" | "baby-toddler" | "kids-birthday" | "real-estate",
     { name: string; total: number; deposit: number; balance: number; price: string; depositLine: string; balanceLine: string }
   >;
   quote: { id: string; name: string };

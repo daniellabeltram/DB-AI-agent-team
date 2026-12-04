@@ -189,7 +189,7 @@ export async function mockForecast(page: Routable, mode: () => ForecastMode = ()
 
 /* ------------------------------- Booking wizard ----------------------------- */
 
-export type E2ePackage = "headshots" | "headshots-rush" | "engagement" | "graduation" | "adult-birthday" | "baby-toddler" | "kids-birthday" | "real-estate" | "school-play";
+export type E2ePackage = "headshots" | "headshots-rush" | "engagement" | "family" | "graduation" | "adult-birthday" | "baby-toddler" | "kids-birthday" | "real-estate" | "school-play";
 
 export interface BookingAnswers {
   pkg: E2ePackage;
@@ -210,6 +210,7 @@ export const PACKAGE_LABEL: Record<Exclude<E2ePackage, "headshots-rush">, RegExp
   engagement: /^Engagement Photoshoot/,
   graduation: /^Graduation/,
   "adult-birthday": /^Adult Birthday Parties/,
+  family: /^Family Photos/,
   "baby-toddler": /^Baby \/ Toddler Photography/,
   "kids-birthday": /^Kids Birthday Parties/,
   "real-estate": /^Residential Real Estate/,
@@ -223,6 +224,7 @@ export const PRICES: Record<Exclude<E2ePackage, "school-play">, { total: string;
   engagement: { total: "70000", deposit: "14000", balance: "56000", totalLabel: "$700.00", depositLabel: "$140.00", balanceLabel: "$560.00" },
   graduation: { total: "55000", deposit: "11000", balance: "44000", totalLabel: "$550.00", depositLabel: "$110.00", balanceLabel: "$440.00" },
   "adult-birthday": { total: "75000", deposit: "15000", balance: "60000", totalLabel: "$750.00", depositLabel: "$150.00", balanceLabel: "$600.00" },
+  family: { total: "45000", deposit: "9000", balance: "36000", totalLabel: "$450.00", depositLabel: "$90.00", balanceLabel: "$360.00" },
   "baby-toddler": { total: "35000", deposit: "7000", balance: "28000", totalLabel: "$350.00", depositLabel: "$70.00", balanceLabel: "$280.00" },
   "kids-birthday": { total: "50000", deposit: "10000", balance: "40000", totalLabel: "$500.00", depositLabel: "$100.00", balanceLabel: "$400.00" },
   "real-estate": { total: "25000", deposit: "5000", balance: "20000", totalLabel: "$250.00", depositLabel: "$50.00", balanceLabel: "$200.00" },

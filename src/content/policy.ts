@@ -12,6 +12,7 @@ export type PackageId =
   | "headshots"
   | "headshots-rush"
   | "engagement"
+  | "family"
   | "graduation"
   | "adult-birthday"
   | "baby-toddler"
@@ -24,6 +25,7 @@ export const PACKAGE_IDS = [
   "headshots",
   "headshots-rush",
   "engagement",
+  "family",
   "graduation",
   "adult-birthday",
   "baby-toddler",
@@ -32,10 +34,11 @@ export const PACKAGE_IDS = [
   "school-play",
 ] as const satisfies readonly PackageId[];
 
-/** The eight cards on the home list and wizard step 1. Rush is a choice inside Headshots, not its own card. */
+/** The nine cards on the home list and wizard step 1. Rush is a choice inside Headshots, not its own card. */
 export const PACKAGE_CARD_IDS = [
   "headshots",
   "engagement",
+  "family",
   "graduation",
   "adult-birthday",
   "baby-toddler",
@@ -116,6 +119,20 @@ export const PACKAGES: Readonly<Record<PackageId, PackageCopy>> = {
     priceLine: "$700",
     depositLine: "$140.00",
     balanceLine: "$560.00",
+    quoteOnly: false,
+    cta: PAY_CTA,
+  },
+  family: {
+    id: "family",
+    name: "Family Photos",
+    length: "2 hours",
+    lengthHours: 2,
+    setting: "either",
+    guestCap: 10,
+    note: "Relaxed and natural, with time for everyone to warm up. Golden hour outdoors is the favorite. Coordinate colors rather than matching outfits.",
+    priceLine: "$450",
+    depositLine: "$90.00",
+    balanceLine: "$360.00",
     quoteOnly: false,
     cta: PAY_CTA,
   },
@@ -259,6 +276,13 @@ export const QUESTIONNAIRE_BRANCHES: Readonly<Record<PackageId, QuestionnaireBra
       deadline: "Is there a save-the-date or print deadline?",
     },
   },
+  family: {
+    show: ["people", "must_have_shots", "avoid", "wardrobe", "comfort_needs", "indoor_outdoor"],
+    labels: {
+      people: "First names of everyone in the photos and how to say them (pets are welcome)",
+      comfort_needs: "Nap times, little ones' needs, or anything that helps your family feel at ease",
+    },
+  },
   graduation: {
     show: ["people", "must_have_shots", "avoid", "wardrobe", "comfort_needs", "indoor_outdoor", "event_timeline", "deadline"],
     labels: {
@@ -375,6 +399,16 @@ export const POLICY = {
   checkboxError: "Please agree to the deposit terms so we can take you to checkout.",
   // Wording for emails and the deposit-received page when asked how to move.
   howToMove: "To move your date, reply to Daniella's email or call her. Please include your reference.",
+} as const;
+
+/** What every session includes (owner request 2026-12-04). Shown under the price list. */
+export const PHOTO_DELIVERY = {
+  heading: "What you receive",
+  bullets: [
+    "Every photo you receive is edited.",
+    "Detailed touch-ups (retouching) are done on a select number of your favorites.",
+    "Unedited RAW files can be purchased for an additional fee. Just ask Daniella.",
+  ],
 } as const;
 
 export const WEATHER_MOVE = {

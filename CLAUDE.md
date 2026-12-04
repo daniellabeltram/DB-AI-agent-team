@@ -9,7 +9,7 @@ This repository builds **PhotobookingTeam**, a mobile-first, installable web app
 - D-001 PWA on Netlify: static front end + Netlify Functions for the Claude and GitHub calls. **No other servers.**
 - D-002 Booking requests are stored in **Netlify Forms** (no database).
 - D-003 An **email notification** per new booking (Netlify Forms). **No calendar system.**
-- D-007 (amended A1, 2026-12-03, owner request) A **20% non-refundable deposit at booking through Stripe Payment Links** (Stripe-hosted; no card data or Stripe key in our app). Balance due on the shoot day. Prices: Professional Headshots $200 (rush $250), Engagement $700, Graduation $550, Adult Birthday Parties $750, Baby / Toddler $350, Kids Birthday Parties $500, Residential Real Estate $250; School Plays by quote (no online deposit). The deposit moves to a new date once with 48 h notice, or free when bad weather cancels an outdoor shoot.
+- D-007 (amended A1, 2026-12-03, owner request) A **20% non-refundable deposit at booking through Stripe Payment Links** (Stripe-hosted; no card data or Stripe key in our app). Balance due on the shoot day. Prices: Professional Headshots $200 (rush $250), Engagement $700, Family Photos $450 (A2, 2 h), Graduation $550, Adult Birthday Parties $750, Baby / Toddler $350, Kids Birthday Parties $500, Residential Real Estate $250; School Plays by quote (no online deposit). The deposit moves to a new date once with 48 h notice, or free when bad weather cancels an outdoor shoot.
 - D-004 Agent Console **Approve commits straight to `main`** (which deploys production).
 - D-005 **Netlify Free plan.**
 - D-006 GitHub access through a **fine-grained personal access token** for this one repository (Contents read/write only).

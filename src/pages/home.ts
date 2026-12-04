@@ -1,6 +1,6 @@
 import { COPY } from "../content/copy";
 import { DANIELLA, HERO, HOME_WORK_IDS, PORTFOLIO } from "../content/portfolio";
-import { PACKAGES, PACKAGE_CARD_IDS } from "../content/policy";
+import { PACKAGES, PACKAGE_CARD_IDS, PHOTO_DELIVERY } from "../content/policy";
 import { append, h } from "../components/dom";
 import { workFigure } from "../components/photo";
 import { INSTAGRAM_HANDLE, INSTAGRAM_URL, pageTitle, UI } from "../components/ui-text";
@@ -69,7 +69,7 @@ export function renderHome(ctx: PageContext): void {
   );
 
   const list = h("ul", { class: "session-list", "aria-label": T.sessionsHeading });
-  // Eight rows (Rush is a sub-link inside Headshots). The visible text is the link's name: no aria-label override.
+  // Nine rows (Rush is a sub-link inside Headshots). The visible text is the link's name: no aria-label override.
   for (const id of PACKAGE_CARD_IDS) {
     const p = PACKAGES[id];
     const price = id === "school-play" ? T.quotePrice : p.priceLine;
@@ -88,7 +88,7 @@ export function renderHome(ctx: PageContext): void {
       ),
     );
   }
-  const sessions = h("section", { class: "stack", "aria-labelledby": "sessions-title" }, h("h2", { id: "sessions-title" }, T.sessionsHeading), list, h("p", { class: "text-secondary" }, COPY.home.depositNote));
+  const sessions = h("section", { class: "stack", "aria-labelledby": "sessions-title" }, h("h2", { id: "sessions-title" }, T.sessionsHeading), list, h("p", { class: "text-secondary" }, COPY.home.depositNote), h("h3", { id: "delivery-title" }, PHOTO_DELIVERY.heading), h("ul", { "aria-labelledby": "delivery-title" }, ...PHOTO_DELIVERY.bullets.map((b) => h("li", {}, b))));
 
   const picks = HOME_WORK_IDS.map((id) => PORTFOLIO.find((p) => p.id === id)).filter((p): p is (typeof PORTFOLIO)[number] => p !== undefined);
   const works = h(

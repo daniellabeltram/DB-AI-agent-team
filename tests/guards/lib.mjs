@@ -39,6 +39,7 @@ export const D007 = {
     headshots: { name: "Professional Headshots", total: 20000, deposit: 4000, balance: 16000, price: "$200", depositLine: "$40.00", balanceLine: "$160.00" },
     "headshots-rush": { name: "Professional Headshots, rush", total: 25000, deposit: 5000, balance: 20000, price: "$250", depositLine: "$50.00", balanceLine: "$200.00" },
     engagement: { name: "Engagement Photoshoot", total: 70000, deposit: 14000, balance: 56000, price: "$700", depositLine: "$140.00", balanceLine: "$560.00" },
+    family: { name: "Family Photos", total: 45000, deposit: 9000, balance: 36000, price: "$450", depositLine: "$90.00", balanceLine: "$360.00" },
     graduation: { name: "Graduation", total: 55000, deposit: 11000, balance: 44000, price: "$550", depositLine: "$110.00", balanceLine: "$440.00" },
     "adult-birthday": { name: "Adult Birthday Parties", total: 75000, deposit: 15000, balance: 60000, price: "$750", depositLine: "$150.00", balanceLine: "$600.00" },
     "baby-toddler": { name: "Baby / Toddler Photography", total: 35000, deposit: 7000, balance: 28000, price: "$350", depositLine: "$70.00", balanceLine: "$280.00" },

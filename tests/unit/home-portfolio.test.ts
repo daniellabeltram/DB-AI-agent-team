@@ -43,17 +43,18 @@ describe("home", () => {
     expect(main.querySelectorAll(".btn--primary")).toHaveLength(1);
   });
 
-  it("keeps the price list exactly as the price table: 8 rows, 9 links, in order", () => {
+  it("keeps the price list exactly as the price table: 9 rows, 10 links, in order", () => {
     const ctx = ctxFor("/");
     renderHome(ctx);
     const items = ctx.shell.main.querySelectorAll("ul.session-list > li");
-    expect(items).toHaveLength(8);
+    expect(items).toHaveLength(9);
     const links = ctx.shell.main.querySelectorAll("ul.session-list a");
-    expect(links).toHaveLength(9);
+    expect(links).toHaveLength(10);
     expect([...links].map((a) => a.getAttribute("href"))).toEqual([
       "/book?package=headshots",
       "/book?package=headshots-rush",
       "/book?package=engagement",
+      "/book?package=family",
       "/book?package=graduation",
       "/book?package=adult-birthday",
       "/book?package=baby-toddler",
@@ -63,13 +64,13 @@ describe("home", () => {
     ]);
     // each priced row shows the price from the price table; the rush sub-link sits inside the Headshots row
     const prices = (li: Element) => li.querySelector(".session-link__price")?.textContent;
-    expect([...items].map(prices)).toEqual(["$200", "$700", "$550", "$750", "$350", "$500", "$250", "Quote on request"]);
+    expect([...items].map(prices)).toEqual(["$200", "$700", "$450", "$550", "$750", "$350", "$500", "$250", "Quote on request"]);
     expect(items[0]!.querySelector("a.session-rush")?.getAttribute("href")).toBe("/book?package=headshots-rush");
     expect(items[0]!.querySelector("a.session-rush")?.textContent).toContain("$250");
     expect(items[0]!.querySelectorAll("a")).toHaveLength(2);
     for (const li of [...items].slice(1)) expect(li.querySelectorAll("a")).toHaveLength(1);
-    expect(items[7]!.textContent).not.toMatch(/\$\d/);
-    expect(items[7]!.textContent).toContain("Quote on request");
+    expect(items[8]!.textContent).not.toMatch(/\$\d/);
+    expect(items[8]!.textContent).toContain("Quote on request");
   });
 
   it("the hero subtitle names the new sessions", () => {

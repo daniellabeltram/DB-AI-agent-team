@@ -40,7 +40,7 @@ describe("home", () => {
     const ctx = ctxFor();
     renderHome(ctx);
     expect(ctx.shell.main.querySelectorAll("h1").length).toBe(1);
-    expect(ctx.shell.main.querySelectorAll(".session-link").length).toBe(8);
+    expect(ctx.shell.main.querySelectorAll(".session-link").length).toBe(9);
     const first = ctx.shell.main.querySelector(".session-link");
     expect(first?.hasAttribute("aria-label")).toBe(false); // the visible text is the accessible name (SC 2.5.3)
     expect(first?.textContent).toContain("Professional Headshots");
@@ -69,8 +69,8 @@ describe("wizard", () => {
     expect(ctx.shell.main.querySelector("h1")?.textContent).toContain("Step 2 of 5");
     expect(document.activeElement?.tagName).toBe("H1");
   });
-  it("removed packages in an old link (?package=family) fall back to Choose a session", () => {
-    for (const old of ["mini", "portrait", "couples", "family", "event"]) {
+  it("removed packages in an old link (?package=couples) fall back to Choose a session", () => {
+    for (const old of ["mini", "portrait", "couples", "event"]) {
       sessionStorage.clear();
       const ctx = ctxFor(`package=${old}`);
       renderBook(ctx);
@@ -167,10 +167,10 @@ describe("Headshots Delivery group (step 1)", () => {
     const ctx = ctxFor();
     renderBook(ctx);
     const cards = ctx.shell.main.querySelectorAll("label.choice-card");
-    expect(cards).toHaveLength(8);
+    expect(cards).toHaveLength(9);
     expect(ctx.shell.main.querySelector('input[name="package"][value="headshots-rush"]')).toBeNull();
     expect(cards[0]!.querySelector(".choice-card__price")?.textContent).toBe("$200 or $250 rush");
-    expect(cards[7]!.textContent).toContain("School Plays");
+    expect(cards[8]!.textContent).toContain("School Plays");
     expect(delivery(ctx)).toBeNull();
   });
 

@@ -16,6 +16,7 @@ export const PRICED_PACKAGE_IDS = [
   "headshots",
   "headshots-rush",
   "engagement",
+  "family",
   "graduation",
   "adult-birthday",
   "baby-toddler",
@@ -40,6 +41,7 @@ export const FIXED_TOTAL_CENTS = {
   headshots: 20000,
   "headshots-rush": 25000,
   engagement: 70000,
+  family: 45000, // owner request 2026-12-04: Family Photos, 2 hours
   graduation: 55000,
   "adult-birthday": 75000,
   "baby-toddler": 35000,
