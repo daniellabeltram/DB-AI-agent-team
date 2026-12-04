@@ -10,7 +10,7 @@ Owner decisions that override earlier proposals in these docs. If another file d
 | D-004 | 2026-11-30 | Agent Console **Approve commits straight to `main`**. No PR / Deploy Preview step | Accepted (closes 04 §5.4 option) |
 | D-005 | 2026-11-30 | Stay on the **Netlify Free plan** for now | Accepted |
 | D-006 | 2026-11-30 | GitHub access from Functions uses a **fine-grained personal access token** limited to this repository | Accepted |
-| D-007 | 2026-11-30 | **30% non-refundable deposit at booking through Stripe Payment Links** (no card data ever touches our app); balance due on the shoot day; fixed price list; one deposit move with 48 h notice, free move when bad weather cancels an outdoor shoot | Accepted (supersedes the "no payment system" part of D-003) |
+| D-007 | 2026-11-30 | **30% non-refundable deposit at booking through Stripe Payment Links** (no card data ever touches our app); balance due on the shoot day; fixed price list; one deposit move with 48 h notice, free move when bad weather cancels an outdoor shoot | Accepted (supersedes the "no payment system" part of D-003); **amended by A1 (2026-12-03): 20% deposit and the eight-session price list, School Plays by quote** |
 | D-009 | 2026-12-01 | **Accounts and roles with Supabase Auth.** Email and password and Continue with Google on isolated public auth pages; a `profiles` table with `role` (`user` default, `super_admin`) under RLS; only `super_admin` may use the Agent Console, which (per amendment A1) signs in with **Google only**, then the **console password** to unlock and on every Approve; no TOTP or other MFA. The app holds only the Supabase project URL and the **publishable** key, in `src/content/supabase-config.ts` (no env vars). Amends D-001 and D-002 (below). D-008 is skipped on purpose: it is reserved for the owner's sign-off on ADR-008 | Accepted (owner request 2026-12-01); open: Supabase plan tier, client sign-up at launch, step-up method. Not built; amended by A1 (Wave D, 2026-12-01) |
 
 ---
@@ -70,6 +70,8 @@ Watch the monthly **credit** usage (builds, function calls and bandwidth). Each 
 
 ## D-007 · Deposits with Stripe Payment Links, prices and the reschedule policy
 
+*Amended by A1 (2026-12-03), below. A1 replaces the price list, the 30% deposit, the five Payment Links and the Event hours. Where A1 and this section differ, A1 wins; this section stays as history. The payment flow, the policy and the open questions still stand except where A1 says otherwise.*
+
 ### Price list
 
 | Session | Price | Length | Delivered | 30% deposit (paid at booking) | Balance (due on shoot day) |
@@ -110,6 +112,46 @@ No webhook in v1 (that would need a Stripe secret key and a function). A `checko
 2. **How the balance is paid on the shoot day:** in person, by a separate Stripe Payment Link or invoice, or other. The app only shows the amount.
 3. **Weather call guideline:** we propose Daniella offers a weather move when the forecast for the session window shows a thunderstorm code (95/96/97/99), or a rain chance of 60% or more, or a score below 40. She still has the final say.
 4. Is a weather move limited to **outdoor** sessions only (indoor events excluded)? We assume yes.
+
+### D-007 amendment A1 (2026-12-03): the sessions from the owner's site and a 20% deposit
+
+**Status:** Requested by the owner on 2026-12-03 (relayed by the main session to the orchestrator; plan: `docs/plans/price-list-2026-12-plan.md`). **It takes effect when the owner reviews this diff and commits it** (a human-reviewed commit). Until that commit reaches `main`, the D-007 section above describes production. A1 wins over that section where they differ.
+
+#### Price list (A1)
+
+| Session | Price | Length | Package id | 20% deposit (paid at booking) | Balance (due on shoot day) |
+|---|---|---|---|---|---|
+| Professional Headshots | $200 | 1 hr | `headshots` | **$40.00** | $160.00 |
+| Professional Headshots, rush | $250 | 1 hr | `headshots-rush` | **$50.00** | $200.00 |
+| Engagement Photoshoot | $700 | 2 hr | `engagement` | **$140.00** | $560.00 |
+| Graduation | $550 | 2 hr | `graduation` | **$110.00** | $440.00 |
+| Adult Birthday Parties | $750 | 4 hr | `adult-birthday` | **$150.00** | $600.00 |
+| Baby / Toddler Photography | $350 | 2 hr | `baby-toddler` | **$70.00** | $280.00 |
+| Kids Birthday Parties | $500 | 3 hr | `kids-birthday` | **$100.00** | $400.00 |
+| Residential Real Estate | $250 | 2 hr | `real-estate` | **$50.00** | $200.00 |
+| School Plays | Price depends on package | 2 hr | `school-play` | none (quote request) | none |
+
+The deposit is **20%** of the session total, computed in **whole cents** (`round(total_cents × 20 / 100)`). Every amount above is exact, so nothing rounds. The table is the source of truth; `src/lib/pricing.ts` must reproduce it in a test.
+
+- **Every priced session has one fixed price.** No hours, no quantities and no photo counts. The Event package and its per-hour pricing are gone, along with Mini, Portrait, Couples and Family.
+- **Rush headshots are their own package** (`headshots-rush`) with their own Payment Link, not an option on the Headshots link. A Payment Link has one fixed price and Stripe can't preset a choice from our URL, so one link per price is the only way the amount paid always matches the request. The home page may still show Headshots as one card; the booking form offers Standard or Rush and sends `headshots` or `headshots-rush`.
+- **School Plays is a quote request.** There's no price, no deposit, no deposit-terms checkbox, no Payment Link and no Stripe step. The request goes to Netlify Forms (D-002) and Daniella replies with a quote. The app never says "Booked" (D-003).
+
+#### What changes in how payment works (A1)
+
+- **Eight Payment Links**, one per priced session, each a one-time USD price with **quantity fixed at 1**. No link uses adjustable quantity. Each is its own Stripe product, even where two deposits are the same amount (rush headshots and real estate are both $50.00), so the payment shows which package was paid. The URLs live in `src/content/payment-links.ts` (still deny-listed for Agent Console proposals). Owner steps: `docs/stripe-setup-checklist.md`.
+- Steps 1–5 of "How payment works" above are unchanged for the eight priced sessions. A School Plays request stops at step 1 and never reaches Stripe.
+- The booking form keeps every field name (D-002). `event_hours` stays in the form but must be empty. For School Plays, `total_cents`, `deposit_cents`, `balance_cents` and `terms_accepted` are empty.
+- The five old Payment Links (Mini, Portrait, Couples, Family, Event), if they were ever created, are **deactivated** in the Stripe Dashboard so nobody can pay an old 30% deposit.
+
+#### Policy (A1)
+
+Unchanged apart from the percentage: the deposit is **20%**, **non-refundable** and credited toward the session total; **one move** with at least 48 hours' notice; a **free weather move** when bad weather cancels an outdoor shoot; forfeited with less notice (not weather), on a second move or on a no-show; the **balance is due on the shoot day**. Every client-facing "30%" becomes "20%".
+
+#### Open questions added by A1 (proposals, not yet decided)
+
+5. **Deposit for a School Plays booking after the quote:** we propose Daniella takes it outside the app (a one-off Payment Link or a Stripe invoice made in the Dashboard), at the same 20%, non-refundable terms. The app doesn't take it.
+6. **Which sessions count as outdoor** for the weather move (question 4): proposed in the plan's PC-5 (engagement and graduation outdoor; real estate and school plays indoor; the rest either way, decided by the questionnaire's indoor or outdoor answer). Dawn confirms; the owner decides.
 
 ## D-009 · Accounts and roles with Supabase Auth (Planned, not built)
 

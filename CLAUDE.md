@@ -9,7 +9,7 @@ This repository builds **PhotobookingTeam**, a mobile-first, installable web app
 - D-001 PWA on Netlify: static front end + Netlify Functions for the Claude and GitHub calls. **No other servers.**
 - D-002 Booking requests are stored in **Netlify Forms** (no database).
 - D-003 An **email notification** per new booking (Netlify Forms). **No calendar system.**
-- D-007 A **30% non-refundable deposit at booking through Stripe Payment Links** (Stripe-hosted; no card data or Stripe key in our app). Balance due on the shoot day. Prices: Mini $175, Portrait $300, Couples $325, Family $375, Event $200/hr (2-hour minimum). The deposit moves to a new date once with 48 h notice, or free when bad weather cancels an outdoor shoot.
+- D-007 (amended A1, 2026-12-03, owner request) A **20% non-refundable deposit at booking through Stripe Payment Links** (Stripe-hosted; no card data or Stripe key in our app). Balance due on the shoot day. Prices: Professional Headshots $200 (rush $250), Engagement $700, Graduation $550, Adult Birthday Parties $750, Baby / Toddler $350, Kids Birthday Parties $500, Residential Real Estate $250; School Plays by quote (no online deposit). The deposit moves to a new date once with 48 h notice, or free when bad weather cancels an outdoor shoot.
 - D-004 Agent Console **Approve commits straight to `main`** (which deploys production).
 - D-005 **Netlify Free plan.**
 - D-006 GitHub access through a **fine-grained personal access token** for this one repository (Contents read/write only).
@@ -34,7 +34,7 @@ All agents are project subagents in `.claude/agents/`. Their shared knowledge is
 | `netlify-engineer` | Nell · haiku | `netlify.toml`, Functions, Forms, Blobs, env vars, deploys |
 | `frontend-engineer` | Piper · sonnet | Vite + TypeScript pages and components |
 | `photography-domain-expert` | Dawn · sonnet | Sessions, intake, score rules, locations, price list and policy wording, client wording |
-| `payments-stripe-expert` | Penny · opus | 30% deposit with Stripe Payment Links, exact amounts, refunds, reschedule eligibility |
+| `payments-stripe-expert` | Penny · opus | 20% deposit with Stripe Payment Links, exact amounts, refunds, reschedule eligibility |
 | `supabase-auth-engineer` | Jana · opus | **Planned (D-009, not built):** Supabase Auth, Continue with Google, `profiles` roles under RLS, token checks in functions |
 
 ## How the team works

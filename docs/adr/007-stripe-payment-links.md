@@ -1,8 +1,22 @@
 # ADR-007: Take booking deposits with Stripe Payment Links
 
-- **Status:** Accepted (owner decision [D-007](../decisions.md), 2026-11-30)
+- **Status:** Accepted (owner decision [D-007](../decisions.md), 2026-11-30); **amended 2026-12-03 by D-007 A1** (see "Amendment A1" below, which wins where it differs)
 - **Deciders:** owner. Written by `payments-stripe-expert` (Penny), based on the `software-architect` draft, with `security-expert` rules.
 - **Implements:** plan contract C-2 (prices in cents) and the `booking_ref` rule in C-1
+
+## Amendment A1 (2026-12-03): eight fixed-price links, 20%, School Plays by quote
+
+Requested by the owner on 2026-12-03 (D-007 amendment A1; plan `docs/plans/price-list-2026-12-plan.md`). It takes effect with the owner's reviewed commit. Where this section and the original decision below differ, this section wins.
+
+1. **Eight Stripe Payment Links**, one per priced package, each a one-time USD price with **quantity fixed at 1**: Professional Headshots $40.00, Professional Headshots rush $50.00, Engagement $140.00, Graduation $110.00, Adult Birthday $150.00, Baby / Toddler $70.00, Kids Birthday $100.00, Residential Real Estate $50.00. Each is its own Stripe product. **No link has adjustable quantity**, so the old "Event hours can't be prefilled" gap is gone. See [the setup checklist](../stripe-setup-checklist.md).
+2. **Amounts** in `src/lib/pricing.ts`: `DEPOSIT_PERCENT = 20`, `deposit = round(total × 20 / 100)`, `balance = total − deposit`, all exact in whole cents. `PRICED_PACKAGE_IDS` (eight) and `QUOTE_PACKAGE_IDS` (`school-play`) split `PACKAGE_IDS`. `quote()` and `paymentLinkUrl()` take a `PricedPackageId`, so School Plays has no price and no link **by type**, and both throw for it at run time.
+3. **Rush is a separate package** (`headshots-rush`), not an option on one link: a Payment Link has one fixed price per line item and our URL can't preset a choice, so one link per price is the only way the amount paid always matches the request.
+4. **School Plays is a quote request** (`school-play`): the Netlify Forms submit is the last step. No amounts, no deposit-terms checkbox, no Stripe, no `/booking/deposit-received`. The schema requires the three amounts and `terms_accepted` to be empty for it, and the email subject says "Quote request" instead of "Booking request".
+5. **Form contract unchanged** (D-002): `event_hours` stays in C-1 and the blueprint but must be empty (`event_hours.not_allowed`). The Family "up to 6 people" rule is gone with the Family package.
+6. **Stored package** (`lastBookingPackage`): a priced package id only, no `:` suffix. Old values (`family`, `event:3`) read as `packageId: null`, and the page shows its generic text.
+7. Decisions 3, 4, 5 (origin and reference checks), 6, 7, 8, 9 and 10 below are **unchanged**.
+
+Consequences of A1: **+** no quantity mismatch to reconcile; every amount paid is fixed by the link. **−** Eight links to keep in step with `pricing.ts` instead of five. **−** Two links charge the same $50.00, so reconciliation checks the Stripe product name, not only the amount. **−** A School Plays deposit (after the quote) happens outside the app (open question 5 in D-007 A1).
 
 ## Context
 
