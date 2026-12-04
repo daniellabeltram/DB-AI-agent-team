@@ -19,6 +19,11 @@ const ALLOWED = [
   "src/content/payment-links-notes.md", "src/content/supabase-configs.md", "src/lib/scores.ts", "src/lib/locations-extra.ts",
   "src/lib/golden-hours.md", "src/pages/consoles.ts", "src/pages/authorize-notes.md", "src/pages/logins.md", "src/pages/accounting.ts",
   "src/pages/signups.md", "docs/auth/x.md", "tests/unit/auth-pages.test.ts", "src/components/login-link.ts", "public/icons/login.svg.txt",
+  // D-010 R1-12: near-misses of the reply-page deny entries stay proposable (the stem needs "." or "/" after it;
+  // reply.html only as a whole file name; public/reply only as a prefix of the name directly under public/)
+  "src/replyx.ts", "src/reply-notes.md", "src/replies.ts", "src/pages/reply.ts", "src/components/reply-link.ts", "src/content/reply.md",
+  "docs/reply.md", "docs/plans/reply.html.md", "docs/reply.htmlx", "tests/unit/reply.test.ts", "tests/e2e/reply.spec.ts",
+  "public/icons/reply.svg.txt", "public/replies.txt", "knowledge/frontend-engineer/docs/reply.md",
 ];
 
 /** F-1: every way Vite (.mjs, .js, .mts, .ts) or esbuild (.tsx first) could resolve an extension-less import to a stem. */
@@ -38,6 +43,14 @@ const F3_PUBLIC = [
   "public/login/index.html", "public/login.htm", "public/signup.html", "public/signup/index.html", "public/account.html",
   "public/account/index.html", "public/accounts.html", "public/auth-callback.html",
 ];
+/** D-010 R1-12: the reply page's code (stem and folder), its entry at any depth, and public/ files that would shadow /reply. */
+const REPLY_STEM = "src/reply";
+const REPLY_FILES = [
+  "src/reply/main.ts", "src/reply/parse.ts", "src/reply/link.ts", "src/reply/mailto.ts", "src/reply/copy.ts", "src/reply/config.ts",
+  "src/reply/reply.css", "src/reply/sub/x.ts",
+];
+const REPLY_HTML = ["reply.html", "reply.htm", "src/reply.html", "public/x/reply.html", "docs/reply.html", "tests/fixtures/reply.htm", "src/pages/reply.html"];
+const REPLY_PUBLIC = ["public/reply", "public/reply.html", "public/reply.htm", "public/reply/index.html", "public/reply/assets/x.js", "public/replyx.txt", "public/reply-old.html"];
 
 // [path, expected reason]
 const REJECTED: [string, string][] = [
@@ -190,6 +203,20 @@ const REJECTED: [string, string][] = [
   ["scripts/hash-password.mjs", "deny-listed"],
   ["Scripts/hash-password.mjs", "deny-listed"],
   ["SCRIPTS/x.sh", "deny-listed"],
+  // D-010 R1-12: the /reply page (outbound mail from the owner's account, T1-7)
+  ["src/reply/main.ts", "deny-listed"],
+  ["src/reply/link.ts", "deny-listed"],
+  ["src/reply/config.ts", "deny-listed"],
+  ["src/reply.ts", "deny-listed"],
+  ["src/reply.js", "deny-listed"],
+  ["src/Reply/Mailto.ts", "deny-listed"],
+  ["reply.html", "deny-listed"],
+  ["REPLY.HTM", "deny-listed"],
+  ["public/reply.html", "deny-listed"],
+  ["public/reply/index.html", "deny-listed"],
+  ["docs/reply.html", "deny-listed"],
+  ["Public/Reply/x.js", "deny-listed"],
+  ["reply.htmlx", "not on the allow-list"],
   // case tricks (case-insensitive checkouts)
   ["NETLIFY.TOML", "deny-listed"],
   ["Netlify/Functions/x.mts", "deny-listed"],
@@ -233,6 +260,7 @@ describe("checkWritePath", () => {
       ...SERVER_RUNTIME_SOURCES, "src/pages/console.ts", "public/console.html", "public/console/index.html",
       "src/auth/client.ts", "src/content/supabase-config.ts", "supabase/migrations/0001_profiles.sql", "scripts/hash-password.mjs",
       "src/content/payment-links.js", "src/lib/score.mjs", "src/pages/auth.ts", "src/pages/login.js", "public/login.html", "public/auth/x.html",
+      "src/reply/main.ts", "src/reply.ts", "reply.html", "src/x/reply.htm", "public/reply/x.js",
     ];
     for (const base of denied) {
       for (let mask = 0; mask < 32; mask++) {
@@ -302,6 +330,35 @@ describe("checkWritePath", () => {
 
     it("the loader stays readable for context", () => {
       expect(checkReadPath("src/pages/auth.ts").ok).toBe(true);
+    });
+  });
+
+  describe("D-010 R1-12: the reply page can't be proposed (code by stem and folder, the entry anywhere, public/ shadows)", () => {
+    const cases = [
+      ...STEM_VARIANTS(REPLY_STEM).flatMap((p) => [p, ...CASE_VARIANTS(p)]),
+      ...[...REPLY_FILES, ...REPLY_HTML, ...REPLY_PUBLIC].flatMap((p) => [p, ...CASE_VARIANTS(p)]),
+    ];
+    it.each(cases)("denies %s", (p) => {
+      expect(isDenied(p), p).toBe(true);
+      // Paths outside the allow-list (a root reply.html) fail on the deny first, since deny wins.
+      expect(checkWritePath(p)).toEqual({ ok: false, reason: "deny-listed" });
+    });
+
+    it("Approve's re-check refuses a proposal that touches it (create, update or delete), and agents are told so", () => {
+      for (const [p, action] of [["src/reply/mailto.ts", "update"], ["src/reply/link.ts", "delete"], ["reply.html", "update"], ["public/reply/index.html", "create"], ["src/reply.js", "create"]] as const) {
+        const file = action === "delete" ? { path: p, action } : { path: p, action, content: "export {};\n" };
+        const res = checkProposalFiles([{ path: "docs/notes.md", action: "update", content: "x" }, file]);
+        expect(res, p).toEqual({ ok: false, errors: [`${JSON.stringify(p)}: deny-listed`] });
+      }
+      const text = jobInstructions();
+      for (const s of ["public/reply*", "src/reply/**", "reply.html", "src/reply.*"]) expect(text, s).toContain(s);
+    });
+
+    it("the reply page's source stays readable for context; the wizard's call site stays proposable", () => {
+      for (const p of ["src/reply/link.ts", "src/reply/parse.ts", "src/reply.html"]) {
+        expect(checkReadPath(p).ok, p).toBe(true);
+      }
+      for (const p of ["src/components/booking-state.ts", "src/lib/booking-schema.ts", "src/pages/book.ts"]) expect(checkWritePath(p).ok, p).toBe(true);
     });
   });
 
@@ -441,6 +498,9 @@ describe("proposalRiskFlags (S-8 banner)", () => {
     expect(proposalRiskFlags(["index.html"]).flags).toEqual(["booking", "console-surface"]);
     expect(proposalRiskFlags(["src/lib/booking-schema.ts"]).flags).toEqual(["booking"]);
     expect(proposalRiskFlags(["src/pages/book.ts", "src/offline/draft-queue.ts"]).flags).toEqual(["booking"]);
+    // D-010 (accept-decline-security §4): a proposable file named for the reply links gets the booking banner too
+    expect(proposalRiskFlags(["src/components/reply-link.ts"]).flags).toEqual(["booking", "console-surface"]);
+    expect(proposalRiskFlags(["docs/Reply-wording.md"]).flags).toEqual(["booking"]);
     expect(proposalRiskFlags([".claude/agents/qa-engineer.md"]).flags).toEqual(["agent-team"]);
     expect(proposalRiskFlags(["knowledge/qa-engineer/docs/x.md"]).flags).toEqual(["agent-team"]);
     const all = proposalRiskFlags(["src/lib/reschedule.ts", "src/pages/questionnaire.ts", ".claude/skills/x/SKILL.md"]);

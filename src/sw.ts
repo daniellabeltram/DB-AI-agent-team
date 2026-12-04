@@ -6,7 +6,7 @@
 //   GET /api/forecast                                   -> network-first, cache fallback <= 3 h
 //   everything else (POST /, buy.stripe.com, /console*, /api/console/*, /login, /signup, /account*,
 //   /auth/*, any URL with token_hash/code/access_token/refresh_token/error[_description] in its query,
-//   other APIs, other origins)
+//   /reply and /reply.html (D-010 R1-15), other APIs, other origins)
 //     -> BYPASS: respondWith() is never called, so the browser handles it as if no worker existed.
 
 // Makes this file a module for TypeScript only; Rollup emits no export statement for it.
@@ -73,6 +73,13 @@ function isAuthPath(p: string): boolean {
   return AUTH_PATHS.some((a) => p === a || p.startsWith(`${a}/`));
 }
 
+// D-010 R1-15: the booking reply page is its own entry (reply.html, deny-listed src/reply/**). Its
+// navigations are never answered from the shell cache (no navigation fallback to index.html) and never
+// stored. The fragment that carries the client's details is never part of a request URL anyway.
+function isReplyPath(p: string): boolean {
+  return p === "/reply" || p === "/reply.html" || p.startsWith("/reply/");
+}
+
 function hasAuthParam(url: URL): boolean {
   return AUTH_PARAMS.some((k) => url.searchParams.has(k));
 }
@@ -90,6 +97,7 @@ function routeFor(req: Request): Route {
   if (p.startsWith("/console") || p.startsWith("/api/console")) return "bypass"; // private
   if (p === "/sw.js" || p.startsWith("/.netlify/")) return "bypass";
   if (isAuthPath(p) || hasAuthParam(url)) return "bypass"; // client accounts: the network only, never stored
+  if (isReplyPath(p)) return "bypass"; // booking reply page: the network only, never stored (R1-15)
   if (p === "/api/forecast") return "forecast";
   if (p.startsWith("/api/")) return "bypass";
   if (req.mode === "navigate") return "navigate";

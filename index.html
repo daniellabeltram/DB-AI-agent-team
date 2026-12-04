@@ -41,6 +41,9 @@
       <textarea name="notes"></textarea>
       <input name="consent" />
       <input name="forecast_score_shown" />
+      <!-- D-010 (2026-12-04): one reply link per action, in the booking email. Built by src/reply/link.ts (C-8). -->
+      <input name="reply_accept" />
+      <input name="reply_decline" />
     </form>
     <!-- Netlify Forms blueprint for the Stage 2 questionnaire (D-002, D-003). It lists every field in the
          QUESTIONNAIRE_FIELDS order (src/lib/contracts.ts); a field missing here is dropped silently. -->

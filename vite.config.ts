@@ -10,6 +10,10 @@ const swEntry = resolve(root, "src/sw.ts");
 // from src/pages/console.ts, so public visitors never download it.
 const input: Record<string, string> = { index: resolve(root, "index.html") };
 if (existsSync(swEntry)) input["sw"] = swEntry;
+// D-010 Part 1 (accept-decline-security R1-12): the isolated /reply page. Its own HTML entry, so its
+// import closure holds only src/reply/** (deny-listed). Served at /reply through netlify.toml.
+const REPLY = resolve(root, "reply.html");
+input["reply"] = REPLY;
 
 // H-3 (docs/security-review-v1.md): the bundle may only contain the repo's own source and
 // installed packages. Without this, `import p from "/proc/self/environ?url"` would publish the
@@ -27,7 +31,7 @@ const inside = (id: string): boolean => {
   if (file.startsWith("\0")) return true; // Vite/Rollup virtual modules
   if (!isAbsolute(file)) return false;
   const p = resolve(file);
-  return p === INDEX || ALLOWED.some((a) => p.startsWith(a));
+  return p === INDEX || p === REPLY || ALLOWED.some((a) => p.startsWith(a));
 };
 function confineToRepo(): Plugin {
   return {

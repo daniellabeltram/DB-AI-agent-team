@@ -51,6 +51,12 @@
   to = "/index.html"
   status = 200
 
+# D-010 Part 1: the isolated reply page (accept-decline-security R1-12, R1-14). Served only at /reply.
+[[redirects]]
+  from = "/reply"
+  to = "/reply.html"
+  status = 200
+
 # Phase 1 client accounts (main site; the console stays on the v1 password gate).
 [[redirects]]
   from = "/login"
@@ -159,3 +165,26 @@
     Cache-Control = "no-store"
     X-Robots-Tag = "noindex"
     Referrer-Policy = "no-referrer"
+
+# D-010 Part 1: /reply is the isolated reply page (accept-decline-security R1-14). It holds the booking
+# reference, the client's email and name in the URL fragment only (never sent to us), so it has no network
+# (connect-src 'none'), no form posts, no inline script or style, and it sends no Referer. Listed for both
+# /reply (the rewrite path) and /reply.html (the file), so the rule applies whichever path Netlify matches.
+# Stacks with the site-wide /* policy above: the browser enforces both, so the stricter one wins.
+[[headers]]
+  for = "/reply"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-store"
+    X-Robots-Tag = "noindex"
+    Cross-Origin-Opener-Policy = "same-origin"
+
+[[headers]]
+  for = "/reply.html"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-store"
+    X-Robots-Tag = "noindex"
+    Cross-Origin-Opener-Policy = "same-origin"

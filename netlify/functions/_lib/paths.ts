@@ -67,6 +67,13 @@ export const WRITE_DENY: readonly RegExp[] = [
   /^src\/auth\//, /^src\/content\/supabase-config(\.|\/)/, /^supabase\//, /^scripts\//,
   // 2026-12-03: the pre-paint theme script runs first on every page, including the sign-in pages (by stem).
   /^public\/theme-init(\.|\/)/,
+  // D-010 Part 1 (docs/plans/accept-decline-security.md R1-12 and §4; plan §3.4): the /reply page writes a
+  // mailto: draft from Daniella's own account, so it is an outbound-mail path like payment-links.ts (T1-7).
+  // src/reply by stem and folder (parser, mailto builder, link builder, copy, owner-address config, CSS), so a
+  // src/reply.js or src/reply/index.mjs can't shadow it; src/replyx.ts and src/reply-notes.md stay proposable.
+  // reply.html / reply.htm at any depth (the isolated entry, wherever a copy appears). public/reply as a prefix:
+  // a static file wins over the /reply rewrite (no force), like M-2 for /console.
+  /^src\/reply(\.|\/)/, /(^|\/)reply\.html?$/, /^public\/reply/,
 ];
 
 /** Read allow-list: the write allow-list plus netlify/functions (minus _lib/auth*), README.md and CLAUDE.md. */
@@ -254,6 +261,8 @@ const PAYMENT: readonly RegExp[] = [
 const BOOKING: readonly RegExp[] = [
   /^index\.html$/, /^src\/main\.ts$/, /^src\/api\.ts$/, /^src\/lib\/(booking-schema|contracts)\.ts$/,
   /^src\/content\/copy\.ts$/, /^src\/offline\//, /^src\/pages\/(book|questionnaire)/, /(booking|questionnaire|forms?\b)/i,
+  // D-010 (accept-decline-security §4): any proposable file named for the reply links gets the booking banner.
+  /reply/i,
 ];
 const AGENT_TEAM: readonly RegExp[] = [/^\.claude\//, /^knowledge\//];
 /**

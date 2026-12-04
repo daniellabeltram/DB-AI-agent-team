@@ -20,6 +20,8 @@ export const PINNED_BOOKING_FIELDS = [
   "balance_cents", "terms_accepted", "preferred_date", "backup_date", "time_of_day", "location",
   "adults", "children", "pets", "name", "name_pronunciation", "email", "phone", "contact_method",
   "purpose", "notes", "consent", "forecast_score_shown",
+  // D-010 (2026-12-04): the reply links, appended after forecast_score_shown (plan §3.1). 25 -> 27.
+  "reply_accept", "reply_decline",
 ];
 
 /** Stage 2 questionnaire, pinned by software-architect in Wave 1 (src/lib/contracts.ts QUESTIONNAIRE_FIELDS). */
@@ -68,7 +70,8 @@ export const RESTRICTED_HOSTS = {
   "api.anthropic.com": ["netlify/functions/_lib/claude.ts"],
   [SUPABASE_HOST]: [SUPABASE_CONFIG_FILE, "netlify.toml"],
   // Phase 1 (D-009 A2): the main site's own origin, used only for the Supabase email redirect URLs.
-  "photobooking-beltram.netlify.app": [SUPABASE_CONFIG_FILE],
+  // D-010 (accept-decline-plan §3.1): MAIN_ORIGIN for reply links lives in src/reply/config.ts. Security-expert to confirm.
+  "photobooking-beltram.netlify.app": [SUPABASE_CONFIG_FILE, "src/reply/config.ts"],
 };
 
 /** Secret shapes. A bare prefix in a comment is fine, a token body is not. */
@@ -710,6 +713,10 @@ function checkCsp(cspRaw, expected, where) {
   return v;
 }
 
+/** D-010 Part 1 (accept-decline-security R1-14): the only policy allowed on the reply page, exact match after whitespace collapse. */
+export const REPLY_CSP_PATHS = ["/reply", "/reply.html"];
+export const REPLY_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+
 /**
  * netlify.toml headers. The site-wide policy (a [[headers]] block for "/*", or one with no `for`) must be exactly the one-host
  * version. A block for "/console" or "/console/*" may carry its own policy (F-5), which must be the same strict policy with
@@ -725,12 +732,19 @@ export function scanCsp(toml) {
   }).filter((b) => b.csp !== null);
   const site = blocks.filter((b) => b.path === undefined || b.path === "/*");
   const consoles = blocks.filter((b) => b.path === "/console" || (b.path ?? "").startsWith("/console/"));
-  const other = blocks.filter((b) => !site.includes(b) && !consoles.includes(b));
+  const reply = blocks.filter((b) => REPLY_CSP_PATHS.includes(b.path));
+  const other = blocks.filter((b) => !site.includes(b) && !consoles.includes(b) && !reply.includes(b));
   if (site.length === 0) return [{ line: 1, rule: "csp", message: "netlify.toml has no Content-Security-Policy header for /*" }];
   const v = [];
   if (site.length > 1) v.push({ line: 1, rule: "csp", message: "more than one site-wide Content-Security-Policy block" });
   v.push(...checkCsp(site[0]?.csp ?? "", EXPECTED_CONNECT_SRC, "site-wide /*"));
   for (const b of consoles) v.push(...checkCsp(b.csp ?? "", CONSOLE_CONNECT_SRC, `for = "${b.path}"`));
+  // D-010 Part 1 (R1-14): /reply and /reply.html carry the isolated reply policy, exactly. No other policy passes.
+  for (const p of REPLY_CSP_PATHS) {
+    const block = reply.find((b) => b.path === p);
+    if (!block) v.push({ line: 1, rule: "csp", message: `netlify.toml has no Content-Security-Policy header for "${p}" (D-010, R1-14)` });
+    else if (block.csp.replace(/\s+/g, " ").trim() !== REPLY_CSP) v.push({ line: 1, rule: "csp", message: `the Content-Security-Policy for "${p}" must be exactly the D-010 reply policy (R1-14: connect-src 'none', form-action 'none', no inline script or style)` });
+  }
   // Any other block must use one of the two reviewed policies (same connect-src as the site or the console).
   for (const b of other) {
     const asSite = checkCsp(b.csp ?? "", EXPECTED_CONNECT_SRC, `for = "${b.path}"`);
@@ -827,6 +841,9 @@ export const DIST_EXPECTED = [
   /^flora\/[a-z0-9-]+\.svg$/,
   // 2026-12-03, owner request (portfolio): her own photos, EXIF stripped, webp only.
   /^work\/[a-z0-9-]+\.webp$/,
+  // 2026-12-04, owner accepted D-010 (Accept / Decline, Part 1): the isolated /reply page (reply.html, served at /reply).
+  // Its JS and CSS are under assets/ and already allowed above.
+  /^reply\.html$/,
 ];
 
 /** Paths (relative to dist/) that match none of DIST_EXPECTED. An `environ-<hash>` file has no extension, so it lands here. */
