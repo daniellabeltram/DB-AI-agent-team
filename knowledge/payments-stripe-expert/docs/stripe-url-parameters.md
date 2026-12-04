@@ -24,3 +24,4 @@ Sources (read 2026-11-30): https://docs.stripe.com/payment-links/url-parameters 
 1. Validate the form, then submit it to Netlify Forms (with `booking_ref`, `package`, `deposit_cents`, `balance_cents`, `terms_accepted`).
 2. **Only if the response is OK**, `location.assign(paymentLinkUrl(...))`.
 3. Never log the final URL: it contains the email (PII).
+4. `school-play` is a quote request: it submits the form (step 1) and stops. It has no Payment Link, so step 2 never runs for it.

@@ -12,6 +12,6 @@ Source (read 2026-11-30): https://docs.stripe.com/refunds
 
 ## Our policy (D-007)
 
-- Deposits are **non-refundable**; moving the deposit is the remedy (once with ≥ 48 h notice, or free for bad weather on outdoor shoots).
+- Deposits (20% of the session total) are **non-refundable**; moving the deposit is the remedy (once with ≥ 48 h notice, or free for bad weather on outdoor shoots).
 - **Open owner question:** if Daniella can't take the requested date (no calendar, D-003), we propose a **full refund** if no other date suits. It's done manually in the Dashboard by Daniella. Fees aren't returned, so it costs her the processing fee.
 - The app never issues refunds (it has no key) and never promises them.

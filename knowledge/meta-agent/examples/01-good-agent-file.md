@@ -5,7 +5,7 @@ The real file is `.claude/agents/payments-stripe-expert.md`. Why each part is th
 ```markdown
 ---
 name: payments-stripe-expert                     # kebab-case, matches the roster, no ":"
-description: Payments specialist for the 30% booking deposit with Stripe Payment Links. Use for Payment Link
+description: Payments specialist for the 20% booking deposit with Stripe Payment Links. Use for Payment Link
   setup, building the pay URL…, refunds and reschedule eligibility, and any review of code or copy that touches money.
                                                  # what + WHEN: specific enough for the orchestrator to route
 tools: Read, Glob, Grep, Write, Edit, Bash, WebFetch   # least privilege; NO Agent tool (handoffs go via orchestrator)

@@ -11,4 +11,6 @@ Source (read 2026-11-30): https://docs.stripe.com/payment-links/post-payment
 
 ## Our redirect page: `/booking/deposit-received`
 
+Only the eight priced packages end here. School Plays is a quote request with no payment, so it shows a "Request received" message in the booking page itself and never visits this page (plan PC-3).
+
 Shows: "Deposit received", the booking reference, the balance due on the shoot day, "Daniella will confirm your date by email", the reschedule policy, and the install suggestion. Never "Booked", because the date isn't confirmed yet. Anyone can open this URL and there is no webhook, so the page **never claims the payment went through**: the built lead says "Thanks! Your request is in. Stripe emails your receipt once your payment goes through." (`src/content/copy.ts` `depositReceived`). D-007 wins over D-003's "Request received": the post-payment page is titled "Deposit received". "Request received" is not used on it.

@@ -20,7 +20,7 @@ Sources (read 2026-11-30): https://www.nhc.noaa.gov/climo/ · https://www.weathe
 
 | Months | Advice to clients |
 |---|---|
-| Mid-May → mid-Oct (wet season) | Prefer **sunrise** sessions (afternoon storms are typical); always add a **backup date**; heat → shorter family sessions |
+| Mid-May → mid-Oct (wet season) | Prefer **sunrise** sessions (afternoon storms are typical); always add a **backup date**; heat → plan baby, toddler and kids sessions for the cooler part of the day |
 | Aug → Oct (hurricane peak) | Watch NHC outlooks the week before; weather moves are free for outdoor shoots (D-007) |
 | Nov → Apr (dry season) | Best months for evening golden hour; lower humidity |
 
