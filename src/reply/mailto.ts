@@ -54,7 +54,9 @@ export function buildDraft(input: MailtoInput, choice: DepositChoice): Draft {
   }
   const template = TEMPLATES[templateKey(input.action, choice)];
   const subject = template.subject(input.ref);
-  const body = template.body({ name, dateLabel: sessionDateLabel(input.ref) }).replace(/\r?\n/g, "\r\n");
+  // The ref keeps its date when a client changes the date and resends, so it is not reliably the requested
+  // date: the draft says "the date you requested" instead (security review C-2).
+  const body = template.body({ name, dateLabel: null }).replace(/\r?\n/g, "\r\n");
   const href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   if (href.length > MAILTO_MAX) throw new RangeError("draft too long");
   return { subject, body, href };
