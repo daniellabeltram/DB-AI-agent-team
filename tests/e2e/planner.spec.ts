@@ -59,7 +59,7 @@ test("empty state, then a result: window, arrive by, sunrise/sunset, score as te
   await book.click();
   await expect(page).toHaveURL(/\/book$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Step 1 of 5");
-  await page.getByRole("radio", { name: /^Mini/ }).check({ force: true });
+  await page.getByRole("radio", { name: /^Residential Real Estate/ }).check({ force: true });
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByLabel(/^Preferred date/)).toHaveValue(DAY);
   await page.getByRole("button", { name: "Continue" }).click();
@@ -158,7 +158,7 @@ test("beyond +15 days: the planner refuses the date inline and never calls the f
 test("booking step 3, date beyond the forecast: sun times and the no-forecast note, no score badge, no forecast call (D4)", async ({ page }) => {
   const forecast = await mockForecast(page);
   await page.goto("/book");
-  await page.getByRole("radio", { name: /^Portrait/ }).check({ force: true });
+  await page.getByRole("radio", { name: /^Engagement Photoshoot/ }).check({ force: true });
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel(/^Preferred date/).fill(addDays(TODAY, 60));
   await page.getByRole("button", { name: "Continue" }).click();
@@ -182,7 +182,7 @@ test("booking step 3 sends forecast_score_shown: the integer the client saw, or 
   await page.route("https://buy.stripe.com/**", (r) => r.fulfill({ status: 200, body: "stripe (mocked)" }));
   const { fillToReview } = await import("./helpers");
   await page.goto("/book");
-  await fillToReview(page, { pkg: "portrait", date: DAY, location: "miami-beach", locationName: "Miami Beach" });
+  await fillToReview(page, { pkg: "engagement", date: DAY, location: "miami-beach", locationName: "Miami Beach" });
   await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
   await page.getByRole("button", { name: /deposit with Stripe/ }).click();
   await page.waitForURL("https://buy.stripe.com/**");

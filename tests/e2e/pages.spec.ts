@@ -105,7 +105,7 @@ test.describe("global rules (G1-G6, G14)", () => {
 });
 
 test.describe("home (H1-H9)", () => {
-  test("h1 in the hero, primary action, five session links with exact names and targets, no install or consent popup", async ({ page }) => {
+  test("h1 in the hero, primary action, eight session rows with exact names and targets, Rush as a sub-link, no install or consent popup", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Daniella Beltram");
     await expect(page.locator("section.hero").getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -117,17 +117,36 @@ test.describe("home (H1-H9)", () => {
     await expect(page.locator("main .btn--primary")).toHaveCount(1);
 
     const list = page.getByRole("list", { name: "Sessions" });
-    await expect(list.getByRole("listitem")).toHaveCount(5);
-    const names = [
-      "Mini, 30 minutes, 10 edited photos, $175",
-      "Portrait, 1 hour, 25 edited photos, $300",
-      "Couples, 1 hour, 30 edited photos, $325",
-      "Family, 1 hour, up to 6 people, 35 edited photos, $375",
-      "Event, $200 per hour, 2-hour minimum",
+    await expect(list.getByRole("listitem")).toHaveCount(8);
+    // Eight rows, nine links, in order (D-007 A1). Names are the visible text; prices come from the hand-typed table.
+    const rows: Array<[string, string, string]> = [
+      ["Professional Headshots", "headshots", "$200"],
+      ["Engagement Photoshoot", "engagement", "$700"],
+      ["Graduation", "graduation", "$550"],
+      ["Adult Birthday Parties", "adult-birthday", "$750"],
+      ["Baby / Toddler Photography", "baby-toddler", "$350"],
+      ["Kids Birthday Parties", "kids-birthday", "$500"],
+      ["Residential Real Estate", "real-estate", "$250"],
+      ["School Plays", "school-play", "Quote on request"],
     ];
-    for (const name of names) await expect(list.getByRole("link", { name })).toBeVisible();
-    await expect(list.getByRole("link", { name: names[3]! })).toHaveAttribute("href", "/book?package=family");
-    expect(PACKAGES.family.priceLine).toBe("$375"); // the page text is tied to the price table
+    const items = list.getByRole("listitem");
+    for (const [i, [title, id, price]] of rows.entries()) {
+      const link = items.nth(i).locator(`a[href="/book?package=${id}"]`);
+      await expect(link).toBeVisible();
+      await expect(link).toContainText(title);
+      await expect(link).toContainText(price);
+    }
+    await expect(list.getByRole("link")).toHaveCount(9);
+    const hrefs = await list.getByRole("link").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+    expect(hrefs).toEqual(["/book?package=headshots", "/book?package=headshots-rush", ...rows.slice(1).map(([, id]) => `/book?package=${id}`)]);
+    const rush = items.nth(0).getByRole("link", { name: /Rush/ });
+    await expect(rush).toHaveAttribute("href", "/book?package=headshots-rush");
+    await expect(rush).toContainText("$250");
+    await expect(items.nth(7)).not.toContainText("$");
+    expect(PACKAGES.headshots.priceLine).toBe("$200"); // the page text is tied to the price table
+    expect(PACKAGES["school-play"].quoteOnly).toBe(true);
+    await expect(page.locator("main")).toContainText("20% deposit");
+    expect(await page.locator("body").innerText()).not.toMatch(/30\s?%/);
 
     // Targets: primary and each summary are at least 44 px tall (H7).
     for (const loc of [primary, secondary, ...(await list.getByRole("link").all())]) {
@@ -163,20 +182,21 @@ test.describe("home (H1-H9)", () => {
     expect(at("Check the light")).toBeGreaterThan(at("Book a session"));
     const introLink = seen.findIndex((s, i) => s.includes("See the portfolio") && i > at("Check the light"));
     expect(introLink).toBeGreaterThan(at("Check the light"));
-    expect(at("Mini")).toBeGreaterThan(introLink);
-    expect(at("Event")).toBeGreaterThan(at("Family"));
+    expect(at("Professional Headshots")).toBeGreaterThan(introLink);
+    expect(at("Rush delivery")).toBeGreaterThan(at("Professional Headshots"));
+    expect(at("School Plays")).toBeGreaterThan(at("Residential Real Estate"));
     const cta = at("Start your booking");
-    expect(cta).toBeGreaterThan(at("Event"));
+    expect(cta).toBeGreaterThan(at("School Plays"));
     expect(at("Privacy")).toBeGreaterThan(cta);
   });
 
   test("a session link preselects that package on the booking page", async ({ page }) => {
     await mockForecast(page);
     await page.goto("/");
-    await page.getByRole("list", { name: "Sessions" }).getByRole("link", { name: /^Family, 1 hour/ }).click();
+    await page.getByRole("list", { name: "Sessions" }).locator('a[href="/book?package=engagement"]').click();
     await expect(page).toHaveURL(/\/book$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Step 1 of 5");
-    await expect(page.getByRole("radio", { name: /^Family/ })).toBeChecked();
+    await expect(page.getByRole("radio", { name: /^Engagement Photoshoot/ })).toBeChecked();
   });
 
   test("nothing is preselected without ?package=, and Continue says 'Please choose a session.' with focus on the first card", async ({ page }) => {

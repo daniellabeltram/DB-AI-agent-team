@@ -72,6 +72,12 @@ describe("home", () => {
     expect(items[7]!.textContent).toContain("Quote on request");
   });
 
+  it("the hero subtitle names the new sessions", () => {
+    const ctx = ctxFor("/");
+    renderHome(ctx);
+    expect(ctx.shell.main.querySelector(".hero__subtitle")?.textContent).toBe("Headshots, engagements, graduations, babies and parties in golden light.");
+  });
+
   it("the deposit note says 20% and nothing on the home page says 30%", () => {
     const ctx = ctxFor("/");
     renderHome(ctx);

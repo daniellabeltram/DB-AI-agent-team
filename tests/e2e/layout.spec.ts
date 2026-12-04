@@ -54,12 +54,12 @@ for (const zoom of ["100% text", "200% text"] as const satisfies readonly Zoom[]
       { name: "/privacy", open: async (p) => void (await p.goto("/privacy")) },
       { name: "/portfolio", open: async (p) => void (await p.goto("/portfolio")) },
       {
-        name: "/booking/deposit-received (Event, 8 hours)",
+        name: "/booking/deposit-received (Adult Birthday)",
         open: async (p) => {
           await p.goto("/privacy");
           await p.evaluate(() => {
             sessionStorage.setItem("lastBookingRef", "PB-20261221-K7Q3");
-            sessionStorage.setItem("lastBookingPackage", "event:8");
+            sessionStorage.setItem("lastBookingPackage", "adult-birthday");
           });
           await p.goto("/booking/deposit-received");
         },
@@ -95,12 +95,12 @@ for (const zoom of ["100% text", "200% text"] as const satisfies readonly Zoom[]
     for (const { step } of stepsTo) {
       const id = KNOWN_OVERFLOW[`${zoom}|book step ${step}`];
       const t = id ? known : test;
-      t(`${id ? `${id} ` : ""}book step ${step}: no horizontal scroll (long name, long email, 300-character note, Event 8 hours)`, async ({ page }) => {
+      t(`${id ? `${id} ` : ""}book step ${step}: no horizontal scroll (long name, long email, 300-character note, Adult Birthday)`, async ({ page }) => {
         await mockForecast(page);
         await page.goto("/book");
         await fillToReview(
           page,
-          { pkg: "event", hours: 8, date: DATE, backup: addDays(DATE, 1), location: "fort-lauderdale-beach", locationName: "Fort Lauderdale", name: "Narrow Screen Tester With A Rather Long Synthetic Name", email: "a.very.long.synthetic.address.for.layout.testing@example.com", notes: "x".repeat(300) },
+          { pkg: "adult-birthday", date: DATE, backup: addDays(DATE, 1), location: "fort-lauderdale-beach", locationName: "Fort Lauderdale", name: "Narrow Screen Tester With A Rather Long Synthetic Name", email: "a.very.long.synthetic.address.for.layout.testing@example.com", notes: "x".repeat(300) },
           step,
         );
         if (zoom === "200% text") await text200(page);
@@ -154,7 +154,7 @@ test.describe("step 5 Pay bar (BP1-BP6)", () => {
         await mockForecast(page);
         await page.goto("/book");
         if (zoom === "200% text") await text200(page);
-        await fillToReview(page, { pkg: "family", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+        await fillToReview(page, { pkg: "engagement", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
         if (zoom === "200% text") await text200(page);
         const m = await measurePayBar(page);
         info.annotations.push({
@@ -177,7 +177,7 @@ test.describe("step 5 Pay bar (BP1-BP6)", () => {
         await mockForecast(page);
         await page.goto("/book");
         if (zoom === "200% text") await text200(page);
-        await fillToReview(page, { pkg: "event", hours: 4, date: DATE, backup: addDays(DATE, 1), location: "miami-beach", locationName: "Miami Beach" });
+        await fillToReview(page, { pkg: "adult-birthday", date: DATE, backup: addDays(DATE, 1), location: "miami-beach", locationName: "Miami Beach" });
         if (zoom === "200% text") await text200(page);
         await page.locator("h1").focus();
         const hidden: string[] = [];
@@ -206,11 +206,11 @@ test.describe("step 5 Pay bar (BP1-BP6)", () => {
   test("on step 5 the tab bar gives way to the Pay bar; the bar has its group name, caption and a 44 px button, and stays on screen", async ({ page }) => {
     await mockForecast(page);
     await page.goto("/book");
-    await fillToReview(page, { pkg: "mini", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
     await expect(page.getByRole("navigation", { name: "Main (phone)" })).toBeHidden();
     const group = page.getByRole("group", { name: "Payment" });
     await expect(group).toContainText("Secure checkout by Stripe · Daniella Beltram Photography");
-    const pay = group.getByRole("button", { name: /^Pay \$52\.50 deposit with Stripe$/ });
+    const pay = group.getByRole("button", { name: /^Pay \$50\.00 deposit with Stripe$/ });
     expect((await pay.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const box = (await group.boundingBox())!;
     expect(Math.round(box.y + box.height)).toBeLessThanOrEqual(page.viewportSize()!.height);
@@ -240,8 +240,8 @@ test("touch targets: controls on every wizard step are at least 44 px tall (24 p
   };
   await expectStep(page, 1);
   await scan(1);
-  await page.getByRole("radio", { name: /^Event/ }).check({ force: true });
-  await scan(1);
+  await page.getByRole("radio", { name: /^Professional Headshots/ }).check({ force: true });
+  await scan(1); // the Headshots Delivery radios are open
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel(/^Preferred date/).fill(DATE);
   await page.getByRole("radio", { name: /A specific time/ }).check({ force: true });
@@ -267,7 +267,7 @@ test("axe on step 1 and step 5 at 320 px and 200% text", async ({ page }) => {
   await page.goto("/book");
   await text200(page);
   await expectNoAxeViolations(page, "step 1 (320 px, 200% text)");
-  await fillToReview(page, { pkg: "mini", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+  await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
   await text200(page);
   await expectNoAxeViolations(page, "step 5 (320 px, 200% text)");
 });

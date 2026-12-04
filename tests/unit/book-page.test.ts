@@ -6,6 +6,7 @@ import { renderBook } from "../../src/pages/book";
 import { renderHome } from "../../src/pages/home";
 import { renderDepositReceived } from "../../src/pages/deposit-received";
 import { renderPrivacy } from "../../src/pages/privacy";
+import { getOrCreateBookingRef } from "../../src/lib/booking-ref";
 import { PAYMENT_LINKS } from "../../src/content/payment-links";
 import type { PageContext } from "../../src/pages/context";
 
@@ -159,7 +160,7 @@ describe("wizard", () => {
 
 describe("Headshots Delivery group (step 1)", () => {
   const delivery = (ctx: PageContext): HTMLFieldSetElement | null =>
-    ctx.shell.main.querySelector<HTMLFieldSetElement>("fieldset:has(#headshots-delivery-standard)");
+    ctx.shell.main.querySelector<HTMLFieldSetElement>('fieldset[id^="g-headshots_delivery"]');
   const live = (ctx: PageContext): string => [...ctx.shell.main.querySelectorAll('[role="status"]')].map((n) => n.textContent).join("|");
 
   it("shows eight cards and no rush card, with the Headshots price line '$200 or $250 rush'", () => {
@@ -256,6 +257,7 @@ describe("Headshots Delivery group (step 1)", () => {
     const list = ctx.shell.main.querySelector(".price-list")?.textContent ?? "";
     expect(list).toContain("$250.00");
     expect(list).toContain("$200.00"); // balance
+    await flush();
     expect(live(ctx)).toContain("Your session total is now $250.00. Deposit $50.00.");
   });
 });
@@ -281,7 +283,7 @@ describe("School Plays quote request (step 5)", () => {
     expect(main.querySelector('input[name="terms_accepted"]')).toBeNull();
     expect(main.querySelector("#pay-button")).toBeNull();
     expect(main.querySelector("#send-quote")?.textContent).toBe("Send quote request");
-    expect(main.textContent).not.toMatch(/Stripe|deposit|\$\d|Pay\b/i);
+    expect(main.textContent).not.toMatch(/Stripe|\$\d|\bPay\b|checkout/i);
   });
 
   it("2xx: the POST has package=school-play and no amounts, terms or event_hours; no navigation; Request received is focused", async () => {
@@ -362,6 +364,23 @@ describe("School Plays quote request (step 5)", () => {
     await flush();
     expect(assign).not.toHaveBeenCalled();
     expect(ctx.shell.main.querySelector('[role="alert"]')?.textContent).toContain("We couldn't send your request just now");
+    vi.unstubAllGlobals();
+  });
+
+  it("N-1: after a quote is sent the pending booking ref is gone, so the next booking gets a NEW ref", async () => {
+    const { ctx } = goReview();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 200 })));
+    const sentRef = JSON.parse(sessionStorage.getItem(STATE_KEY)!).booking_ref || "";
+    (ctx.shell.main.querySelector("#send-quote") as HTMLButtonElement).click();
+    await flush();
+    expect(ctx.shell.main.querySelector("h1")?.textContent).toBe("Request received");
+    expect(sessionStorage.getItem("pendingBookingRef")).toBeNull();
+    const shown = /PB-\d{8}-[A-Z0-9]{4}/.exec(ctx.shell.main.textContent ?? "")?.[0];
+    expect(shown).toBeDefined();
+    // a second booking for the same date: a fresh reference, not the one just sent
+    const next = getOrCreateBookingRef("2099-01-01");
+    expect(next).not.toBe(shown);
+    void sentRef;
     vi.unstubAllGlobals();
   });
 

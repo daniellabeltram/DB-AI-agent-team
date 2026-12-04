@@ -1,4 +1,4 @@
-// Booking wizard: happy path (Netlify Forms POST, then Stripe), Event variant, failure path, offline.
+// Booking wizard: happy path (Netlify Forms POST, then Stripe), failure path, offline. Headshots Delivery and School Plays: price-list.spec.ts.
 // Criteria: B1-B5, BP, O, E in docs/plans/v1-acceptance-criteria.md.
 import { expect, type Page } from "@playwright/test";
 import {
@@ -6,6 +6,7 @@ import {
   expectNoAxeViolations,
   expectStep,
   fillToReview,
+  type E2ePackage,
   floridaToday,
   mockForecast,
   mockForms,
@@ -33,20 +34,20 @@ async function startBooking(page: Page): Promise<void> {
 }
 
 test.describe("booking happy path", () => {
-  test("family: 5 steps, POST body, then the Payment Link with ref and prefilled email", async ({ page }) => {
+  test("engagement: 5 steps, POST body, then the Payment Link with ref and prefilled email", async ({ page }) => {
     const forms = await mockForms(page);
     const stripe = await mockStripe(page);
     await startBooking(page);
 
     // Step 1 to 4 are axe-scanned in a.spec; here we walk them for real.
-    await fillToReview(page, { pkg: "family", date: DATE, backup: BACKUP, location: "key-biscayne", locationName: "Key Biscayne", adults: 3, children: 2, name: "Test Client", email: "test.client+shoot@example.com", notes: "Synthetic note" });
+    await fillToReview(page, { pkg: "engagement", date: DATE, backup: BACKUP, location: "key-biscayne", locationName: "Key Biscayne", adults: 3, children: 2, name: "Test Client", email: "test.client+shoot@example.com", notes: "Synthetic note" });
 
-    // Review: exact money in the Price summary and on the Pay button (C-2: family 37500 / 11250 / 26250).
+    // Review: exact money in the Price summary and on the Pay button (D-007 A1: engagement 70000 / 14000 / 56000).
     const price = page.getByRole("region", { name: "Price summary" });
-    await expect(price).toContainText("$375.00");
-    await expect(price).toContainText("$112.50");
-    await expect(price).toContainText("$262.50");
-    const pay = page.getByRole("button", { name: "Pay $112.50 deposit with Stripe" });
+    await expect(price).toContainText("$700.00");
+    await expect(price).toContainText("$140.00");
+    await expect(price).toContainText("$560.00");
+    const pay = page.getByRole("button", { name: "Pay $140.00 deposit with Stripe" });
     await expect(pay).toBeEnabled();
 
     // Terms are required: unticked Pay shows the summary and sends nothing.
@@ -68,10 +69,10 @@ test.describe("booking happy path", () => {
     expect(body.get("bot-field")).toBe("");
     expect(body.has("bot-field")).toBe(true);
     expect([...body.keys()].filter((k) => k !== "form-name").every((k) => C1.includes(k))).toBe(true);
-    expect(body.get("package")).toBe("family");
-    expect(body.get("total_cents")).toBe("37500");
-    expect(body.get("deposit_cents")).toBe("11250");
-    expect(body.get("balance_cents")).toBe("26250");
+    expect(body.get("package")).toBe("engagement");
+    expect(body.get("total_cents")).toBe("70000");
+    expect(body.get("deposit_cents")).toBe("14000");
+    expect(body.get("balance_cents")).toBe("56000");
     expect(body.get("terms_accepted")).toBe("yes");
     expect(body.get("consent")).toBe("yes");
     expect(body.get("preferred_date")).toBe(DATE);
@@ -82,13 +83,13 @@ test.describe("booking happy path", () => {
     expect(body.get("name")).toBe("Test Client");
     expect(body.get("email")).toBe("test.client+shoot@example.com");
     expect(body.get("booking_ref")).toMatch(/^PB-\d{8}-[A-Z0-9]{4}$/);
-    expect(body.get("event_hours") ?? "").toBe(""); // only sent for Event
+    expect(body.get("event_hours") ?? "").toBe(""); // retired: always blank
     expect(body.get("forecast_score_shown")).toMatch(/^(\d{1,3}|none)$/);
 
-    // Redirect: the Family link, with the ref and the encoded email.
+    // Redirect: the Engagement link, with the ref and the encoded email.
     expect(stripe.urls).toHaveLength(1);
     const u = new URL(stripe.urls[0]!);
-    expect(u.origin + u.pathname).toBe("https://buy.stripe.com/test_TODO_owner_family");
+    expect(u.origin + u.pathname).toBe("https://buy.stripe.com/test_TODO_owner_engagement");
     expect(u.searchParams.get("client_reference_id")).toBe(body.get("booking_ref"));
     expect(u.searchParams.get("client_reference_id")).toMatch(/^[A-Za-z0-9_-]{1,200}$/);
     expect(u.searchParams.get("prefilled_email")).toBe("test.client+shoot@example.com");
@@ -100,7 +101,7 @@ test.describe("booking happy path", () => {
 
   test("the browser Back button and the in-page Back keep every answer", async ({ page }) => {
     await startBooking(page);
-    await page.getByRole("radio", { name: /^Couples/ }).check({ force: true });
+    await page.getByRole("radio", { name: /^Graduation/ }).check({ force: true });
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel(/^Preferred date/).fill(DATE);
     await page.getByRole("button", { name: "Continue" }).click();
@@ -110,26 +111,30 @@ test.describe("booking happy path", () => {
     await expect(page.getByLabel(/^Preferred date/)).toHaveValue(DATE);
     await page.getByRole("button", { name: "Back" }).click();
     await expectStep(page, 1);
-    await expect(page.getByRole("radio", { name: /^Couples/ })).toBeChecked();
+    await expect(page.getByRole("radio", { name: /^Graduation/ })).toBeChecked();
     // Reload keeps answers (sessionStorage) until the form is sent.
     await page.reload();
-    await expect(page.getByRole("radio", { name: /^Couples/ })).toBeChecked();
+    await expect(page.getByRole("radio", { name: /^Graduation/ })).toBeChecked();
   });
 
   // One test per package so each starts with a clean sessionStorage (answers survive a reload by design).
-  const table: Array<[string, string, string, string, string]> = [
-    ["mini", "17500", "5250", "12250", "$52.50"],
-    ["portrait", "30000", "9000", "21000", "$90.00"],
-    ["couples", "32500", "9750", "22750", "$97.50"],
-    ["family", "37500", "11250", "26250", "$112.50"],
-    ["event", "40000", "12000", "28000", "$120.00"],
+  // D-007 A1, typed by hand. Rush is chosen inside Headshots, so it has its own row and its own Payment Link.
+  const table: Array<[E2ePackage, string, string, string, string]> = [
+    ["headshots", "20000", "4000", "16000", "$40.00"],
+    ["headshots-rush", "25000", "5000", "20000", "$50.00"],
+    ["engagement", "70000", "14000", "56000", "$140.00"],
+    ["graduation", "55000", "11000", "44000", "$110.00"],
+    ["adult-birthday", "75000", "15000", "60000", "$150.00"],
+    ["baby-toddler", "35000", "7000", "28000", "$70.00"],
+    ["kids-birthday", "50000", "10000", "40000", "$100.00"],
+    ["real-estate", "25000", "5000", "20000", "$50.00"],
   ];
   for (const [pkg, total, dep, bal, label] of table) {
     test(`${pkg}: posts ${total}/${dep}/${bal} cents and the Pay button says ${label}`, async ({ page }) => {
       const forms = await mockForms(page);
       const stripe = await mockStripe(page);
       await startBooking(page);
-      await fillToReview(page, { pkg: pkg as "mini", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+      await fillToReview(page, { pkg, date: DATE, location: "miami-beach", locationName: "Miami Beach" });
       await expect(page.getByRole("button", { name: `Pay ${label} deposit with Stripe` })).toBeVisible();
       await expect(page.getByRole("region", { name: "Price summary" }).locator(".price-line--total")).toContainText(label);
       await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
@@ -137,7 +142,9 @@ test.describe("booking happy path", () => {
       await page.waitForURL("https://buy.stripe.com/**");
       const b = forms.posts()[0]!;
       expect([b.get("package"), b.get("total_cents"), b.get("deposit_cents"), b.get("balance_cents")]).toEqual([pkg, total, dep, bal]);
-      expect(new URL(stripe.urls[0]!).pathname).toBe(`/test_TODO_owner_${pkg}`);
+      expect(b.get("event_hours") ?? "").toBe("");
+      expect(b.has("headshots_delivery")).toBe(false);
+      expect(new URL(stripe.urls[0]!).pathname).toBe(`/test_TODO_owner_${pkg.replace(/-/g, "_")}`);
     });
   }
 });
@@ -146,10 +153,10 @@ test("a specific start time is sent as time_of_day=specific with 'Preferred time
   const forms = await mockForms(page);
   await mockStripe(page);
   await startBooking(page);
-  await page.getByRole("radio", { name: /^Portrait/ }).check({ force: true });
+  await page.getByRole("radio", { name: /^Engagement Photoshoot/ }).check({ force: true });
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel(/^Preferred date/).fill(DATE);
-  await expect(page.getByRole("radio", { name: "Evening golden hour" })).toBeChecked(); // default for portrait
+  await expect(page.getByRole("radio", { name: "Evening golden hour" })).toBeChecked(); // default for every session
   await page.getByRole("radio", { name: "A specific time" }).check({ force: true });
   await expect(page.getByText("Start time field shown")).toBeAttached();
   await page.getByRole("button", { name: "Continue" }).click();
@@ -173,62 +180,6 @@ test("a specific start time is sent as time_of_day=specific with 'Preferred time
   expect(b.get("notes")).toContain("Please bring the blue blanket.");
 });
 
-test.describe("event variant", () => {
-  test("Event, 3 hours: $60 x hours deposit, event_hours sent, 'Choose 3 hours' note, Stripe event link", async ({ page }) => {
-    const forms = await mockForms(page);
-    const stripe = await mockStripe(page);
-    await startBooking(page);
-
-    await page.getByRole("radio", { name: /^Event/ }).check({ force: true });
-    // Stepper: minimum 2, "More hours" announces the deposit.
-    const hours = page.getByLabel(/^Hours/);
-    await expect(hours).toHaveValue("2");
-    await page.getByRole("button", { name: "Fewer hours" }).click();
-    await expect(hours).toHaveValue("2");
-    await page.getByRole("button", { name: "More hours" }).click();
-    await expect(page.getByText("3 hours, deposit $180.00")).toBeAttached();
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByLabel(/^Preferred date/).fill(DATE);
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("radio", { name: /Coral Gables/ }).check({ force: true });
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByLabel(/^Your name/).fill("Event Tester");
-    await page.getByRole("textbox", { name: /^Email/ }).fill("event.tester@example.com");
-    await page.getByRole("checkbox", { name: /happy for Daniella/ }).check({ force: true });
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expectStep(page, 5);
-
-    await expect(page.getByText("Event · 3 hours · $200 per hour")).toBeVisible();
-    await expect(page.getByText("Choose 3 hours on the next screen.")).toBeVisible();
-    const price = page.getByRole("region", { name: "Price summary" });
-    await expect(price).toContainText("$600.00");
-    await expect(price).toContainText("$180.00");
-    await expect(price).toContainText("$420.00");
-    const pay = page.getByRole("button", { name: "Pay $180.00 deposit with Stripe" });
-    await expect(pay).toHaveAccessibleDescription(/Choose 3 hours on the next screen/);
-
-    await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
-    await pay.click();
-    await page.waitForURL("https://buy.stripe.com/**");
-    const b = forms.posts()[0]!;
-    expect(b.get("package")).toBe("event");
-    expect(b.get("event_hours")).toBe("3");
-    expect(b.get("total_cents")).toBe("60000");
-    expect(b.get("deposit_cents")).toBe("18000");
-    expect(b.get("balance_cents")).toBe("42000");
-    expect(b.get("time_of_day")).toBe("flexible");
-    expect(new URL(stripe.urls[0]!).pathname).toBe("/test_TODO_owner_event");
-  });
-
-  test("Event hours stay within 2 to 8", async ({ page }) => {
-    await startBooking(page);
-    await page.getByRole("radio", { name: /^Event/ }).check({ force: true });
-    const hours = page.getByLabel(/^Hours/);
-    for (let i = 0; i < 10; i++) await page.getByRole("button", { name: "More hours" }).click();
-    await expect(hours).toHaveValue("8");
-  });
-});
-
 test.describe("failure path (E1-E8)", () => {
   for (const [label, respond] of [
     ["500", () => ({ status: 500 })],
@@ -239,9 +190,9 @@ test.describe("failure path (E1-E8)", () => {
       const forms = await mockForms(page, respond);
       const stripe = await mockStripe(page);
       await startBooking(page);
-      await fillToReview(page, { pkg: "portrait", date: DATE, location: "miami-beach", locationName: "Miami Beach", name: "Fail Tester", email: "fail.tester@example.com" });
+      await fillToReview(page, { pkg: "engagement", date: DATE, location: "miami-beach", locationName: "Miami Beach", name: "Fail Tester", email: "fail.tester@example.com" });
       await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
-      const pay = page.getByRole("button", { name: "Pay $90.00 deposit with Stripe" });
+      const pay = page.getByRole("button", { name: "Pay $140.00 deposit with Stripe" });
       await pay.click();
 
       const alert = page.getByRole("alert").filter({ hasText: "We couldn't send your request" });
@@ -274,7 +225,7 @@ test.describe("failure path (E1-E8)", () => {
     await mockForms(page, () => ({ status: 500 }));
     const stripe = await mockStripe(page);
     await startBooking(page);
-    await fillToReview(page, { pkg: "mini", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
     const pay = page.getByRole("button", { name: /deposit with Stripe/ });
     const alert = page.getByRole("alert").filter({ hasText: "We couldn't send your request" });
@@ -291,7 +242,7 @@ test.describe("failure path (E1-E8)", () => {
     const forms = await mockForms(page, () => ({ status: 200 }));
     await mockStripe(page);
     await startBooking(page);
-    await fillToReview(page, { pkg: "mini", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
     const pay = page.getByRole("button", { name: /deposit with Stripe/ });
     await pay.dblclick();
@@ -311,11 +262,11 @@ test.describe("offline (O1-O6)", () => {
     await mockForecast(context);
     await page.goto("/book");
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-    await fillToReview(page, { pkg: "couples", date: DATE, location: "delray-beach", locationName: "Delray Beach", name: "Offline Tester", email: "offline.tester@example.com" });
+    await fillToReview(page, { pkg: "graduation", date: DATE, location: "delray-beach", locationName: "Delray Beach", name: "Offline Tester", email: "offline.tester@example.com" });
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
 
     await context.setOffline(true);
-    const pay = page.getByRole("button", { name: "Pay $97.50 deposit with Stripe" });
+    const pay = page.getByRole("button", { name: "Pay $110.00 deposit with Stripe" });
     await expect(pay).toBeDisabled();
     const note = page.getByRole("status").filter({ hasText: "Paying needs a connection." });
     await expect(note).toBeVisible();
@@ -333,7 +284,7 @@ test.describe("offline (O1-O6)", () => {
     const json = JSON.stringify(draft[0]);
     expect(json).toContain('"form-name":"booking"');
     expect(json).toMatch(/PB-\d{8}-[A-Z0-9]{4}/);
-    expect(json).toContain('"deposit_cents":"9750"');
+    expect(json).toContain('"deposit_cents":"11000"');
     expect(json).toContain('"bot-field":""');
     expect(forms.bodies).toHaveLength(0);
     expect(stripe.urls).toHaveLength(0);
@@ -351,7 +302,7 @@ test.describe("offline (O1-O6)", () => {
     const stripe = await mockStripe(context);
     await mockForecast(context);
     await page.goto("/book");
-    await fillToReview(page, { pkg: "mini", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+    await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
     await context.setOffline(true);
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).focus();
     await page.keyboard.press("Enter");
@@ -366,7 +317,7 @@ test.describe("offline (O1-O6)", () => {
     await page.goto("/book");
     await context.setOffline(true);
     await expect(page.getByText("You're offline. You can keep filling this in. Paying needs a connection.")).toBeVisible();
-    await page.getByRole("radio", { name: /^Mini/ }).check({ force: true });
+    await page.getByRole("radio", { name: /^Residential Real Estate/ }).check({ force: true });
     await page.keyboard.press("Enter");
     await expectStep(page, 2);
     expect(forms.bodies).toHaveLength(0);
@@ -376,7 +327,7 @@ test.describe("offline (O1-O6)", () => {
 test("Enter inside a text input on step 4 triggers Continue, not a submit to the network (B4.11)", async ({ page }) => {
   const forms = await mockForms(page);
   await startBooking(page);
-  await fillToReview(page, { pkg: "mini", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+  await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
   await page.getByRole("button", { name: "Back" }).click();
   await expectStep(page, 4);
   await page.getByLabel(/^Your name/).press("Enter");
@@ -390,8 +341,9 @@ test("steps are a11y-clean (axe) with answers present", async ({ page }) => {
   await startBooking(page);
   await expectStep(page, 1);
   await expectNoAxeViolations(page, "book step 1");
-  await page.getByRole("radio", { name: /^Event/ }).check({ force: true });
-  await expectNoAxeViolations(page, "book step 1 (Event hours shown)");
+  await page.getByRole("radio", { name: /^Professional Headshots/ }).check({ force: true });
+  await expect(page.getByRole("group", { name: "Delivery" })).toBeVisible();
+  await expectNoAxeViolations(page, "book step 1 (Headshots Delivery group shown)");
   await page.getByRole("button", { name: "Continue" }).click();
   await expectStep(page, 2);
   await expectNoAxeViolations(page, "book step 2");
@@ -421,7 +373,7 @@ test("steps are a11y-clean (axe) with answers present", async ({ page }) => {
 test("F-2 [O3, B5] 'Save my request and send it later' is hidden while online and nothing has failed", async ({ page }) => {
   await mockForecast(page);
   await page.goto("/book");
-  await fillToReview(page, { pkg: "mini", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
+  await fillToReview(page, { pkg: "real-estate", date: DATE, location: "miami-beach", locationName: "Miami Beach" });
   await expect(page.getByRole("button", { name: /deposit with Stripe/ })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Save my request and send it later" })).toBeHidden();
 });

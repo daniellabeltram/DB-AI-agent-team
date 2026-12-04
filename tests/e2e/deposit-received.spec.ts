@@ -19,15 +19,15 @@ async function seed(page: Page, entries: Record<string, string>): Promise<void> 
 }
 
 test.describe("with stored booking data", () => {
-  test("family: focus on the h1, balance sentence, reference and Copy, policy, backup tip, storage cleared", async ({ page, context }) => {
+  test("engagement: focus on the h1, balance sentence, reference and Copy, policy, backup tip, storage cleared", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await seed(page, { lastBookingRef: REF, lastBookingPackage: "family", wizardSentinel: "x" });
+    await seed(page, { lastBookingRef: REF, lastBookingPackage: "engagement", wizardSentinel: "x" });
     await page.goto("/booking/deposit-received");
 
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toHaveText("Deposit received");
     const main = page.locator("main");
-    await expect(main).toContainText("Daniella will confirm your date by email. Your balance of $262.50 is due on the shoot day.");
+    await expect(main).toContainText("Daniella will confirm your date by email. Your balance of $560.00 is due on the shoot day.");
     await expect(main).toContainText(`Booking reference ${REF}`);
     await expect(main).toContainText(POLICY.short);
     await expect(main).toContainText("Want a backup date? Reply to Daniella's email with one.");
@@ -44,20 +44,16 @@ test.describe("with stored booking data", () => {
     await expectNoAxeViolations(page, "deposit-received (with data)");
   });
 
-  test("Event 3 hours: balance $420.00 and the hours reminder", async ({ page }) => {
-    await seed(page, { lastBookingRef: REF, lastBookingPackage: "event:3" });
-    await page.goto("/booking/deposit-received");
-    await expect(page.locator("main")).toContainText("Your balance of $420.00 is due on the shoot day.");
-    await expect(page.locator("main")).toContainText(COPY.depositReceived.eventHoursReminder(3));
-  });
-
-  test("balance per package matches C-2 (mini, portrait, couples, family, event x 2)", async ({ page }) => {
+  test("balance per package matches D-007 A1 (all eight priced packages, Rush included)", async ({ page }) => {
     const cases: Array<[string, string]> = [
-      ["mini", "$122.50"],
-      ["portrait", "$210.00"],
-      ["couples", "$227.50"],
-      ["family", "$262.50"],
-      ["event:2", "$280.00"],
+      ["headshots", "$160.00"],
+      ["headshots-rush", "$200.00"],
+      ["engagement", "$560.00"],
+      ["graduation", "$440.00"],
+      ["adult-birthday", "$600.00"],
+      ["baby-toddler", "$280.00"],
+      ["kids-birthday", "$400.00"],
+      ["real-estate", "$200.00"],
     ];
     for (const [pkg, balance] of cases) {
       await seed(page, { lastBookingRef: REF, lastBookingPackage: pkg });
@@ -66,15 +62,25 @@ test.describe("with stored booking data", () => {
     }
   });
 
+  test("a legacy or quote package value reads as unknown: generic text, no amount, no 30% wording", async ({ page }) => {
+    for (const pkg of ["family", "event:3", "mini", "school-play"]) {
+      await seed(page, { lastBookingRef: REF, lastBookingPackage: pkg });
+      await page.goto("/booking/deposit-received");
+      await expect(page.locator("main"), pkg).not.toContainText("Your balance of");
+      await expect(page.locator("main"), pkg).toContainText("Daniella will confirm your date by email.");
+      expect(await page.locator("main").innerText()).not.toMatch(/30\s?%/);
+    }
+  });
+
   test("a backup date given at booking hides the backup tip", async ({ page }) => {
-    await seed(page, { lastBookingRef: REF, lastBookingPackage: "mini", "pb-backup-given": "1" });
+    await seed(page, { lastBookingRef: REF, lastBookingPackage: "real-estate", "pb-backup-given": "1" });
     await page.goto("/booking/deposit-received");
     await expect(page.locator("main")).toContainText(`Booking reference ${REF}`);
     await expect(page.getByText("Want a backup date?")).toHaveCount(0);
   });
 
   test("a tampered reference or package is not shown (nothing the visitor didn't create)", async ({ page }) => {
-    await seed(page, { lastBookingRef: "<img src=x onerror=window.__pwn=1>", lastBookingPackage: "family" });
+    await seed(page, { lastBookingRef: "<img src=x onerror=window.__pwn=1>", lastBookingPackage: "engagement" });
     await page.goto("/booking/deposit-received");
     await expect(page.getByText("Booking reference")).toHaveCount(0);
     await expect(page.locator("main")).toContainText("Thanks. If you've just paid, Daniella will confirm your date by email.");
@@ -86,9 +92,9 @@ test.describe("with stored booking data", () => {
     const stripe = await mockStripe(page);
     await mockForecast(page);
     await page.goto("/book");
-    await fillToReview(page, { pkg: "couples", date: addDays(floridaToday(), 20), backup: addDays(floridaToday(), 21), location: "miami-beach", locationName: "Miami Beach", name: "Journey Tester", email: "journey.tester@example.com", notes: "synthetic" });
+    await fillToReview(page, { pkg: "headshots-rush", date: addDays(floridaToday(), 20), backup: addDays(floridaToday(), 21), location: "miami-beach", locationName: "Miami Beach", name: "Journey Tester", email: "journey.tester@example.com", notes: "synthetic" });
     await page.getByRole("checkbox", { name: "I agree to the deposit terms" }).check({ force: true });
-    await page.getByRole("button", { name: "Pay $97.50 deposit with Stripe" }).click();
+    await page.getByRole("button", { name: "Pay $50.00 deposit with Stripe" }).click();
     await page.waitForURL("https://buy.stripe.com/**");
     const ref = forms.posts()[0]!.get("booking_ref")!;
     expect(new URL(stripe.urls[0]!).searchParams.get("client_reference_id")).toBe(ref);
@@ -97,7 +103,7 @@ test.describe("with stored booking data", () => {
     // Stripe redirects back to the success URL in the same tab.
     await page.goto("/booking/deposit-received");
     await expect(page.locator("main")).toContainText(`Booking reference ${ref}`);
-    await expect(page.locator("main")).toContainText("Your balance of $227.50 is due on the shoot day.");
+    await expect(page.locator("main")).toContainText("Your balance of $200.00 is due on the shoot day.");
     await expect(page.getByText("Want a backup date?")).toHaveCount(0); // a backup date was given
     const body = await page.locator("body").innerText();
     expect(body).not.toContain("journey.tester@example.com");

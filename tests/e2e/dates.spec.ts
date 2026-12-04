@@ -6,7 +6,7 @@ test.use({ serviceWorkers: "block" });
 
 async function toStep2(page: Page): Promise<void> {
   await page.goto("/book");
-  await page.getByRole("radio", { name: /^Mini/ }).check({ force: true });
+  await page.getByRole("radio", { name: /^Residential Real Estate/ }).check({ force: true });
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Step 2 of 5");
 }
@@ -145,11 +145,11 @@ test.describe("date field rules on the live clock", () => {
 
   test("a ?date= query from the planner prefills the booking date, and an out-of-range one is dropped (D11)", async ({ page }) => {
     const ok = addDays(floridaToday(), 5);
-    await page.goto(`/book?package=mini&date=${ok}&location=miami-beach`);
+    await page.goto(`/book?package=real-estate&date=${ok}&location=miami-beach`);
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByLabel(/^Preferred date/)).toHaveValue(ok);
     await page.evaluate(() => sessionStorage.clear());
-    await page.goto(`/book?package=mini&date=${addDays(floridaToday(), -5)}`);
+    await page.goto(`/book?package=real-estate&date=${addDays(floridaToday(), -5)}`);
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByLabel(/^Preferred date/)).toHaveValue("");
   });

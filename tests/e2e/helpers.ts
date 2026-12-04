@@ -189,9 +189,10 @@ export async function mockForecast(page: Routable, mode: () => ForecastMode = ()
 
 /* ------------------------------- Booking wizard ----------------------------- */
 
+export type E2ePackage = "headshots" | "headshots-rush" | "engagement" | "graduation" | "adult-birthday" | "baby-toddler" | "kids-birthday" | "real-estate" | "school-play";
+
 export interface BookingAnswers {
-  pkg: "mini" | "portrait" | "couples" | "family" | "event";
-  hours?: number;
+  pkg: E2ePackage;
   date: string;
   backup?: string;
   location: string;
@@ -203,26 +204,49 @@ export interface BookingAnswers {
   notes?: string;
 }
 
-export const PACKAGE_LABEL = {
-  mini: /^Mini/,
-  portrait: /^Portrait/,
-  couples: /^Couples/,
-  family: /^Family/,
-  event: /^Event/,
-} as const;
+/** The accessible name of each step-1 card starts with the session name. Rush is not a card: it lives inside Headshots. */
+export const PACKAGE_LABEL: Record<Exclude<E2ePackage, "headshots-rush">, RegExp> = {
+  headshots: /^Professional Headshots/,
+  engagement: /^Engagement Photoshoot/,
+  graduation: /^Graduation/,
+  "adult-birthday": /^Adult Birthday Parties/,
+  "baby-toddler": /^Baby \/ Toddler Photography/,
+  "kids-birthday": /^Kids Birthday Parties/,
+  "real-estate": /^Residential Real Estate/,
+  "school-play": /^School Plays/,
+};
+
+/** D-007 A1 in cents, typed by hand: total / deposit / balance. School Plays has none. */
+export const PRICES: Record<Exclude<E2ePackage, "school-play">, { total: string; deposit: string; balance: string; depositLabel: string; totalLabel: string; balanceLabel: string }> = {
+  headshots: { total: "20000", deposit: "4000", balance: "16000", totalLabel: "$200.00", depositLabel: "$40.00", balanceLabel: "$160.00" },
+  "headshots-rush": { total: "25000", deposit: "5000", balance: "20000", totalLabel: "$250.00", depositLabel: "$50.00", balanceLabel: "$200.00" },
+  engagement: { total: "70000", deposit: "14000", balance: "56000", totalLabel: "$700.00", depositLabel: "$140.00", balanceLabel: "$560.00" },
+  graduation: { total: "55000", deposit: "11000", balance: "44000", totalLabel: "$550.00", depositLabel: "$110.00", balanceLabel: "$440.00" },
+  "adult-birthday": { total: "75000", deposit: "15000", balance: "60000", totalLabel: "$750.00", depositLabel: "$150.00", balanceLabel: "$600.00" },
+  "baby-toddler": { total: "35000", deposit: "7000", balance: "28000", totalLabel: "$350.00", depositLabel: "$70.00", balanceLabel: "$280.00" },
+  "kids-birthday": { total: "50000", deposit: "10000", balance: "40000", totalLabel: "$500.00", depositLabel: "$100.00", balanceLabel: "$400.00" },
+  "real-estate": { total: "25000", deposit: "5000", balance: "20000", totalLabel: "$250.00", depositLabel: "$50.00", balanceLabel: "$200.00" },
+};
 
 export async function expectStep(page: Page, n: number): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`Step ${n} of 5`);
+}
+
+/** Step 1: picks a card. Rush is chosen with the Delivery radios that appear inside the Headshots card. */
+export async function chooseSession(page: Page, pkg: E2ePackage): Promise<void> {
+  if (pkg === "headshots-rush") {
+    await page.getByRole("radio", { name: PACKAGE_LABEL.headshots }).check({ force: true });
+    await page.locator("#headshots-delivery-rush").check({ force: true });
+  } else {
+    await page.getByRole("radio", { name: PACKAGE_LABEL[pkg] }).check({ force: true });
+  }
 }
 
 /** Fills the steps before `target` (default 5, the review) and stops on `target`. Assumes `page` is on /book. */
 export async function fillToReview(page: Page, a: BookingAnswers, target = 5): Promise<void> {
   await expectStep(page, 1);
   if (target === 1) return;
-  await page.getByRole("radio", { name: PACKAGE_LABEL[a.pkg] }).check({ force: true });
-  if (a.pkg === "event" && a.hours && a.hours !== 2) {
-    for (let i = 2; i < a.hours; i++) await page.getByRole("button", { name: "More hours" }).click();
-  }
+  await chooseSession(page, a.pkg);
   await page.getByRole("button", { name: "Continue" }).click();
 
   await expectStep(page, 2);
