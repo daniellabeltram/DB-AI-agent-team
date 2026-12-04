@@ -7,7 +7,7 @@
 // No console strings here. The Google strings (google: below) follow Google's allowed button label "Continue with Google"
 // (Unverified: Google's branding page could not be read; re-check before launch).
 
-// TODO(owner): replace with the real contact and privacy email. Matches CONTACT_EMAIL in src/components/ui-text.ts.
+// The contact and privacy email (owner confirmed 2026-12-04). Matches CONTACT_EMAIL in src/components/ui-text.ts.
 export const PRIVACY_EMAIL = "daniellabeltramphotography@gmail.com";
 
 // TODO(owner): confirm how many days Daniella promises for deleting an account. 30 is a proposed default.
