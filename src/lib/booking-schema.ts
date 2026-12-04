@@ -34,6 +34,8 @@ import {
 import { addDays, isValidYmd, todayInFlorida } from "./golden-hour";
 import { LOCATION_IDS } from "./locations";
 import { PACKAGE_IDS, isPricedPackageId, isQuotePackageId, quote, type PackageId } from "./pricing";
+import { REPLY_LINK_MAX, REPLY_LINK_PREFIX } from "../reply/config";
+import { buildReplyLink } from "../reply/link";
 
 export { BOOKING_FIELDS, QUESTIONNAIRE_FIELDS };
 export type { BookingField, QuestionnaireField };
@@ -167,6 +169,17 @@ const scoreShown: Rule = (v) => {
   return intInRange(0, 100)(v) === null ? null : "invalid";
 };
 
+/**
+ * A reply link (D-010, C-8): required, at most 600 characters, on the main origin's /reply path with a
+ * fragment of printable ASCII. Whether it equals the link built from the same submission is checked in the
+ * booking schema's superRefine (`mismatch`).
+ */
+const replyLink: Rule = (v) => {
+  if (blank(v)) return "required";
+  if (v.length > REPLY_LINK_MAX) return "too_long";
+  return v.startsWith(REPLY_LINK_PREFIX) && /^[\x21-\x7e]+$/.test(v) ? null : "invalid";
+};
+
 /** Reads a string property from a value that may be only partly valid (the cross-field checks always run). */
 function prop(obj: unknown, key: string): string {
   if (typeof obj !== "object" || obj === null) return "";
@@ -214,6 +227,9 @@ export function makeBookingSchema(now: () => Date = () => new Date()) {
       notes: field("notes", text({ required: false, max: NOTES_MAX_LENGTH, multiline: true })).optional(),
       consent: field("consent", ticked),
       forecast_score_shown: field("forecast_score_shown", scoreShown),
+      /** D-010: reply links for Daniella's notification email. Must equal buildReplyLink() of this submission */
+      reply_accept: field("reply_accept", replyLink),
+      reply_decline: field("reply_decline", replyLink),
     })
     .superRefine(
       (b, ctx) => {
@@ -221,6 +237,13 @@ export function makeBookingSchema(now: () => Date = () => new Date()) {
           ctx.addIssue({ code: "custom", path: [path], message: `${path}.${rule}`, input: prop(b, path) });
 
         const pkg = prop(b, "package");
+
+        // Reply links (C-8): each must be exactly what the builder makes from this submission's ref, email and name.
+        for (const [name, action] of [["reply_accept", "accept"], ["reply_decline", "decline"]] as const) {
+          const v = prop(b, name);
+          const expected = buildReplyLink(action, { ref: prop(b, "booking_ref"), email: prop(b, "email"), name: prop(b, "name") });
+          if (v !== "" && v !== expected) add(name, "mismatch");
+        }
 
         const preferred = prop(b, "preferred_date");
         if (preferred !== "" && prop(b, "backup_date") === preferred) add("backup_date", "same_as_preferred");

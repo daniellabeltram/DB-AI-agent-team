@@ -1,4 +1,5 @@
 // Booking (C-1) and questionnaire schema tests. Synthetic data only.
+import { buildReplyLink } from "../../src/reply/link";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
@@ -27,7 +28,7 @@ const C1 = [
   "bot-field", "subject", "booking_ref", "package", "event_hours", "total_cents", "deposit_cents",
   "balance_cents", "terms_accepted", "preferred_date", "backup_date", "time_of_day", "location", "adults",
   "children", "pets", "name", "name_pronunciation", "email", "phone", "contact_method", "purpose", "notes",
-  "consent", "forecast_score_shown",
+  "consent", "forecast_score_shown", "reply_accept", "reply_decline",
 ];
 
 const VALID = {
@@ -51,6 +52,9 @@ const VALID = {
   notes: "",
   consent: "yes",
   forecast_score_shown: "85",
+  // D-010: exactly what buildReplyLink() makes for this submission (test@example.com, "Test Client").
+  reply_accept: "https://photobooking-beltram.netlify.app/reply#v=1&a=accept&r=PB-20261221-K7Q3&e=test%40example.com&n=Test+Client",
+  reply_decline: "https://photobooking-beltram.netlify.app/reply#v=1&a=decline&r=PB-20261221-K7Q3&e=test%40example.com&n=Test+Client",
 } as const;
 
 // D-007 A1, typed by hand: [total, deposit, balance] in cents.
@@ -84,8 +88,15 @@ function errs(s: z.ZodType, input: unknown): Record<string, string> {
   const r = s.safeParse(input);
   return r.success ? {} : issuesByField(r.error);
 }
-const bookingErrs = (patch: Record<string, unknown>, base: Record<string, unknown> = VALID) =>
-  errs(schema, { ...base, ...patch });
+// A patch to ref, email or name keeps the reply links in step (as the wizard does), unless the patch sets them itself.
+const bookingErrs = (patch: Record<string, unknown>, base: Record<string, unknown> = VALID) => {
+  const merged: Record<string, unknown> = { ...base, ...patch };
+  const str = (k: string): string => (typeof merged[k] === "string" ? (merged[k] as string) : "");
+  const data = { ref: str("booking_ref"), email: str("email"), name: str("name") };
+  if (!("reply_accept" in patch)) merged["reply_accept"] = buildReplyLink("accept", data);
+  if (!("reply_decline" in patch)) merged["reply_decline"] = buildReplyLink("decline", data);
+  return errs(schema, merged);
+};
 const without = (key: string, base: Record<string, unknown> = VALID) => {
   const copy: Record<string, unknown> = { ...base };
   delete copy[key];
@@ -141,7 +152,14 @@ describe("booking schema: valid input", () => {
 
 describe("booking schema: acceptance criteria", () => {
   it("rejects a missing email", () => {
-    expect(errs(schema, without("email"))).toEqual({ email: "email.required" });
+    const noEmail = { ref: "PB-20261221-K7Q3", email: "", name: "Test Client" };
+    expect(
+      errs(schema, {
+        ...without("email"),
+        reply_accept: buildReplyLink("accept", noEmail),
+        reply_decline: buildReplyLink("decline", noEmail),
+      }),
+    ).toEqual({ email: "email.required" });
     expect(bookingErrs({ email: "" })).toEqual({ email: "email.required" });
   });
 
@@ -504,5 +522,32 @@ describe("booking date bounds (Florida time)", () => {
   it("the questionnaire link's query keys map to prefilled fields", () => {
     expect(Object.values(QUESTIONNAIRE_QUERY)).toEqual(["booking_ref", "package", "preferred_date", "location"]);
     for (const f of Object.values(QUESTIONNAIRE_QUERY)) expect(QUESTIONNAIRE_FIELDS).toContain(f);
+  });
+});
+
+describe("D-010 reply links (C-8)", () => {
+  it("accepts the links the builder makes", () => {
+    expect(bookingErrs({})).toEqual({});
+  });
+  it("requires both links", () => {
+    expect(bookingErrs({ reply_accept: "" })).toEqual({ reply_accept: "reply_accept.required" });
+    expect(bookingErrs({ reply_decline: "" })).toEqual({ reply_decline: "reply_decline.required" });
+  });
+  it("rejects a link over 600 characters, and one that is not on our /reply path", () => {
+    expect(bookingErrs({ reply_accept: `${VALID.reply_accept}${"a".repeat(600)}` })).toEqual({ reply_accept: "reply_accept.too_long" });
+    expect(bookingErrs({ reply_decline: "https://evil.example/reply#v=1" })).toEqual({ reply_decline: "reply_decline.invalid" });
+  });
+  it("rejects a link that is not the one built from this submission (mismatch)", () => {
+    const other = buildReplyLink("accept", { ref: "PB-20261221-K7Q3", email: "attacker@example.com", name: "Test Client" });
+    expect(bookingErrs({ reply_accept: other })).toEqual({ reply_accept: "reply_accept.mismatch" });
+    expect(bookingErrs({ reply_decline: VALID.reply_accept })).toEqual({ reply_decline: "reply_decline.mismatch" });
+  });
+  it("builder output stays within 600 characters and never throws, even for long accented names", () => {
+    const data = { ref: "PB-20261221-K7Q3", email: "a".repeat(64) + "@example.com", name: "é".repeat(100) };
+    for (const action of ["accept", "decline"] as const) {
+      const link = buildReplyLink(action, data);
+      expect(link.length).toBeLessThanOrEqual(600);
+      expect(link.startsWith("https://photobooking-beltram.netlify.app/reply#v=1&a=")).toBe(true);
+    }
   });
 });

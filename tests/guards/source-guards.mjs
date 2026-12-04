@@ -337,7 +337,7 @@ rule("price-table", "pricing.ts constants and Dawn's PACKAGES strings == D-007; 
 /* 9 headers ---------------------------------------------------------------- */
 rule("csp", `netlify.toml CSP: script-src 'self', no unsafe-inline/eval, connect-src exactly 'self' https://${L.SUPABASE_HOST} (no wildcard, scheme source or extra host), frame-ancestors 'none'`, () => {
   if (!has("netlify.toml")) return { violations: [], skip: "netlify.toml missing" };
-  return scan(["netlify.toml"], (t) => L.scanCsp(t));
+  return scan(["netlify.toml"], (t) => [...L.scanCsp(t), ...L.replyCspMissing(t)]);
 });
 
 /* 10 manifest -------------------------------------------------------------- */

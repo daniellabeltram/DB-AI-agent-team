@@ -717,6 +717,12 @@ function checkCsp(cspRaw, expected, where) {
 export const REPLY_CSP_PATHS = ["/reply", "/reply.html"];
 export const REPLY_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
+/** D-010 (R1-14): every path in REPLY_CSP_PATHS must have its own header block in netlify.toml. Used by the source rule on the real file. */
+export function replyCspMissing(toml) {
+  const found = [...toml.split(/^\s*\[\[headers\]\]/m).slice(1)].map((chunk) => /^\s*for\s*=\s*"([^"]*)"/m.exec(chunk.split(/^\s*\[\[(?!headers\])/m)[0])?.[1]);
+  return REPLY_CSP_PATHS.filter((p) => !found.includes(p)).map((p) => ({ line: 1, rule: "csp", message: `netlify.toml has no [[headers]] block for "${p}" (D-010, R1-14)` }));
+}
+
 /**
  * netlify.toml headers. The site-wide policy (a [[headers]] block for "/*", or one with no `for`) must be exactly the one-host
  * version. A block for "/console" or "/console/*" may carry its own policy (F-5), which must be the same strict policy with
@@ -740,11 +746,8 @@ export function scanCsp(toml) {
   v.push(...checkCsp(site[0]?.csp ?? "", EXPECTED_CONNECT_SRC, "site-wide /*"));
   for (const b of consoles) v.push(...checkCsp(b.csp ?? "", CONSOLE_CONNECT_SRC, `for = "${b.path}"`));
   // D-010 Part 1 (R1-14): /reply and /reply.html carry the isolated reply policy, exactly. No other policy passes.
-  for (const p of REPLY_CSP_PATHS) {
-    const block = reply.find((b) => b.path === p);
-    if (!block) v.push({ line: 1, rule: "csp", message: `netlify.toml has no Content-Security-Policy header for "${p}" (D-010, R1-14)` });
-    else if (block.csp.replace(/\s+/g, " ").trim() !== REPLY_CSP) v.push({ line: 1, rule: "csp", message: `the Content-Security-Policy for "${p}" must be exactly the D-010 reply policy (R1-14: connect-src 'none', form-action 'none', no inline script or style)` });
-  }
+  for (const b of reply) if (b.csp.replace(/\s+/g, " ").trim() !== REPLY_CSP) v.push({ line: 1, rule: "csp", message: `the Content-Security-Policy for "${b.path}" must be exactly the D-010 reply policy (R1-14: connect-src 'none', form-action 'none', no inline script or style)` });
+  // The reply blocks must exist in the real file; see replyCspMissing (checked by the source rule, not by this synthetic-input scanner).
   // Any other block must use one of the two reviewed policies (same connect-src as the site or the console).
   for (const b of other) {
     const asSite = checkCsp(b.csp ?? "", EXPECTED_CONNECT_SRC, `for = "${b.path}"`);

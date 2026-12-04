@@ -119,6 +119,12 @@ describe("sw routing: bypass", () => {
     ["GET", `${ORIGIN}/?error=access_denied`, "navigate"],
     ["GET", `${ORIGIN}/?error_description=Link+expired`, "navigate"],
     ["GET", `${ORIGIN}/assets/index-abc.js?code=1`],
+    // D-010 R1-15: the booking reply page (its own entry) is never served from or stored in the shell cache
+    ["GET", `${ORIGIN}/reply`, "navigate"],
+    ["GET", `${ORIGIN}/reply.html`, "navigate"],
+    ["GET", `${ORIGIN}/reply/`, "navigate"],
+    ["GET", `${ORIGIN}/reply`],
+    ["GET", `${ORIGIN}/reply.html`],
   ];
   for (const [method, url, mode] of bypass) {
     it(`${method} ${url.replace(ORIGIN, "")} never gets respondWith`, () => {
@@ -131,7 +137,7 @@ describe("sw routing: bypass", () => {
     expect(dispatchFetch("GET", `${ORIGIN}/favicon.ico`).responded).toBeNull();
   });
   it("look-alike paths and harmless query strings are still handled", () => {
-    for (const u of ["/accounts", "/authors", "/loginx", "/?code_of_conduct=1", "/book?date=2026-12-21&errors=0"]) {
+    for (const u of ["/accounts", "/authors", "/loginx", "/?code_of_conduct=1", "/book?date=2026-12-21&errors=0", "/replyx", "/replies"]) {
       expect(dispatchFetch("GET", `${ORIGIN}${u}`, "navigate").responded, u).not.toBeNull();
     }
   });
@@ -142,6 +148,22 @@ describe("sw routing: bypass", () => {
       await r.responded;
       await Promise.all(r.waits);
     }
+  });
+});
+
+describe("sw routing: /reply (D-010 R1-15)", () => {
+  it("offline, /reply gets no navigation fallback to the cached shell, and nothing is stored", async () => {
+    const online = dispatchFetch("GET", `${ORIGIN}/`, "navigate");
+    await online.responded;
+    await Promise.all(online.waits);
+    const before = [...stores.get("pb-shell-v1")!.map.keys()].sort();
+    netImpl = async () => {
+      throw new TypeError("offline");
+    };
+    netCalls = [];
+    for (const u of ["/reply", "/reply.html"]) expect(dispatchFetch("GET", `${ORIGIN}${u}`, "navigate").responded, u).toBeNull();
+    expect(netCalls).toEqual([]);
+    expect([...stores.get("pb-shell-v1")!.map.keys()].sort()).toEqual(before);
   });
 });
 

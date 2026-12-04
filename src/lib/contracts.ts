@@ -87,6 +87,9 @@ export const BOOKING_FIELDS = [
   "notes",
   "consent",
   "forecast_score_shown",
+  /** D-010: the Accept and Decline links in the booking email (C-8). Built by src/reply/link.ts, at most 600 characters each. */
+  "reply_accept",
+  "reply_decline",
 ] as const;
 export type BookingField = (typeof BOOKING_FIELDS)[number];
 

@@ -256,7 +256,7 @@ describe("blueprints", () => {
     expect(count(G.diffFieldLists(["b", "a"], ["a", "b"], "x", "y"))).toBe(1);
   });
   it("pinned lists have no duplicates and the expected sizes", () => {
-    expect(new Set(G.PINNED_BOOKING_FIELDS).size).toBe(25);
+    expect(new Set(G.PINNED_BOOKING_FIELDS).size).toBe(27); // D-010: 25 + reply_accept, reply_decline
     expect(new Set(G.PINNED_QUESTIONNAIRE_FIELDS).size).toBe(16);
   });
 });
@@ -277,6 +277,25 @@ describe("service worker", () => {
     expect(G.hasEsmExport("var a=1;export{a};")).toBe(true);
     expect(G.hasEsmExport("export default 1")).toBe(true);
     expect(G.hasEsmExport("var exportable = 1; self.addEventListener('x', () => {});")).toBe(false);
+  });
+});
+
+describe("D-010 reply CSP (R1-14)", () => {
+  const replyBlock = (path: string, csp: string) => `[[headers]]\n  for = "${path}"\n  [headers.values]\n    Content-Security-Policy = "${csp}"`;
+  const site = `[[headers]]\n  for = "/*"\n  [headers.values]\n    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://${G.SUPABASE_HOST}; frame-ancestors 'none'"`;
+  it("accepts the exact reply policy on both paths", () => {
+    const toml = [site, replyBlock("/reply", G.REPLY_CSP), replyBlock("/reply.html", G.REPLY_CSP)].join("\n");
+    expect(G.scanCsp(toml)).toEqual([]);
+    expect(G.replyCspMissing(toml)).toEqual([]);
+  });
+  it("rejects a loosened reply policy (connect-src or inline script)", () => {
+    const loose = G.REPLY_CSP.replace("connect-src 'none'", "connect-src 'self'");
+    expect(count(G.scanCsp([site, replyBlock("/reply", loose)].join("\n")))).toBeGreaterThan(0);
+    const inline = G.REPLY_CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");
+    expect(count(G.scanCsp([site, replyBlock("/reply.html", inline)].join("\n")))).toBeGreaterThan(0);
+  });
+  it("fails when a reply path has no header block in the real file", () => {
+    expect(count(G.replyCspMissing([site, replyBlock("/reply", G.REPLY_CSP)].join("\n")))).toBe(1);
   });
 });
 

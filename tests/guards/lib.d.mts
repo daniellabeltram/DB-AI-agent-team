@@ -37,6 +37,9 @@ export function scanSwSourceConsoleRefs(text: string): Violation[];
 export function scanSwBuiltConsoleRefs(js: string): Violation[];
 export function hasEsmExport(js: string): boolean;
 export function scanCsp(toml: string): Violation[];
+export const REPLY_CSP_PATHS: string[];
+export const REPLY_CSP: string;
+export function replyCspMissing(toml: string): Violation[];
 export function extractConstStringArray(text: string, name: string): string[] | null;
 export function extractObjectConst(text: string, name: string): Record<string, unknown> | null;
 

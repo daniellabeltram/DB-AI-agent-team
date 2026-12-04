@@ -68,6 +68,10 @@ rule("dist-outbound-hosts", "built JS/HTML/CSS/manifest reference no unknown hos
       // buy.stripe.com may appear as the origin constant "https://buy.stripe.com" or as a Payment Link
       // "https://buy.stripe.com/<id>". The source guard pins which source file it comes from; dist/sw.js stays fully restricted.
       text = text.replace(/https:\/\/buy\.stripe\.com(?:\/[A-Za-z0-9_]{1,200})?(?![A-Za-z0-9_.\/-])/g, "");
+      // D-010 (accept-decline-plan §3.1): MAIN_ORIGIN (src/reply/config.ts) is bundled into app chunks because the booking
+      // form builds reply links. Only that exact origin, as a quoted or path-prefixed literal, and only in app chunks.
+      // The source guard pins its file; dist/sw.js and the HTML stay fully restricted.
+      text = text.replace(/https:\/\/photobooking-beltram\.netlify\.app(?=\/|["'`])/g, "");
       // The bundled zod library carries JSON Schema $schema identifiers. They name a schema dialect and are never fetched.
       if (!mainClosure.has(f.replace(/^dist\//, ""))) text = text.split(`https://${L.SUPABASE_HOST}`).join("");
       // The auth chunk bundles EMAIL_CONFIRM_URL and PASSWORD_RESET_URL: those two URLs and the bare origin, outside the main closure only.

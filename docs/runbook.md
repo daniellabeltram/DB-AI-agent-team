@@ -36,6 +36,23 @@ For Daniella (the owner). Plain steps you can follow on a phone. Each section sa
 6. Keep **`CLAUDE_DAILY_TOKEN_BUDGET` at `0`** until the security review says the console can be turned on.
 7. Know who you'll call: the developer who helps you with the repo, and (for client-data questions) a lawyer.
 
+## Two habits that keep the console safe (2026-12-04)
+
+These two are about where you tap and where you type. They take a minute to set up and cost nothing after that.
+
+**R1-2: Let your password manager fill the console password only on the right address.**
+
+- The console address is the one in your bookmark: `photobooking-beltram.netlify.app/console`.
+- Your password manager should offer the console password only on that exact address.
+- If it doesn't offer the password, stop. You are probably on a different site. Close it, and don't type the password there.
+- Check this once when you set it up, on your phone and on your computer. Each password manager matches addresses a little differently, so we haven't verified the details for yours.
+
+**R1-3: Open the console only from your bookmark or Home Screen icon. Never from a link in an email.**
+
+- Booking emails contain two reply links, Accept and Decline. They open the reply page, not the console. The reply page never asks for a password.
+- If an email, text or message asks you to sign in to the console, to Netlify or to Google, don't tap it. Open your bookmark instead, and tell the developer.
+- Keep two-step sign-in (2FA) on for Netlify, Google and your email, as set out in "Do these now".
+
 ## Which section do I need?
 
 | What you see | Go to |

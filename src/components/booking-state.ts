@@ -5,6 +5,7 @@ import { POLICY } from "../content/policy";
 import { bookingDateBounds, bookingSubject, issuesByField, makeBookingSchema } from "../lib/booking-schema";
 import { getOrCreateBookingRef } from "../lib/booking-ref";
 import { PACKAGE_IDS, isPackageId, isPricedPackageId, isQuotePackageId, quote, type PackageId, type Quote } from "../lib/pricing";
+import { buildReplyLink } from "../reply/link";
 import { isLocationId } from "../lib/locations";
 import { isValidYmd } from "../lib/golden-hour";
 import { clockFromTimeInput, dateLabelLong, UI } from "./ui-text";
@@ -194,6 +195,10 @@ export function wireValues(state: WizardState): Record<string, string> {
     consent: state.consent,
     forecast_score_shown: state.forecast_score_shown || "none",
   };
+  // D-010: the Accept and Decline links for Daniella's notification (C-8). Same builder as the schema's `mismatch` check.
+  const reply = { ref: state.booking_ref, email: out["email"] ?? "", name: out["name"] ?? "" };
+  out["reply_accept"] = buildReplyLink("accept", reply);
+  out["reply_decline"] = buildReplyLink("decline", reply);
   return out;
 }
 
