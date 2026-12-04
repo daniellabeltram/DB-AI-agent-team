@@ -26,7 +26,20 @@ export interface ScoreSample {
 }
 
 export type ScoreLabel = "Great" | "Good" | "Fair" | "Poor";
-export type SessionType = "mini" | "portrait" | "couples" | "family" | "event";
+/** The package ids (price list of 2026-12, PC-1). Declared here on purpose: no import, because this file runs inside a Netlify function. */
+export type SessionType =
+  | "headshots"
+  | "headshots-rush"
+  | "engagement"
+  | "graduation"
+  | "adult-birthday"
+  | "baby-toddler"
+  | "kids-birthday"
+  | "real-estate"
+  | "school-play";
+
+/** Sessions with young children, where the heat reason suggests the earlier part of the window. */
+const KID_SESSIONS: ReadonlySet<SessionType> = new Set<SessionType>(["baby-toddler", "kids-birthday"]);
 
 export interface ScoreResult {
   value: number;
@@ -81,7 +94,7 @@ export function score(
   if (stormy) value = Math.min(value, STORM_CAP);
   value = Math.min(100, Math.max(0, value));
 
-  const heatReason = `Feels like ${Math.round(feels)}°F${sessionType === "family" ? ", so the earlier part of the window is easier on kids" : ""}`;
+  const heatReason = `Feels like ${Math.round(feels)}°F${sessionType !== undefined && KID_SESSIONS.has(sessionType) ?", so the earlier part of the window is easier on kids" : ""}`;
   const lost: Array<[number, string]> = [
     [MAX_POINTS.rain - rain, `${Math.round(rainMax)}% chance of rain in your window`],
     [MAX_POINTS.light - light, "Low clouds may hide the sunset glow"],
