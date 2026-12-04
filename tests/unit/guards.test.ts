@@ -284,8 +284,9 @@ describe("service worker", () => {
 describe("D-010 reply CSP (R1-14)", () => {
   const replyBlock = (path: string, csp: string) => `[[headers]]\n  for = "${path}"\n  [headers.values]\n    Content-Security-Policy = "${csp}"`;
   const site = `[[headers]]\n  for = "/*"\n  [headers.values]\n    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://${G.SUPABASE_HOST}; frame-ancestors 'none'"`;
+  const full = (path: string) => `${replyBlock(path, G.REPLY_CSP)}\n${Object.entries(G.REPLY_HEADERS).filter(([k]) => k !== "Content-Security-Policy").map(([k, v]) => `    ${k} = "${v}"`).join("\n")}`;
   it("accepts the exact reply policy on both paths", () => {
-    const toml = [site, replyBlock("/reply", G.REPLY_CSP), replyBlock("/reply.html", G.REPLY_CSP)].join("\n");
+    const toml = [site, full("/reply"), full("/reply.html")].join("\n");
     expect(G.scanCsp(toml)).toEqual([]);
     expect(G.replyCspMissing(toml)).toEqual([]);
   });
@@ -296,7 +297,7 @@ describe("D-010 reply CSP (R1-14)", () => {
     expect(count(G.scanCsp([site, replyBlock("/reply.html", inline)].join("\n")))).toBeGreaterThan(0);
   });
   it("fails when a reply path has no header block in the real file", () => {
-    expect(count(G.replyCspMissing([site, replyBlock("/reply", G.REPLY_CSP)].join("\n")))).toBe(1);
+    expect(count(G.replyCspMissing([site, full("/reply")].join("\n")))).toBe(1);
   });
 });
 
